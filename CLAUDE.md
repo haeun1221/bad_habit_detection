@@ -33,12 +33,13 @@ src/
     detector/      감지 창
     pet/           펫 창 (SVG 캐릭터, 말풍선)
     dashboard/     대시보드 창
-  dev/             좌표 녹화 도구 (개발 모드 전용)
+  shared/          공통 타입, IPC 채널 타입, api 선택(Electron / 브라우저 하네스)
+  dev/             좌표 녹화 도구, 3초 링 버퍼, harness/(브라우저 e2e 페이지) — 개발 모드 전용
   config/thresholds.ts   모든 판정 기준값
   content/advice.ts      말풍선·안내·해결 방법 문구
 assets/models/     MediaPipe 모델, WASM
 tests/
-  fixtures/        합성·녹화 픽스처, false-positives/
+  fixtures/        synthetic/(생성 코드), recorded/, false-positives/
   unit/
   e2e/
 docs/

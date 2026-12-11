@@ -1,0 +1,388 @@
+# SPEC – 나쁜 습관 교정기 기술 명세
+
+> 무엇을 만드는지는 `PRD.md`(FR/NFR), 왜 그렇게 정했는지는 `DECISION.md`(DEC)를 따른다.
+> 이 문서는 **어떻게 만드는지**를 정한다. 구현 중 이 문서와 다르게 만들어야 하면 먼저 이 문서를 고치고 DECISION.md에 기록한다.
+> 라이브러리 API 이름(Electron, MediaPipe)은 구현 시 설치된 타입 정의로 확인한다(WORKFLOW 27). 이 문서의 랜드마크 번호와 blendshape 이름은 task-02에서 실제 출력과 대조해 확정한다.
+
+---
+
+## 1. 전체 구조
+
+```
+[감지 창 (숨김)]                         [메인 프로세스]                    [펫 창]         [대시보드 창]
+ camera/  웹캠 → LandmarkProvider ─┐      electron/main                     windows/pet     windows/dashboard
+          (MediaPipe | Mock)        │       - 창 생성·위치                    - SVG 펫         - 상태·시작/정지
+ features/ 특징 계산 (순수)  ◀──────┘       - IPC 허브                        - 말풍선         - 감지 모드
+ detectors/ 판정 상태 머신 (순수)           - settings.json / sessions/*.json - 드래그/클릭    - 리포트·제안
+ session/  이벤트 → 알림·기록 ──── IPC ──▶  - 세션 기록·30일 정리  ── IPC ──▶                  ◀── IPC
+ dev/     링 버퍼(개발 모드), 녹화 도구      - 오탐 스냅샷 저장(개발 모드)
+```
+
+- 메인 프로세스가 **유일한 저장소이자 IPC 허브**다. 렌더러끼리 직접 통신하지 않는다.
+- 판정은 감지 창 안에서 끝낸다. 메인으로는 프레임이 아니라 **이벤트와 상태**만 보낸다.
+- 순수 영역: `src/features`, `src/detectors`, `src/report`, `src/session/*.pure.ts`. Electron·DOM·MediaPipe import 금지(ESLint `no-restricted-imports`로 강제).
+
+### 1.1 개발 모드
+- `isDev = !app.isPackaged || process.argv.includes('--dev')`. 메인이 판단해 preload API(`api.isDev`)로 알린다.
+- 개발 모드에서만: "아니에요" 버튼, 말풍선 분리 배치(DEC-030), 3초 링 버퍼, 좌표 녹화 도구, `ambiguous_mouth` 로그.
+
+### 1.2 테스트용 쿼리
+| 쿼리 | 동작 |
+|---|---|
+| `?mock=<픽스처 이름>` | MediaPipe 대신 `MockProvider`가 픽스처 프레임을 픽스처 fps로 재생 |
+| `?fast=1` | `thresholds.ts`의 시간 값(머무름, 쿨다운, 말풍선 표시, 얼굴 미인식 안내)에 0.1을 곱함 |
+| `?dev=1` | 브라우저 하네스에서 개발 모드 흉내 |
+
+---
+
+## 2. 폴더와 주요 파일
+
+```
+electron/main/index.ts            앱 시작, 창 3개 생성, 첫 실행 시 대시보드 열기
+electron/main/windows.ts          창 옵션(DEC-002), 펫 위치 복원·제한
+electron/main/ipc.ts              IPC 핸들러 등록
+electron/main/store.ts            settings/sessions 파일 읽기·쓰기(임시 파일 → rename), 30일 정리
+electron/preload/index.ts         contextBridge.exposeInMainWorld('api', ...)
+src/shared/types.ts               Habit, Frame, HabitEvent, Session, Settings 등 공통 타입
+src/shared/ipc.ts                 IPC 채널 이름과 payload 타입
+src/shared/api.ts                 window.api 또는 브라우저 하네스용 메모리 구현 선택
+src/config/thresholds.ts          모든 기준값 (5장)
+src/content/advice.ts             모든 사용자 문구
+src/camera/webcam.ts              getUserMedia, 밝기 샘플링
+src/camera/provider.ts            LandmarkProvider 인터페이스
+src/camera/mediapipeProvider.ts   Face + Hand Landmarker, GPU→CPU 대체
+src/camera/mockProvider.ts        픽스처 재생
+src/features/*.ts                 특징 계산
+src/detectors/*.ts                습관별 상태 머신, 통합기, 얼굴 미인식 이유
+src/session/                      알림 쿨다운, 이벤트 조립, 세션 구간
+src/report/                       리포트·제안 계산
+src/windows/detector|pet|dashboard/  각 창의 React 진입점
+src/dev/recorder/                 좌표 녹화 도구
+src/dev/ringBuffer.ts             최근 3초 프레임
+src/dev/harness/                  브라우저 e2e용 단일 페이지(감지+펫+대시보드)
+assets/models/                    face_landmarker.task, hand_landmarker.task, wasm/ (버전은 assets/models/VERSION.md)
+tests/fixtures/synthetic/         합성 픽스처 생성 코드
+tests/fixtures/recorded/          녹화 픽스처 JSON
+tests/fixtures/false-positives/   개발 모드 "아니에요" 스냅샷
+tests/unit/  tests/e2e/
+```
+
+---
+
+## 3. 공통 타입 (`src/shared/types.ts`)
+
+```ts
+type Habit = 'chinRest' | 'nailBiting' | 'lipBiting';
+type Vec3 = [number, number, number];          // MediaPipe 정규화 좌표 (x, y: 0~1, z: 상대 깊이)
+
+interface Frame {
+  t: number;                                    // ms, 세션 시작 기준 아님. performance.now() 기반 단조 증가
+  face: null | {
+    landmarks: Vec3[];                          // 478점
+    blendshapes: Record<string, number>;        // 이름 → 0~1
+    matrix: number[] | null;                    // 4x4 얼굴 변환 행렬(16개, column-major)
+  };
+  hands: { handedness: 'Left' | 'Right'; landmarks: Vec3[] }[];   // 0~2개, 21점
+  meta?: { brightness?: number; cameraError?: string };
+}
+
+type Verdict = 'none' | 'candidate' | 'uncertain' | 'confirmed';
+// none=아님, candidate=신호 있음·머무름 누적 중, uncertain=판단 보류, confirmed=확정
+
+interface HabitState { habit: Habit; verdict: Verdict; confidence: number /*0~1*/; since: number }
+
+interface HabitEvent {
+  id: string; habit: Habit;
+  startedAt: number; endedAt: number | null;    // epoch ms
+  durationMs: number; confidence: number;       // 발생 동안 최대 확신도
+  alerted: boolean;                              // 쿨다운 때문에 알리지 않았으면 false
+  falsePositive?: true;                          // 개발 모드 "아니에요"
+}
+
+interface Segment { startedAt: number; endedAt: number | null; mode: 'all' | 'selected'; habits: Habit[] }
+interface Session { id: string; startedAt: number; endedAt: number | null; segments: Segment[]; events: HabitEvent[] }
+
+interface Settings {
+  version: 1;
+  detectionMode: 'all' | 'selected';
+  selectedHabits: Habit[];
+  petPosition: { x: number; y: number; displayId: number } | null;   // DIP
+  firstRunDone: boolean;
+}
+```
+
+---
+
+## 4. 판정 파이프라인
+
+### 4.1 공급자
+```ts
+interface LandmarkProvider {
+  load(onStatus: (s: ProviderStatus) => void): Promise<void>;   // 'loading' | 'ready' | 'gpu-failed-cpu' | 'error'
+  detect(video: HTMLVideoElement | null, t: number): Frame;     // Mock은 video 무시
+  close(): void;
+}
+```
+- MediaPipe: Face Landmarker(blendshape·변환 행렬 출력 켬, 얼굴 1개), Hand Landmarker(손 2개), runningMode VIDEO. delegate GPU로 생성 시도 → 실패 시 CPU로 다시 생성하고 상태 `gpu-failed-cpu`.
+- 루프: requestVideoFrameCallback(없으면 rAF). 처리 fps를 1초마다 계산해 `thresholds.perf.minFps` 미만이면 Hand 추론을 격프레임으로(직전 손 결과 재사용).
+- 밝기: 64×36으로 줄인 캔버스의 평균 휘도를 1초마다 `meta.brightness`(0~1)로 넣는다.
+
+### 4.2 특징 계산 (`src/features`)
+모든 거리는 **얼굴 너비**(랜드마크 234–454 거리)로 나눈 값이다. 얼굴이 없으면 특징은 null.
+
+| 파일 | 출력 |
+|---|---|
+| `geometry.ts` | 거리, 점-다각형 포함, 다각형 확장 등 기초 함수 |
+| `smoothing.ts` | One Euro 필터(기본 후보) — 좌표별 상태. task-03에서 녹화 픽스처로 EMA와 비교해 하나로 확정하고 DEC-003에 기록 |
+| `faceZones.ts` | `innerMouth`(안쪽 입술 윤곽 다각형), `lipOutline`(바깥 입술 윤곽선 ± `zones.lipBand`), `chinZone`(아랫입술 아래~턱 끝 아래 `zones.chinBelow`, 좌우 볼 아래쪽까지) |
+| `headPose.ts` | 변환 행렬에서 roll/pitch/yaw(도) |
+| `handShape.ts` | 손별: 손끝 5개, 손목, MCP 4개, 손가락 방향(손목→중지 MCP 벡터 각도), 엄지-검지 집기 거리 |
+| `motion.ts` | 최근 `motion.windowMs` 동안 점의 이동 표준편차, 방향 전환 횟수(작은 반복 움직임 판별), 머리-손 상대 이동 |
+| `mouthActivity.ts` | 최근 1초 `jawOpen` 표준편차 → 말하는 중 여부 |
+| `index.ts` | `computeFeatures(frame, prev) → Features` |
+
+랜드마크 번호(초안, task-02에서 확인): 얼굴 너비 234/454, 턱 끝 152, 윗입술 중앙 13, 아랫입술 중앙 14, 입꼬리 61/291. 손: 손목 0, 엄지 끝 4, 검지 끝 8, 중지 끝 12, 약지 끝 16, 새끼 끝 20, MCP 5/9/13/17.
+blendshape(초안): `mouthRollLower`, `mouthRollUpper`, `mouthPressLeft`, `mouthPressRight`, `jawOpen`.
+
+### 4.3 습관 판정기 (`src/detectors`)
+습관마다 같은 모양의 순수 상태 머신:
+
+```ts
+interface Detector { step(f: Features, t: number): HabitState }
+// 내부: signal(f) → { match: boolean; ambiguous: boolean; confidence: number }
+```
+
+상태 전이(시간 값은 thresholds):
+```
+none ──signal.match──▶ candidate ──match가 dwell 동안 유지──▶ confirmed
+  ▲                       │ match 끊김 > gap                     │ match 끊김 > gap
+  └───────────────────────┘                                      └──▶ none (발생 종료)
+any ──signal.ambiguous 또는 얼굴/필요한 손 없음──▶ uncertain (머무름 누적 정지, 기존 confirmed 발생은 gap 규칙으로 종료)
+```
+- `gap`(2초) 이하의 끊김은 같은 candidate/발생으로 본다.
+- confirmed 진입 시각이 이벤트 `startedAt`이 아니라 **candidate 시작 시각**을 `startedAt`으로 쓴다(지속 시간에 머무름 포함).
+
+**턱 괴기 (`chinRest.ts`)** — 손별 점수 합산, 가장 높은 손 사용:
+| 신호 | 가중치 키 |
+|---|---|
+| 손목 또는 MCP가 chinZone 안 | `chinRest.w.baseInZone` (+) |
+| 손목이 턱 끝보다 아래 | `chinRest.w.wristBelowChin` (+) |
+| 손가락이 위를 향함 | `chinRest.w.fingersUp` (+) |
+| 머리 roll이 손 쪽으로 `chinRest.minTiltDeg` 이상 | `chinRest.w.headTilt` (+) |
+| 머리와 손이 함께 움직임(상대 이동 작음) | `chinRest.w.moveTogether` (+) |
+| 손끝만 innerMouth/lipOutline 안이고 손목·MCP는 밖 | `chinRest.w.tipOnly` (−) |
+- match: 점수 ≥ `chinRest.scoreMatch` 그리고 머리 이동 표준편차 ≤ `chinRest.maxHeadMotion`.
+- ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`.
+- confidence: (점수 − scoreUncertain) / (최대 점수 − scoreUncertain), 0~1로 자름.
+
+**손톱 물어뜯기 (`nailBiting.ts`)**
+- 손끝 하나(5개 중)가 innerMouth 안, 다른 손끝은 밖 또는 입에서 먼 곳.
+- 그 손끝의 작은 반복 움직임: 이동 표준편차가 `nail.motionMin`~`nail.motionMax` 사이, 또는 방향 전환 ≥ `nail.minReversals`/초.
+- confidence: 손끝이 innerMouth 중심에 가까운 정도와 반복 움직임 충족 정도의 평균.
+
+**입술 깨물기/뜯기 (`lipBiting.ts`)**
+- (a) 손 없음: 입 근처(`lip.handNearMouth`) 손이 없고, max(mouthRollLower, mouthRollUpper, 평균 mouthPress) ≥ `lip.blendshapeMin`.
+- (b) 집기: 엄지-검지 끝 거리 ≤ `lip.pinchMax`, 두 끝의 중점이 lipOutline 띠 안, 작은 반복 움직임.
+- 말하는 중(`mouthActivity.talking`)이면 match=false, verdict=uncertain.
+- confidence: (a)는 blendshape 값의 초과 정도, (b)는 집기 거리·위치·움직임 충족 정도.
+
+**통합기 (`combine.ts`)**
+- 손톱 signal과 입술(b) signal이 같은 프레임에 둘 다 match이거나, 손끝이 innerMouth 경계에서 `zones.boundaryMargin` 이내면 → 둘 다 uncertain, 개발 모드 로그 `ambiguous_mouth`.
+- 감지 대상이 아닌 습관(선택 감지 모드)은 detector를 실행하지 않고 none으로 고정.
+- 출력: `HabitState[]` 3개.
+
+**얼굴 미인식 이유 (`faceVisibility.ts`)** — 얼굴 없음이 `faceNotice.afterMs`(10초) 이상일 때만 이유 하나 반환:
+| 우선순위 | 조건 | 이유 키 |
+|---|---|---|
+| 1 | `meta.cameraError` 있음 | `cameraUnavailable` |
+| 2 | 밝기 < `faceNotice.blockedBrightness` | `cameraBlocked` |
+| 3 | 밝기 < `faceNotice.darkBrightness` | `tooDark` |
+| 4 | 마지막 얼굴 중심이 테두리 `faceNotice.edgeMargin` 안 | `outOfFrame` |
+| 5 | 마지막 얼굴 너비 < `faceNotice.minFaceWidth` | `tooFar` |
+| 6 | 그 밖 | `notDetected` |
+
+### 4.4 이벤트와 알림 (`src/session`)
+- `eventAssembler.pure.ts`: HabitState 흐름 → HabitEvent 시작/갱신/종료.
+- `alertPolicy.pure.ts`: confirmed 진입 시 같은 습관의 마지막 알림 후 `alert.cooldownMs`(60초)가 지났으면 알림, 아니면 `alerted=false`로 기록만.
+- 감지 창은 `detector:event`(시작·종료)와 `detector:alert`를 메인으로 보낸다. 메인은 세션에 기록하고 펫 창에 `pet:alert`를 보낸다.
+
+---
+
+## 5. 기준값 (`src/config/thresholds.ts`)
+
+```ts
+export const thresholds = {
+  dwellMs: { chinRest: 10_000, nailBiting: 3_000, lipBiting: 3_000 },
+  gapMs: 2_000,
+  alert: { cooldownMs: 60_000, balloonMs: 5_000, maxStacked: 3, stackGapDip: 8 },
+  talking: { windowMs: 1_000, jawOpenStdMin: 0.08 },
+  perf: { minFps: 15 },
+  zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02 },
+  motion: { windowMs: 1_000 },
+  chinRest: { w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
+              scoreMatch: 4, scoreUncertain: 3, minTiltDeg: 5, maxHeadMotion: 0.02 },
+  nail: { motionMin: 0.003, motionMax: 0.03, minReversals: 2 },
+  lip: { handNearMouth: 0.35, blendshapeMin: 0.5, pinchMax: 0.08 },
+  faceNotice: { afterMs: 10_000, blockedBrightness: 0.03, darkBrightness: 0.15, edgeMargin: 0.05, minFaceWidth: 0.12 },
+  pet: { windowDip: { width: 160, height: 320 }, clickMaxMoveDip: 5 },
+  report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30 },
+  dev: { snapshotMs: 3_000 },
+  fastFactor: 0.1,
+} as const;
+export function timing(fast: boolean) { /* 시간 값(…Ms)에만 fastFactor 적용한 사본 반환 */ }
+```
+초기값이다. 숫자는 이 파일에만 둔다. 조정은 가벼운 수정 절차(WORKFLOW 16).
+
+---
+
+## 6. IPC (`src/shared/ipc.ts`)
+
+| 채널 | 방향 | payload | 용도 |
+|---|---|---|---|
+| `settings:get` / `settings:set` | dashboard·pet → main (invoke) | `Settings` / `Partial<Settings>` | 설정 읽기·쓰기 |
+| `settings:changed` | main → 모든 창 | `Settings` | 변경 알림 |
+| `session:start` / `session:stop` | dashboard → main (invoke) | – | 세션 시작·정지 |
+| `session:state` | main → 모든 창 | `{ state: 'idle'|'loading'|'running'|'error', providerStatus, fps }` | 상태 표시 |
+| `detector:control` | main → detector | `{ cmd: 'start'|'stop', habits: Habit[] }` | 감지 제어 |
+| `detector:status` | detector → main | `ProviderStatus`, fps | 로딩·성능 |
+| `detector:event` | detector → main | `HabitEvent` | 발생 시작·갱신·종료 |
+| `detector:alert` | detector → main | `{ eventId, habit, confidence }` | 알림 |
+| `detector:faceNotice` | detector → main → dashboard | `reason | null` | 얼굴 미인식 안내 |
+| `pet:alert` | main → pet | `{ eventId, habit, confidence }` | 말풍선 |
+| `pet:drag` | pet → main (send) | `{ phase: 'start'|'move'|'end', screenX, screenY }` | 창 이동(메인이 setPosition, workArea로 제한) |
+| `pet:click` | pet → main | – | 대시보드 열기/포커스 |
+| `pet:mouseRegion` | pet → main | `{ interactive: boolean }` | 클릭 통과 전환 |
+| `dev:falsePositive` | pet → main (invoke) | `{ eventId, habit }` | 오탐 처리 + 스냅샷 요청 |
+| `dev:snapshot` | main ↔ detector (invoke) | – → `Frame[]` | 링 버퍼 3초 |
+| `report:get` | dashboard → main (invoke) | `{ range: 'today'|'7d' }` → `Session[]` | 리포트 원본 |
+| `records:clear` | dashboard → main (invoke) | – | 전체 삭제 |
+
+preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.get()` 등). 임의 채널 send 함수를 노출하지 않는다.
+
+---
+
+## 7. 저장 (`electron/main/store.ts`)
+- 위치: `app.getPath('userData')/settings.json`, `.../sessions/YYYY-MM-DD.json`(그날 시작한 세션 배열, 날짜는 로컬 시각).
+- 쓰기: `*.tmp`에 쓴 뒤 rename. 세션은 이벤트 종료·구간 변경·정지 때 저장, 진행 중에는 `30초`마다 저장.
+- 앱 시작 시: `retentionDays`보다 오래된 파일 삭제, `endedAt=null`인 세션은 마지막 이벤트 시각으로 닫음.
+- 앱 종료(`before-quit`) 시 진행 중 세션을 정지 처리 후 저장.
+- 오탐 스냅샷(개발 모드): `<프로젝트 루트>/tests/fixtures/false-positives/<YYYYMMDD-HHmmss>-<habit>.json`, 픽스처 형식(9장) + `label: { habit, expected: 'negative' }`.
+
+---
+
+## 8. 창별 동작
+
+### 8.1 감지 창
+- `show: false`, `backgroundThrottling: false`. 세션 시작 명령을 받으면 웹캠·모델을 연다. 정지 시 카메라 트랙을 끄고 공급자 close.
+- DOM 속성: `<body data-session-state="idle|loading|running|error">`, 습관별 `data-habit-state="<habit>:<verdict>"`.
+
+### 8.2 펫 창
+- 160×320 DIP, transparent, frame 없음, alwaysOnTop, skipTaskbar, resizable false, focusable false.
+- 레이아웃: 아래쪽 펫 SVG(약 120×120 DIP), 그 위 말풍선 영역.
+- 클릭 통과: 기본 `setIgnoreMouseEvents(true, { forward: true })`. 펫·말풍선 위로 포인터가 들어오면 `interactive: true`로 전환.
+- 드래그/클릭: pointerdown 위치 기록 → 이동 거리 < `clickMaxMoveDip`로 pointerup이면 클릭, 아니면 드래그. 드래그 중 메인이 창을 옮기고, 창 전체가 현재 디스플레이 workArea 안에 있도록 제한. end에 위치 저장.
+- 위치 복원: 저장 위치의 창 사각형이 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 workArea 오른쪽 아래, 여백 16 DIP).
+- 말풍선 (순수 로직 `src/windows/pet/balloonModel.ts`):
+  - 일반 실행(DEC-016): 말풍선 1개. 표시 중 새 알림 → 줄 추가, 표시 시간 재시작. 줄 순서는 도착 순.
+  - 개발 모드(DEC-030): 습관마다 1개, 최대 3개. 펫 바로 위부터 위로 쌓고 간격 8 DIP. 위에서 아래로 confidence 내림차순. 같은 습관이 다시 오면 그 말풍선 갱신. 말풍선마다 타이머·hover 유지. "아니에요" 버튼 → `dev:falsePositive`.
+  - DOM: `data-balloon-count`, 말풍선마다 `data-habit`, `data-confidence`.
+- SVG 캐릭터: 직접 그린 단순한 둥근 캐릭터, 미소 표정 1개(`src/windows/pet/PetSvg.tsx`).
+
+### 8.3 대시보드 창
+일반 창(약 960×720 DIP). 펫 클릭 시 열기, 이미 열려 있으면 `show()` + `focus()`. 첫 실행이면 자동으로 열고 `firstRunDone=true`.
+
+위에서 아래 순서:
+1. **상태 바**: 모델 상태(로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중), fps, 시작·정지 버튼, 얼굴 미인식 안내 1줄.
+2. **감지 모드**: 전체/선택 라디오, 선택 시 습관 체크박스 3개. 선택 0개면 시작 버튼 비활성 + 안내. 세션 중 변경 즉시 반영(새 구간).
+3. **오늘 현황**: 습관별 오늘 횟수 카드 3개(감지하지 않은 습관은 "감지 안 함" 표시).
+4. **리포트**: 기간 탭(오늘/최근 7일). 습관별 횟수·총 지속 시간·1회 평균 막대 차트, 시간대 타임라인(오늘: 0~23시 1시간 막대, 습관별 색). 오늘 세션 목록 → 선택하면 5분 단위 타임라인.
+5. **해결 방법 제안**: 10장 규칙. 아래에 면책 문구.
+6. **기록 전체 삭제** 버튼(확인 단계는 앱 안 인라인 확인, 브라우저 confirm 사용 안 함).
+
+---
+
+## 9. 픽스처 형식
+
+```json
+{
+  "version": 1,
+  "name": "recorded/chinrest-01",
+  "kind": "synthetic | recorded | false-positive",
+  "label": { "habit": "chinRest | nailBiting | lipBiting | null", "expected": "positive | negative" },
+  "note": "왼손으로 왼쪽 턱 받침, 15초",
+  "fps": 15,
+  "frames": [ /* Frame[] (3장), t는 0부터 */ ]
+}
+```
+- 합성: `tests/fixtures/synthetic/build.ts`의 생성 함수(기본 얼굴 + 손 배치 + 시간에 따른 움직임)로 테스트 안에서 만든다. JSON 파일로 커밋하지 않는다.
+- 녹화: `src/dev/recorder`로 만든 JSON을 `tests/fixtures/recorded/`에 커밋한다(좌표만, 영상 없음).
+- 판정 기대값: 양성 픽스처는 해당 습관이 최소 1번 confirmed, 다른 습관은 confirmed 0. 음성 픽스처는 모든 습관 confirmed 0.
+
+### 9.1 녹화 목록 (NFR-09)
+| 이름 | 기대 |
+|---|---|
+| chinrest-01~03 (왼손/오른손/주먹) | chinRest positive |
+| nail-01~03 (검지/엄지/다른 손가락) | nailBiting positive |
+| lip-01 (손 없이 입술 말아 넣기), lip-02 (윗니로 아랫입술 물기), lip-03 (엄지·검지로 뜯기) | lipBiting positive |
+| neg-fingertip (손끝만 턱·입에 대고 생각하기) | negative |
+| neg-phone (휴대폰 보기) | negative |
+| neg-talking (말하기) | negative |
+| neg-drinking (물 마시기) | negative |
+| neg-scratching (얼굴 긁기) | negative |
+
+### 9.2 혼동 행렬
+`tests/unit/detectors.fixtures.test.ts`가 모든 픽스처를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + uncertain만)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율을 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
+
+---
+
+## 10. 리포트와 해결 방법 제안 (`src/report`)
+
+순수 함수, 입력은 `Session[]`과 `now`. `falsePositive` 이벤트는 모두 제외.
+
+| 함수 | 내용 |
+|---|---|
+| `detectTimeByHabit(sessions)` | 구간별로 습관이 감지 대상이었던 시간(ms) 합 |
+| `summary(sessions, range)` | 습관별 횟수, 총 지속, 1회 평균, 시간당 횟수(분모 = detectTimeByHabit) |
+| `hourlyTimeline(sessions, day)` | 0~23시 습관별 횟수 (이벤트 시작 시각 기준) |
+| `sessionTimeline(session)` | 5분 단위 습관별 횟수 |
+| `peakHour(sessions, habit)` | 가장 많은 1시간 구간 |
+| `trend(prev, cur, habit)` | 시간당 횟수 증감률. prev 감지 시간 < 5분이면 null |
+| `topHabits(summary)` | 상위 2개, 2위 < 1위×0.3이면 1개, 0회 습관 제외 |
+| `buildAdvice(...)` | 아래 규칙으로 `AdviceItem[]` |
+
+제안 규칙(습관별):
+- 전체 감지 시간 ≥ 10분 그리고 그 습관 ≥ 3회 → **맞춤 제안** 문장 최대 3개: 가장 많은 시간대 문장, 1회 평균 지속 시간 문장, 직전 세션 대비 문장(비교 가능할 때) + 일반 해결 방법 2개.
+- 그 밖 → 일반 해결 방법 2개 + "기록이 더 쌓이면 맞춤 제안을 보여드려요".
+- 모든 습관 0회 → "아직 감지된 습관이 없어요" 문구만.
+- 문장은 `advice.ts`의 템플릿 함수로 만든다(예: `peakHour: (habit, h) => \`${hourLabel(h)}에 ${name(habit)}가 가장 많아요. ...\``).
+- 면책 문구는 제안 영역 아래에 항상 표시.
+
+---
+
+## 11. 테스트 전략 (WORKFLOW 1장 요약)
+
+| 종류 | 도구 | 범위 | 언제 |
+|---|---|---|---|
+| static | tsc, ESLint(순수 영역 import 제한 포함) | 전체 | reviewer |
+| unit | Vitest | features, detectors(합성+녹화 픽스처), session, report, balloonModel, store(임시 폴더) | generator는 파일 하나, reviewer는 전체 |
+| e2e Mock | Playwright(브라우저, `src/dev/harness`, `?mock=&fast=1`) | 화면 흐름 | task 끝에 1회 |
+| e2e 실제 모델 smoke | Playwright(브라우저, Chromium 가짜 카메라 기본 패턴) | 모델 로딩 → running → 얼굴 미인식 안내 | task 끝에 1회 |
+| e2e Electron smoke | Playwright `_electron` | 펫 창 표시 → 클릭 → 대시보드 열림 | task 끝에 1회 |
+
+- Playwright `workers: 1` 고정, 고정 대기 금지, `data-*` 속성을 기다린다.
+- 실제 모델 smoke는 얼굴이 없는 가짜 카메라로 돈다(영상 파일 불필요). 판정 정확도는 unit에서만 본다.
+- 브라우저 하네스는 감지·펫·대시보드 컴포넌트를 한 페이지에 띄우고 `src/shared/api.ts`의 메모리 구현으로 연결한다.
+
+---
+
+## 12. FR → task 매핑
+
+| task | FR | NFR |
+|---|---|---|
+| 01 골격 | FR-09(창만), FR-11(열기만) | – |
+| 02 카메라·공급자·녹화 | FR-02, FR-20, FR-21 | NFR-05, NFR-09, NFR-20 |
+| 03 특징 + 턱 괴기 | FR-04, FR-07(일부) | NFR-01, 03, 06~08 |
+| 04 손톱 + 입술 | FR-05, FR-06, FR-07 | NFR-01, 03, 04, 06~08 |
+| 05 세션·저장·모드 | FR-01, FR-03, FR-14, FR-19 | NFR-02, NFR-19 |
+| 06 펫·대시보드 | FR-08, FR-09~13, FR-15, FR-16 | NFR-10~14, 18, 21 |
+| 07 제안·마무리 | FR-17, FR-18 | NFR-15~17 |

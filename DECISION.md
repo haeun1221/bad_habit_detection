@@ -330,3 +330,12 @@
 - **Alternatives**: task마다 브랜치를 만들고 병합.
 - **Consequences**: 커밋 전에 static과 unit 테스트 통과를 확인한다. 되돌릴 때는 `git revert`를 쓴다.
 - **Status**: Accepted
+
+## DEC-032 실제 모델 smoke e2e 시간 측정을 task-02로 옮김
+
+- **Context**: WORKFLOW 10은 task-01에서 Mock e2e와 실제 모델 smoke e2e의 소요 시간을 측정하라고 한다. 그런데 MediaPipe 모델과 공급자는 task-02에서 들어온다.
+- **Decision**: task-01에서는 Mock(브라우저 하네스) e2e와 Electron smoke e2e 시간을 측정하고, 실제 모델 smoke e2e 시간은 task-02 끝에 측정해 PROGRESS.md에 기록한다.
+- **Reason**: 모델 없이 실제 모델 smoke를 만들 수 없다. task-01에 모델 작업을 당겨 오면 task-01이 커진다.
+- **Alternatives**: task-01에 모델 다운로드·로딩만 당겨 와서 측정.
+- **Consequences**: task-02 예상 시간은 task-01의 Mock 측정값만 근거로 말한다.
+- **Status**: Proposed (사용자 확인 필요)
