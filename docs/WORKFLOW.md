@@ -20,14 +20,14 @@
 4. 실패하면 실패한 테스트만 다시 돌린다. 전체 재실행은 고친 뒤 마지막 1회.
 5. reviewer는 1개만 둔다. 병렬 reviewer를 쓰지 않는다. Playwright workers 수는 설정 파일에 고정한다.
 6. 판정 정확도는 unit 테스트가 검증한다. e2e는 화면 흐름(시작 → 감지 상태 표시 → 알림 → 리포트)만 확인한다.
-7. 실제 MediaPipe 모델을 쓰는 e2e는 smoke 1개만 둔다(가짜 카메라 영상 사용). 나머지 e2e는 모두 Mock 모드(`?mock=<픽스처>`)로 돈다.
+7. 실제 MediaPipe 모델을 쓰는 e2e는 smoke 1개만 둔다(가짜 카메라 영상 사용). Electron 앱 전체를 띄우는 e2e도 smoke 1개만 둔다(펫 창 표시 → 클릭 → 대시보드 열림). 나머지 e2e는 모두 Mock 모드(`?mock=<픽스처>`)로 돈다.
 8. 판정 상태와 세션 상태는 DOM 속성(`data-habit-state`, `data-session-state`)으로 노출하고, 테스트는 그것을 기다린다. 고정 대기(sleep)를 쓰지 않는다.
 9. `?fast=1`이면 머무름 시간과 쿨다운을 1/10로 줄인다.
 10. task-01에서 Mock e2e 1회와 실제 모델 smoke e2e 1회의 소요 시간을 각각 측정해 PROGRESS.md에 적고, 이후 예상 시간의 근거로 쓴다.
 
 ## 2. 판정 로직과 픽스처
 
-11. `src/features/`, `src/detectors/`는 브라우저 API와 MediaPipe를 import하지 않는 순수 함수(상태 머신)다.
+11. `src/features/`, `src/detectors/`, `src/report/`는 Electron, 브라우저 API, MediaPipe를 import하지 않는 순수 함수(상태 머신)다.
 12. 모든 판정 기준값은 `src/config/thresholds.ts`에만 둔다. 코드에 숫자를 직접 쓰지 않는다.
 13. 판정 결과는 확정 / 판단 보류 / 아님 세 가지다. 판단 보류는 알림과 기록을 하지 않는다(정밀도 우선).
 14. unit 테스트는 `tests/fixtures/`의 합성 픽스처(코드로 생성)와 녹화 픽스처(실제 좌표 JSON)를 모두 사용하고, 픽스처별 판정 결과를 혼동 행렬로 출력한다.
@@ -58,6 +58,7 @@
 23. 에이전트 하나가 예상의 2배를 넘기면 사용자에게 알리고, 계속할지 / 끊고 메인 세션이 핵심 테스트만 돌릴지 묻는다.
 24. 사용자가 마감 시간을 말하면 남은 task를 시간 안에 끝낼 수 있는지 측정값으로 계산해 먼저 알리고, 묶기·범위 축소 선택지를 바로 제시한다.
 25. task가 끝나면 PASS/FAIL, 실행한 테스트와 횟수, 실제 소요 시간을 보고하고 PROGRESS.md에 기록한다. 사용자가 검수하기 전에는 다음 task로 넘어가지 않는다.
+25-1. task가 끝나면 검증 결과 요약(단계별 PASS/FAIL, 실행 횟수, 소요 시간, 습관 판정 혼동 행렬)을 docs/reports/task-0N.md로 저장하고 커밋한다. test-results/, playwright-report/ 같은 원본 결과 폴더는 커밋하지 않는다.
 
 ## 6. Context 관리
 

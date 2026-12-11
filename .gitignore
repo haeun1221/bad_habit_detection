@@ -1,0 +1,21 @@
+# 패키지
+node_modules/
+
+# 빌드 결과물 (Vite, Electron)
+dist/
+dist-electron/
+out/
+release/
+
+# 비밀 정보 (API 키 등)
+.env
+.env.*
+
+# 테스트 결과물
+test-results/
+playwright-report/
+coverage/
+
+# 운영체제·에디터
+.DS_Store
+Thumbs.db
