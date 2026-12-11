@@ -1,7 +1,7 @@
 // 사용자에게 보이는 모든 문구 (PRD 4장 "말풍선 문구", "얼굴 미인식 안내 문구", FR-18).
 // 문구는 이 파일에만 둔다. 해결 방법·맞춤 제안 템플릿은 task-07에서 추가한다.
 import type { SaveFixtureResult } from '../shared/ipc';
-import type { FaceNoticeReason, Habit, ProviderStatus, SessionStateName } from '../shared/types';
+import type { FaceNoticeReason, Habit, ProviderStatus, SessionStateName, Verdict } from '../shared/types';
 
 export const appTitle = '나쁜 습관 교정기';
 
@@ -61,8 +61,19 @@ export const providerStatusText: Record<ProviderStatus, string> = {
   error: '모델 오류',
 };
 
+/** 판정 상태 이름 (개발 표시: 녹화 도구·하네스) */
+export const verdictText: Record<Verdict, string> = {
+  none: '아님',
+  candidate: '신호 있음',
+  uncertain: '판단 보류',
+  confirmed: '확정',
+};
+
 /** 개발 모드 전용 화면 문구 (녹화 도구, 대시보드 개발 버튼, 하네스) */
 export const devText = {
+  habitStatesHeading: '판정 상태 (개발)',
+  habitState: (habit: string, verdict: string, confidence: number) => `${habit}: ${verdict} · 확신도 ${confidence.toFixed(2)}`,
+  chinRestDebug: (score: number, dwellSec: number) => `턱 괴기 점수 ${score} · 머무름 ${dwellSec.toFixed(1)}초`,
   openRecorder: '좌표 녹화 도구 열기 (개발)',
   harnessStart: '감지 시작',
   harnessStop: '감지 정지',

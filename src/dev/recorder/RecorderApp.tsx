@@ -1,6 +1,7 @@
 // 좌표 녹화 도구 (FR-20, SPEC 9장, task-02). 개발 모드 전용 창.
 // 카메라·모델 시작 → 미리보기(랜드마크 점 오버레이, fps) → 이름·라벨 입력 → 3초 카운트다운 → 녹화(최대 30초)
 // → 메인이 tests/fixtures/recorded/<이름>.json으로 저장. 영상·이미지는 저장하지 않는다.
+// task-03: 미리보기 중 판정 상태(data-habit-state)와 턱 괴기 점수·머무름을 개발용으로 보여 준다(알림·기록 없음).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createMediapipeProvider, mediapipeDeps } from '../../camera/mediapipeProvider';
 import { modelPaths } from '../../camera/modelPaths';
@@ -8,7 +9,9 @@ import { thresholds } from '../../config/thresholds';
 import { devText, habitName, providerStatusText, sessionStateText } from '../../content/advice';
 import { getApi } from '../../shared/api';
 import { RECORDED_NAME_PATTERN } from '../../shared/fixtureFormat';
-import type { FixtureExpected, Frame, Habit } from '../../shared/types';
+import type { FixtureExpected, Frame, Habit, HabitState } from '../../shared/types';
+import { chinRestDebug, createHabitPipeline, initialHabitStates, type HabitPipeline } from '../../windows/detector/habitPipeline';
+import { HabitStateView, habitStatesKey } from '../../windows/detector/HabitStateView';
 import { exposeStatus, startDetection, type Detection, type DetectionStatus } from '../../windows/detector/loop';
 import { buildRecordedFixture } from './fixture';
 import { drawOverlay } from './overlay';
@@ -44,6 +47,12 @@ export function RecorderApp() {
   const framesRef = useRef<Frame[]>([]);
   const finishRef = useRef<() => void>(() => {});
 
+  // 판정 (개발 표시)
+  const pipelineRef = useRef<HabitPipeline | null>(null);
+  const habitKeyRef = useRef('');
+  const [habitStates, setHabitStates] = useState<HabitState[]>(initialHabitStates);
+  const [chinDebug, setChinDebug] = useState({ score: 0, dwellSec: 0 });
+
   const onFrame = useCallback((frame: Frame) => {
     const canvas = canvasRef.current;
     const video = videoRef.current;
@@ -54,6 +63,20 @@ export function RecorderApp() {
       if (ctx) drawOverlay(ctx, frame);
     }
     setDetected((d) => (d.face === (frame.face !== null) && d.hands === frame.hands.length ? d : { face: frame.face !== null, hands: frame.hands.length }));
+    const pipeline = pipelineRef.current;
+    if (pipeline) {
+      const states = pipeline.step(frame);
+      const key = habitStatesKey(states);
+      if (key !== habitKeyRef.current) {
+        habitKeyRef.current = key;
+        setHabitStates(states);
+      }
+      const dbg = chinRestDebug(pipeline);
+      if (dbg) {
+        const dwellSec = Math.floor(dbg.dwellMs / MS_PER_SECOND);
+        setChinDebug((c) => (c.score === dbg.score && c.dwellSec === dwellSec ? c : { score: dbg.score, dwellSec }));
+      }
+    }
     if (!recordingRef.current) return;
     framesRef.current.push(frame);
     const first = framesRef.current[0]!;
@@ -63,6 +86,9 @@ export function RecorderApp() {
   const startPreview = useCallback(() => {
     if (detectionRef.current) return;
     setMessage('');
+    pipelineRef.current = createHabitPipeline({ fast: false });
+    habitKeyRef.current = '';
+    setHabitStates(initialHabitStates());
     const provider = createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href)));
     detectionRef.current = startDetection({
       provider,
@@ -194,6 +220,13 @@ export function RecorderApp() {
               )}
             </div>
             {running && <div>{t.detected(detected.face, detected.hands)}</div>}
+            {running && (
+              <div data-testid="habit-debug">
+                <div>{devText.habitStatesHeading}</div>
+                <HabitStateView states={habitStates} />
+                <div>{devText.chinRestDebug(chinDebug.score, chinDebug.dwellSec)}</div>
+              </div>
+            )}
             {status.handsEveryOther && <div>{t.handsEveryOther}</div>}
             {status.cameraError && <div>{t.cameraError(status.cameraError)}</div>}
           </div>

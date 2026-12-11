@@ -1,6 +1,6 @@
 // 합성 픽스처 생성기 뼈대 (SPEC 9장, task-02).
 // 기본 정면 얼굴(478점, MediaPipe 번호 배치) + 손 배치(21점) + 시간에 따른 움직임으로 Fixture를 만든다.
-// JSON으로 커밋하지 않고 테스트·하네스 안에서 만든다. 습관별 장면(턱 괴기 등)은 task-03/04에서 이 함수들로 추가한다.
+// JSON으로 커밋하지 않고 테스트·하네스 안에서 만든다. 턱 괴기 장면은 task-03, 손톱·입술은 task-04에서 추가한다.
 // 좌표는 MediaPipe 정규화 좌표(x, y: 0~1, 왼쪽 위 원점, 카메라 영상을 좌우 반전하지 않은 상태)다.
 import {
   BLENDSHAPE_NAMES,
@@ -14,6 +14,7 @@ import {
   LIPS_OUTER_LOWER,
   LIPS_OUTER_UPPER,
 } from '../../../src/shared/mediapipe';
+import { thresholds } from '../../../src/config/thresholds';
 import { FIXTURE_VERSION, type FaceResult, type Fixture, type FixtureLabel, type Frame, type HandResult, type Handedness, type Vec3 } from '../../../src/shared/types';
 
 export const DEFAULT_FPS = 15;
@@ -33,9 +34,14 @@ export interface FaceOptions {
   mouthOpen?: number;
   /** blendshape 덮어쓰기 (나머지는 0) */
   blendshapes?: Record<string, number>;
-  /** 얼굴 변환 행렬 (기본: 단위 행렬) */
+  /** 얼굴 변환 행렬 (기본: rollDeg에 맞는 회전 행렬) */
   matrix?: number[] | null;
+  /** 머리 기울기(도). 양수 = 머리 위쪽이 화면 오른쪽(454 쪽)으로 (src/features/headPose.ts 부호) */
+  rollDeg?: number;
 }
+
+/** 영상 가로세로비: 정규화 좌표의 x에 곱하면 y와 같은 단위가 된다 (src/features/faceZones.ts와 같음) */
+export const ASPECT = thresholds.camera.width / thresholds.camera.height;
 
 const DEFAULT_FACE = { center: [0.5, 0.45] as [number, number], width: 0.3, aspect: 1.35, mouthOpen: 0 };
 /** 입 중심: 얼굴 중심에서 아래로 얼굴 높이의 비율 */
@@ -49,6 +55,26 @@ const FILL_SCALE = 0.85;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 export const IDENTITY_MATRIX: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+/**
+ * roll만 있는 얼굴 변환 행렬 (column-major). 행렬 공간은 y가 위라서 영상에서 시계 방향(머리 위쪽이 오른쪽)인 roll은
+ * 행렬의 z축 회전 −roll이다.
+ */
+export function rollMatrix(rollDeg: number): number[] {
+  const c = Math.cos(rollDeg * DEG);
+  const s = Math.sin(rollDeg * DEG);
+  return [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+}
+
+/** 가로세로비를 맞춘 공간에서 (cx, cy) 둘레로 시계 방향(영상 기준) roll만큼 돌린다 */
+function rotateAround(p: Vec3, cx: number, cy: number, rollDeg: number): Vec3 {
+  if (rollDeg === 0) return p;
+  const c = Math.cos(rollDeg * DEG);
+  const s = Math.sin(rollDeg * DEG);
+  const dx = (p[0] - cx) * ASPECT;
+  const dy = p[1] - cy;
+  return [cx + (dx * c - dy * s) / ASPECT, cy + dx * s + dy * c, p[2]];
+}
 
 export function zeroBlendshapes(overrides: Record<string, number> = {}): Record<string, number> {
   return Object.fromEntries(BLENDSHAPE_NAMES.map((n) => [n, overrides[n] ?? 0]));
@@ -93,11 +119,27 @@ export function frontalFace(options: FaceOptions = {}): FaceResult {
   arc(LIPS_INNER_UPPER, mw * 0.4, (b) => (-open / 2) * b);
   arc(LIPS_INNER_LOWER, mw * 0.4, (b) => (open / 2) * b);
 
+  const roll = options.rollDeg ?? 0;
   return {
-    landmarks: pts,
+    landmarks: pts.map((p) => rotateAround(p, cx, cy, roll)),
     blendshapes: zeroBlendshapes(options.blendshapes),
-    matrix: options.matrix === undefined ? [...IDENTITY_MATRIX] : options.matrix,
+    matrix: options.matrix === undefined ? (roll === 0 ? [...IDENTITY_MATRIX] : rollMatrix(roll)) : options.matrix,
   };
+}
+
+/**
+ * 얼굴 좌표계(src/features/faceZones.ts: 원점 턱 끝, x = 234→454, y = 아래, 단위 = 얼굴 너비)의 점 (u, v)를
+ * frontalFace(options)의 정규화 영상 좌표로 바꾼다.
+ */
+export function facePoint(options: FaceOptions, u: number, v: number): [number, number] {
+  const [cx, cy] = options.center ?? DEFAULT_FACE.center;
+  const w = options.width ?? DEFAULT_FACE.width;
+  const h = w * (options.aspect ?? DEFAULT_FACE.aspect);
+  const width = w * ASPECT; // 가로세로비를 맞춘 얼굴 너비
+  const p: Vec3 = [cx + (u * width) / ASPECT, cy + h / 2 + v * width, 0];
+  const r = rotateAround(p, cx, cy, options.rollDeg ?? 0);
+  // 턱 끝 기준 오프셋도 같이 돌린다: 원점(턱 끝)을 돌린 뒤 축을 따라 놓은 것과 같다
+  return [r[0], r[1]];
 }
 
 // ---- 손 ----
@@ -164,6 +206,36 @@ export function placeHand(options: HandOptions): HandResult {
   return { handedness: options.handedness, landmarks: pts };
 }
 
+export interface FaceHandOptions {
+  handedness: Handedness;
+  /** 손목 위치 (얼굴 좌표계) */
+  wrist: [number, number];
+  /** 손가락 방향 (얼굴 좌표계, 0 = 얼굴 위쪽, +90 = 얼굴 +x 쪽) */
+  angleDeg: number;
+  /** 손목 → 중지 MCP 거리 (얼굴 너비 단위) */
+  size?: number;
+  curl?: number;
+}
+
+/** 손목→중지 MCP 기본 거리 (얼굴 너비 단위, 녹화 픽스처 실측 0.3~0.45 정도) */
+const DEFAULT_FACE_HAND_SIZE = 0.38;
+
+/** 얼굴 좌표계로 손을 놓는다 (얼굴의 roll을 따라 돈다) */
+export function placeHandOnFace(face: FaceOptions, options: FaceHandOptions): HandResult {
+  const roll = face.rollDeg ?? 0;
+  const width = (face.width ?? DEFAULT_FACE.width) * ASPECT;
+  const [wx, wy] = facePoint(face, options.wrist[0], options.wrist[1]);
+  // 가로세로비를 맞춘 공간에서 놓고 x를 되돌린다
+  const hand = placeHand({
+    handedness: options.handedness,
+    wrist: [wx * ASPECT, wy],
+    angleDeg: options.angleDeg + roll,
+    size: (options.size ?? DEFAULT_FACE_HAND_SIZE) * width,
+    curl: options.curl,
+  });
+  return { ...hand, landmarks: hand.landmarks.map((p) => [p[0] / ASPECT, p[1], p[2]]) };
+}
+
 // ---- 픽스처 ----
 
 export interface Scene {
@@ -194,6 +266,64 @@ export function buildFixture(options: BuildOptions): Fixture {
   return { version: FIXTURE_VERSION, name: options.name, kind: 'synthetic', label: options.label, note: options.note ?? '', fps, frames };
 }
 
+// ---- 턱 괴기 장면 (task-03) ----
+
+/** 턱 괴기 장면의 머리 기울기: 손(+x) 쪽으로 */
+const CHIN_REST_ROLL_DEG = 10;
+/** 자연스러운 작은 흔들림: 머리와 손이 함께 움직인다 (정규화 좌표 진폭, 주기 ms) */
+const SWAY_AMPLITUDE = 0.002;
+const SWAY_PERIOD_MS = 2_000;
+
+function sway(t: number): [number, number] {
+  const [cx, cy] = DEFAULT_FACE.center;
+  return [cx + SWAY_AMPLITUDE * Math.sin((2 * Math.PI * t) / SWAY_PERIOD_MS), cy];
+}
+
+/** 턱 괴기: 왼손(Left) 손목이 턱 끝 아래 +x 쪽, 손바닥·MCP가 턱선(볼 아래)에 닿고 손가락은 볼을 따라 위로, 머리는 손 쪽으로 기움 */
+export function chinRestScene(t: number): Scene {
+  const face: FaceOptions = { center: sway(t), rollDeg: CHIN_REST_ROLL_DEG };
+  return {
+    face: frontalFace(face),
+    hands: [placeHandOnFace(face, { handedness: 'Left', wrist: [0.2, 0.1], angleDeg: 40, curl: 0.2 })],
+  };
+}
+
+/** 손끝만: 손은 턱 아래 +x 쪽에서 비스듬히 올라오고 손끝이 아랫입술에 닿음. 머리는 곧음 */
+export function fingertipScene(t: number): Scene {
+  const face: FaceOptions = { center: sway(t) };
+  return {
+    face: frontalFace(face),
+    hands: [placeHandOnFace(face, { handedness: 'Left', wrist: [0.65, 0.3], angleDeg: -50 })],
+  };
+}
+
+/** 손 없이 정면 얼굴 */
+export function faceOnlyScene(t: number): Scene {
+  return { face: frontalFace({ center: sway(t) }), hands: [] };
+}
+
+/** 구간별 장면: [끝 시각(ms), 장면] 순서대로 */
+function timeline(parts: readonly [number, (t: number) => Scene][]): (t: number) => Scene {
+  return (t) => (parts.find(([end]) => t < end) ?? parts[parts.length - 1]!)[1](t);
+}
+
+/** 손이 얼굴 옆(+x 쪽 바깥)을 아래에서 위로 지나감 */
+const PASS_FROM_V = 0.8;
+const PASS_TO_V = -1.2;
+const PASS_U = 0.95;
+function handPassScene(startMs: number, durationMs: number) {
+  return (t: number): Scene => {
+    const face: FaceOptions = { center: sway(t) };
+    const k = (t - startMs) / durationMs;
+    if (k < 0 || k > 1) return { face: frontalFace(face), hands: [] };
+    const v = PASS_FROM_V + (PASS_TO_V - PASS_FROM_V) * k;
+    return { face: frontalFace(face), hands: [placeHandOnFace(face, { handedness: 'Left', wrist: [PASS_U, v], angleDeg: 0 })] };
+  };
+}
+
+const CHIN = { habit: 'chinRest', expected: 'positive' } as const;
+const NEG = { habit: null, expected: 'negative' } as const;
+
 /** 이름으로 만드는 합성 픽스처 (하네스 ?mock=synthetic/<이름>) */
 export const SYNTHETIC: Record<string, () => Fixture> = {
   /** 정면 얼굴만, 손 없음, 5초 */
@@ -205,4 +335,51 @@ export const SYNTHETIC: Record<string, () => Fixture> = {
       seconds: 5,
       scene: () => ({ face: frontalFace(), hands: [] }),
     }),
+  /** 턱 괴기 12초 → 10초에 확정 */
+  'synthetic/chinrest': () =>
+    buildFixture({ name: 'synthetic/chinrest', label: CHIN, note: '턱 괴기 12초 (손목·MCP가 턱 아래, 머리 기울임)', seconds: 12, scene: chinRestScene }),
+  /** 턱 괴기 9초 후 손을 내림 → 확정 아님 */
+  'synthetic/chinrest-short': () =>
+    buildFixture({
+      name: 'synthetic/chinrest-short',
+      label: NEG,
+      note: '턱 괴기 9초 후 손 내림 (머무름 부족)',
+      seconds: 12,
+      scene: timeline([
+        [9_000, chinRestScene],
+        [Infinity, faceOnlyScene],
+      ]),
+    }),
+  /** 턱 괴기 6초 → 손 1.5초 사라짐 → 6초 → 같은 발생으로 확정 */
+  'synthetic/chinrest-gap': () =>
+    buildFixture({
+      name: 'synthetic/chinrest-gap',
+      label: CHIN,
+      note: '턱 괴기 6초, 1.5초 끊김, 다시 6초 (2초 이하 끊김은 같은 발생)',
+      seconds: 14,
+      scene: timeline([
+        [6_000, chinRestScene],
+        [7_500, faceOnlyScene],
+        [Infinity, chinRestScene],
+      ]),
+    }),
+  /** 턱 괴기 6초 → 3초 끊김 → 6초 → 발생이 끊겨 확정 아님 */
+  'synthetic/chinrest-long-gap': () =>
+    buildFixture({
+      name: 'synthetic/chinrest-long-gap',
+      label: NEG,
+      note: '턱 괴기 6초, 3초 끊김, 다시 6초 (2초 넘는 끊김은 새 발생)',
+      seconds: 15,
+      scene: timeline([
+        [6_000, chinRestScene],
+        [9_000, faceOnlyScene],
+        [Infinity, chinRestScene],
+      ]),
+    }),
+  /** 손끝만 입술에 12초 → none/uncertain */
+  'synthetic/fingertip': () =>
+    buildFixture({ name: 'synthetic/fingertip', label: NEG, note: '손끝만 아랫입술에 12초', seconds: 12, scene: fingertipScene }),
+  /** 손이 얼굴 옆을 지나감 → 확정 아님 */
+  'synthetic/hand-pass': () =>
+    buildFixture({ name: 'synthetic/hand-pass', label: NEG, note: '손이 얼굴 옆을 3초 동안 아래에서 위로 지나감', seconds: 8, scene: handPassScene(2_000, 3_000) }),
 };

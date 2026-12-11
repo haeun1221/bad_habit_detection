@@ -18,13 +18,32 @@ export const thresholds = {
   /** 좌표 녹화 도구 (task-02): 카운트다운, 최대 길이, 저장 시 반올림 자릿수 */
   recorder: { countdownMs: 3_000, maxMs: 30_000, coordDecimals: 4, blendshapeDecimals: 3 },
   zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02 },
-  motion: { windowMs: 1_000 },
+  /** minSamples: 움직임 통계를 내는 최소 표본 수 (창 안 프레임 수) */
+  motion: { windowMs: 1_000, minSamples: 3 },
+  /**
+   * 랜드마크 떨림 보정 (SPEC 4.2, DEC-003). kind: 'oneEuro' | 'ema' | 'none'.
+   * oneEuro: minCutoffHz(정지 시 차단 주파수), beta(속도에 따른 차단 주파수 증가), dCutoffHz(속도 추정 차단 주파수).
+   * ema: alpha(프레임당 새 값 비율).
+   */
+  smoothing: {
+    kind: 'oneEuro' as 'oneEuro' | 'ema' | 'none',
+    oneEuro: { minCutoffHz: 1, beta: 20, dCutoffHz: 1 },
+    ema: { alpha: 0.5 },
+  },
+  /**
+   * 턱 괴기 (SPEC 4.3). 거리 단위 = 얼굴 너비.
+   * fingersUpMaxDeg: 손목→중지 MCP 방향이 얼굴 위쪽에서 이 각도 안이면 "손가락이 위를 향함".
+   * maxRelMotion: 머리-손 상대 이동(손바닥 중심 흩어짐)이 이 값 이하이면 "머리와 손이 함께 움직임".
+   */
   chinRest: {
     w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
     scoreMatch: 4,
     scoreUncertain: 3,
     minTiltDeg: 5,
-    maxHeadMotion: 0.02,
+    maxHeadMotion: 0.05,
+    fingersUpMaxDeg: 75,
+    maxRelMotion: 0.02,
+    tipMouthBand: 0.13,
   },
   nail: { motionMin: 0.003, motionMax: 0.03, minReversals: 2 },
   lip: { handNearMouth: 0.35, blendshapeMin: 0.5, pinchMax: 0.08 },
@@ -48,7 +67,7 @@ export const FAST_SCALED_PATHS: readonly string[] = [
   'faceNotice.afterMs',
 ];
 
-type Widen<T> = T extends number ? number : { readonly [K in keyof T]: Widen<T[K]> };
+type Widen<T> = T extends number ? number : T extends string ? T : { readonly [K in keyof T]: Widen<T[K]> };
 export type Thresholds = Widen<typeof thresholds>;
 
 function scaleAll(value: unknown, factor: number): unknown {

@@ -2,6 +2,7 @@
 // task-01: 쿼리(?mock, ?fast, ?dev)와 세션 상태 노출.
 // task-02: "감지 시작"을 누르면 감지 루프를 돌린다. ?mock=<픽스처>면 Mock 공급자, 없으면 실제 MediaPipe + 웹캠
 // (e2e에서는 Chromium 가짜 카메라). 상태는 body의 data-* 속성으로 노출한다.
+// task-03: 프레임마다 특징·판정을 돌려 습관별 data-habit-state를 갱신한다(알림·기록 없음).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createMediapipeProvider, mediapipeDeps } from '../../camera/mediapipeProvider';
 import { createMockProvider } from '../../camera/mockProvider';
@@ -10,7 +11,9 @@ import type { LandmarkProvider } from '../../camera/provider';
 import { devText, windowTitle } from '../../content/advice';
 import { getApi } from '../../shared/api';
 import { parseQuery } from '../../shared/query';
-import type { Frame } from '../../shared/types';
+import type { Frame, HabitState } from '../../shared/types';
+import { createHabitPipeline, initialHabitStates } from '../../windows/detector/habitPipeline';
+import { HabitStateView, habitStatesKey } from '../../windows/detector/HabitStateView';
 import { exposeStatus, startDetection, type Detection } from '../../windows/detector/loop';
 import { loadHarnessFixture } from './fixtures';
 
@@ -21,6 +24,7 @@ export function HarnessApp() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const detectionRef = useRef<Detection | null>(null);
   const framesRef = useRef(0);
+  const [habitStates, setHabitStates] = useState<HabitState[]>(initialHabitStates);
 
   useEffect(() => {
     const body = document.body.dataset;
@@ -47,6 +51,10 @@ export function HarnessApp() {
       ? createMockProvider(() => loadHarnessFixture(mock))
       : createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href)));
     framesRef.current = 0;
+    // task-03: 프레임 → 특징 → 판정. ?fast=1이면 timing(true) (머무름 1/10)
+    const pipeline = createHabitPipeline({ fast: query.fast });
+    let lastKey = '';
+    setHabitStates(initialHabitStates());
     const body = document.body.dataset;
     const t0 = performance.now();
     detectionRef.current = startDetection({
@@ -62,6 +70,12 @@ export function HarnessApp() {
         body.frameCount = String(framesRef.current);
         body.face = frame.face ? 'present' : 'none';
         body.hands = String(frame.hands.length);
+        const states = pipeline.step(frame);
+        const key = habitStatesKey(states);
+        if (key !== lastKey) {
+          lastKey = key;
+          setHabitStates(states);
+        }
       },
     });
     setRunning(true);
@@ -80,6 +94,7 @@ export function HarnessApp() {
         </button>
       )}
       <video ref={videoRef} muted playsInline width={160} height={120} />
+      <HabitStateView states={habitStates} />
     </main>
   );
 }

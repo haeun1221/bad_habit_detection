@@ -1,0 +1,146 @@
+// 공통 상태 머신 + 턱 괴기 판정 (SPEC 4.3, task-03). 합성 픽스처로 머무름·끊김·손끝만·지나감을 확인한다.
+import { describe, expect, it } from 'vitest';
+import { thresholds, timing, type Thresholds } from '../../src/config/thresholds';
+import { chinRestSignal, maxScore, scoreOf } from '../../src/detectors/chinRest';
+import { createHabitDetectors } from '../../src/detectors/index';
+import { HabitStateMachine, NO_INPUT, type Signal } from '../../src/detectors/stateMachine';
+import { computeFeatures, createFeatureHistory } from '../../src/features/index';
+import { createHabitPipeline } from '../../src/windows/detector/habitPipeline';
+import { replayFixture } from '../fixtures/replay';
+import { chinRestScene, SYNTHETIC } from '../fixtures/synthetic/build';
+
+const th = thresholds as unknown as Thresholds;
+const DWELL = th.dwellMs.chinRest;
+const GAP = th.gapMs;
+const STEP = 100;
+
+const MATCH: Signal = { match: true, ambiguous: false, confidence: 0.8 };
+const NONE: Signal = { match: false, ambiguous: false, confidence: 0 };
+
+/** 신호 함수로 [0, endMs) 동안 STEP 간격으로 돌린다 */
+function run(sm: HabitStateMachine, endMs: number, signal: (t: number) => Signal, startMs = 0) {
+  const out = [];
+  for (let t = startMs; t < endMs; t += STEP) out.push({ t, ...sm.step(signal(t), t) });
+  return out;
+}
+
+describe('HabitStateMachine', () => {
+  it('none → candidate → dwell 뒤 confirmed. since는 candidate 시작 시각', () => {
+    const sm = new HabitStateMachine('chinRest', { dwellMs: DWELL, gapMs: GAP });
+    const r = run(sm, DWELL + 1_000, (t) => (t < 500 ? NONE : MATCH));
+    expect(r[0]!.verdict).toBe('none');
+    expect(r.find((x) => x.t === 500)!.verdict).toBe('candidate');
+    const firstConfirmed = r.find((x) => x.verdict === 'confirmed')!;
+    expect(firstConfirmed.t).toBe(500 + DWELL);
+    expect(firstConfirmed.since).toBe(500);
+  });
+
+  it('gap 이하 끊김은 같은 발생(confirmed 유지, since 같음), gap 넘으면 none', () => {
+    const sm = new HabitStateMachine('chinRest', { dwellMs: DWELL, gapMs: GAP });
+    const breakStart = DWELL + 1_000;
+    const r = run(sm, breakStart + GAP + 3_000, (t) => (t >= breakStart && t < breakStart + GAP - STEP ? NONE : MATCH));
+    expect(r.filter((x) => x.t >= DWELL).every((x) => x.verdict === 'confirmed' && x.since === 0)).toBe(true);
+
+    const sm2 = new HabitStateMachine('chinRest', { dwellMs: DWELL, gapMs: GAP });
+    const r2 = run(sm2, breakStart + GAP + 1_000, (t) => (t >= breakStart ? NONE : MATCH));
+    const lastMatch = breakStart - STEP;
+    expect(r2.find((x) => x.t === lastMatch + GAP)!.verdict).toBe('confirmed');
+    expect(r2.find((x) => x.t === lastMatch + GAP + STEP)!.verdict).toBe('none');
+  });
+
+  it('ambiguous/입력 없음 → uncertain, 머무름 누적 정지', () => {
+    const sm = new HabitStateMachine('chinRest', { dwellMs: DWELL, gapMs: GAP });
+    run(sm, 3_000, () => MATCH);
+    const dwellBefore = sm.dwellMs;
+    const r = run(sm, 4_500, () => NO_INPUT, 3_000);
+    expect(r.every((x) => x.verdict === 'uncertain')).toBe(true);
+    expect(sm.dwellMs).toBe(dwellBefore);
+  });
+});
+
+describe('턱 괴기 신호', () => {
+  it('점수·confidence: 모든 양의 신호면 confidence 1, 손끝만이면 감점', () => {
+    const c = th.chinRest;
+    const all = { baseInZone: true, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false };
+    expect(scoreOf(all, c)).toBe(maxScore(c));
+    expect(scoreOf({ ...all, tipOnly: true }, c)).toBe(maxScore(c) + c.w.tipOnly);
+  });
+
+  it('합성 턱 괴기 장면: 모든 신호가 켜지고 confidence는 0~1', () => {
+    const h = createFeatureHistory(th);
+    let last = chinRestSignal(null, th);
+    for (let t = 0; t < 1_000; t += 50) last = chinRestSignal(computeFeatures({ t, ...chinRestScene(t) }, h), th);
+    expect(last.signals).toMatchObject({ baseInZone: true, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false });
+    expect(last.match).toBe(true);
+    expect(last.confidence).toBeGreaterThan(0);
+    expect(last.confidence).toBeLessThanOrEqual(1);
+  });
+
+  it('얼굴 없음 / 손 없음 → 판단 보류(입력 없음)', () => {
+    expect(chinRestSignal(null, th)).toMatchObject({ ambiguous: true, match: false, reason: 'noFace' });
+  });
+});
+
+describe('합성 픽스처 (task-03 완료 조건)', () => {
+  const play = (name: string) => replayFixture(SYNTHETIC[name]!()).byHabit.chinRest;
+
+  it('10초 이상 턱 받침 → confirmed', () => {
+    const r = play('synthetic/chinrest');
+    expect(r.occurrences).toHaveLength(1);
+    expect(r.occurrences[0]!.confirmedAt - r.occurrences[0]!.startedAt).toBeGreaterThanOrEqual(DWELL);
+    expect(r.occurrences[0]!.maxConfidence).toBeGreaterThan(0);
+  });
+
+  it('9초 턱 받침 → confirmed 아님', () => {
+    expect(play('synthetic/chinrest-short').occurrences).toHaveLength(0);
+  });
+
+  it('손끝만 → none/uncertain (confirmed·candidate 없음)', () => {
+    const r = replayFixture(SYNTHETIC['synthetic/fingertip']!());
+    const verdicts = new Set(r.states.map((s) => s[0]!.verdict));
+    expect([...verdicts].every((v) => v === 'none' || v === 'uncertain')).toBe(true);
+  });
+
+  it('2초 이하 끊김 → 같은 발생으로 확정', () => {
+    const r = play('synthetic/chinrest-gap');
+    expect(r.occurrences).toHaveLength(1);
+    expect(r.occurrences[0]!.startedAt).toBeLessThan(1_000); // 끊김 앞 candidate 시작 시각
+  });
+
+  it('2초 넘는 끊김 → 새 발생 (6초 + 6초는 확정 아님)', () => {
+    expect(play('synthetic/chinrest-long-gap').occurrences).toHaveLength(0);
+  });
+
+  it('손이 얼굴 옆을 지나감 → confirmed 아님', () => {
+    expect(play('synthetic/hand-pass').occurrences).toHaveLength(0);
+  });
+});
+
+describe('통합기와 ?fast=1 연결 (task-02 reviewer 주의 1)', () => {
+  it('fast=true면 timing(true)의 머무름(1/10)으로 확정한다', () => {
+    const fastDwell = timing(true).dwellMs.chinRest;
+    expect(fastDwell).toBe(DWELL * th.fastFactor);
+    const fx = SYNTHETIC['synthetic/chinrest']!();
+    const pipeline = createHabitPipeline({ fast: true });
+    let confirmedAt: number | null = null;
+    let startedAt = 0;
+    for (const frame of fx.frames) {
+      const s = pipeline.step(frame).find((x) => x.habit === 'chinRest')!;
+      if (s.verdict === 'confirmed' && confirmedAt === null) {
+        confirmedAt = frame.t;
+        startedAt = s.since;
+      }
+    }
+    expect(confirmedAt).not.toBeNull();
+    expect(confirmedAt! - startedAt).toBeGreaterThanOrEqual(fastDwell);
+    expect(confirmedAt! - startedAt).toBeLessThan(fastDwell + 500);
+  });
+
+  it('출력은 항상 습관 3개, 감지 대상이 아닌 습관은 none', () => {
+    const d = createHabitDetectors({ habits: ['nailBiting'] });
+    const out = d.step(null, 0);
+    expect(out.map((s) => s.habit)).toEqual(['chinRest', 'nailBiting', 'lipBiting']);
+    expect(out.every((s) => s.verdict === 'none')).toBe(true);
+    expect(d.detectors.has('chinRest')).toBe(false);
+  });
+});

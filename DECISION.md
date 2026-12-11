@@ -34,10 +34,11 @@
 ## DEC-003 MediaPipe Tasks Vision (Face + Hand Landmarker)
 
 - **Context**: 손과 얼굴의 위치 관계, 입술 상태, 머리 기울기가 필요하다.
-- **Decision**: `@mediapipe/tasks-vision`의 Face Landmarker(랜드마크, blendshape, 얼굴 변환 행렬)와 Hand Landmarker(21점, 최대 2손)를 runningMode VIDEO로 쓴다. GPU delegate를 먼저 시도하고, 실패하면 CPU로 전환한다. Object Detector는 쓰지 않는다. 모델과 WASM은 `assets/models`에 포함하고 버전을 고정한다(CDN 사용 안 함). 랜드마크 떨림은 One Euro 필터 또는 지수 이동 평균으로 보정한다(task-03에서 하나로 확정).
+- **Decision**: `@mediapipe/tasks-vision`의 Face Landmarker(랜드마크, blendshape, 얼굴 변환 행렬)와 Hand Landmarker(21점, 최대 2손)를 runningMode VIDEO로 쓴다. GPU delegate를 먼저 시도하고, 실패하면 CPU로 전환한다. Object Detector는 쓰지 않는다. 모델과 WASM은 `assets/models`에 포함하고 버전을 고정한다(CDN 사용 안 함). 랜드마크 떨림은 **One Euro 필터(minCutoff 1Hz, beta 20, dCutoff 1Hz)**로 보정한다(task-03에서 확정, 아래 근거).
 - **Reason**: 학습 없이 기기 안에서 실시간으로 돌고, blendshape로 입술 말아 넣기·누르기를 바로 얻을 수 있다. 앱 내 포함은 오프라인 동작과 재현성을 보장한다.
 - **Alternatives**: Object Detector로 휴대폰·컵 감지(DEC-009로 불필요), 직접 학습한 모델(범위 밖).
 - **Consequences**: 모델 로딩이 느리므로 로딩 상태 UI(FR-02)가 필요하다. e2e에서 실제 모델은 smoke 1개만 쓴다.
+  - smoothing 확정 근거(task-03, 녹화 8개의 턱 끝·손목 점, 단위 ×1e-3 얼굴 너비). 떨림은 2차 차분 평균, 지연 오차는 5프레임 중심 평균과의 RMS(전체/빠른 상위 10%)다. raw 6.83, 7.01/19.6 · EMA α=0.3 2.62, 32.5/71.5 · EMA α=0.7 5.61, 18.1/38.4 · **One Euro 1Hz β=20 1.86, 6.72/18.3**. One Euro는 떨림을 73% 줄이면서 지연 오차가 raw보다 크지 않다. EMA는 떨림을 줄이면 지연이 2.6~4.6배로 커진다. 턱 괴기 판정 결과는 모든 설정에서 같았다(느린 행동이라). 분석 스크립트는 커밋하지 않았다(task-03 보고서에 수치 기록).
 - **Status**: Accepted
 
 ## DEC-004 파이프라인 구조와 순수 함수
