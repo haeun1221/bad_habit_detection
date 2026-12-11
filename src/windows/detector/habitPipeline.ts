@@ -49,7 +49,7 @@ export function chinRestDebug(p: HabitPipeline): { score: number; supported: boo
 }
 
 export interface MouthDebug {
-  nail: { reason: string; tipsInMouth: number; motionStd: number | null; dwellMs: number } | null;
+  nail: { reason: string; tipsInMouth: number; maxTipDepth: number | null; motionStd: number | null; dwellMs: number } | null;
   lip: { reason: string; blendshape: number; noHandEnabled: boolean; pinch: number | null; talking: boolean; dwellMs: number } | null;
   ambiguousMouth: { episodes: number; frames: number };
 }
@@ -61,7 +61,7 @@ export function mouthDebug(p: HabitPipeline): MouthDebug {
   const n = nail?.last;
   const l = lip?.last;
   return {
-    nail: nail ? { reason: n?.reason ?? 'noFace', tipsInMouth: n?.tipsInMouth ?? 0, motionStd: n?.motionStd ?? null, dwellMs: nail.dwellMs } : null,
+    nail: nail ? { reason: n?.reason ?? 'noFace', tipsInMouth: n?.tipsInMouth ?? 0, maxTipDepth: n?.maxTipDepth ?? null, motionStd: n?.motionStd ?? null, dwellMs: nail.dwellMs } : null,
     lip: lip ? { reason: l?.reason ?? 'noFace', blendshape: l?.blendshape ?? 0, noHandEnabled: p.detectors.th.lip.noHandEnabled, pinch: l?.pinch ?? null, talking: l?.talking ?? false, dwellMs: lip.dwellMs } : null,
     ambiguousMouth: { ...p.detectors.ambiguousMouth },
   };

@@ -88,7 +88,7 @@ export function RecorderApp() {
       }
       const m = mouthDebug(pipeline);
       const next = {
-        nail: m.nail ? devText.nailDebug(m.nail.reason, m.nail.tipsInMouth, m.nail.motionStd, Math.floor(m.nail.dwellMs / MS_PER_SECOND)) : '',
+        nail: m.nail ? devText.nailDebug(m.nail.reason, m.nail.tipsInMouth, m.nail.maxTipDepth, pipeline.detectors.th.zones.innerLineBand, m.nail.motionStd, Math.floor(m.nail.dwellMs / MS_PER_SECOND)) : '',
         lip: m.lip ? devText.lipDebug(m.lip.reason, m.lip.blendshape, m.lip.noHandEnabled, m.lip.pinch, m.lip.talking, Math.floor(m.lip.dwellMs / MS_PER_SECOND)) : '',
         ambiguous: devText.ambiguousMouth(m.ambiguousMouth.episodes, m.ambiguousMouth.frames),
         nailReason: m.nail?.reason ?? 'none',

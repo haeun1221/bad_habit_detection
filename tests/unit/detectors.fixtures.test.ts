@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { timing, type Thresholds } from '../../src/config/thresholds';
 import { HABITS } from '../../src/detectors/index';
-import { distanceToLips, distanceToSideOutline, inInnerMouth } from '../../src/features/faceZones';
+import { distanceToLips, distanceToSideOutline, inInnerMouth, innerMouthDepth } from '../../src/features/faceZones';
 import { distanceToPolyline } from '../../src/features/geometry';
 import { computeFeatures, createFeatureHistory } from '../../src/features/index';
 import type { Fixture, Habit } from '../../src/shared/types';
@@ -409,3 +409,76 @@ describe('task-04 여유: 손톱·입술 (녹화)', () => {
     }
   });
 });
+
+// ---- lesson 002 (입술 집기가 손톱과 헷갈려 보류됨, DEC-040) 재발 방지 ----
+
+/** lesson 002에서 추가한 녹화: 혼동 행렬에 반드시 들어 있어야 하고 입술로 확정되어야 한다 */
+const LESSON_002_RECORDINGS: Record<string, Row> = {
+  'recorded/lip-04': 'lipBiting',
+  'recorded/lip-05': 'lipBiting',
+};
+/** 기준값 흔들기: zones.innerLineBand에 이 배수를 곱해도 녹화의 확정 결과가 같아야 한다 (한 녹화에 맞춘 값이 아님을 확인) */
+const INNER_LINE_SHAKE_FACTORS = [0.5, 1.5];
+const MEDIAN = 0.5;
+
+/** 픽스처별 확정된 습관 목록 (예측 열과 같은 기준, 확정이 없으면 빈 목록) */
+function confirmedOf(results: ReplayResult[]): Record<string, Habit[]> {
+  return Object.fromEntries(results.map((r) => [r.fixture.name, HABITS.filter((h) => r.byHabit[h].occurrences.length > 0)]));
+}
+
+describe('lesson 002 재발 방지: 안쪽 입술선 띠 (DEC-040, 녹화)', () => {
+  const th = timing(false);
+  const inScope = recorded.filter((f) => !OUT_OF_SCOPE.includes(f.name));
+
+  it('새 녹화(lip-04, lip-05)가 혼동 행렬에 들어 있고 입술로만 확정된다', () => {
+    for (const [name, row] of Object.entries(LESSON_002_RECORDINGS)) {
+      const r = recordedResults.find((x) => x.fixture.name === name);
+      expect(r, `${name} 녹화가 없음`).toBeDefined();
+      expect(expectedRow(r!.fixture), `${name} 라벨`).toBe(row);
+      expect(predicted(r!), name).toEqual([row]);
+    }
+  });
+
+  it(`기준값 흔들기: innerLineBand × ${INNER_LINE_SHAKE_FACTORS.join(', ')}에서도 녹화의 확정 결과가 같다`, () => {
+    const base = confirmedOf(recordedResults.filter((r) => !isOutOfScope(r)));
+    const lines: string[] = [];
+    for (const k of INNER_LINE_SHAKE_FACTORS) {
+      const shaken: Thresholds = { ...th, zones: { ...th.zones, innerLineBand: th.zones.innerLineBand * k } };
+      const got = confirmedOf(inScope.map((f) => replayFixture(f, { thresholds: shaken })));
+      lines.push(`innerLineBand ${shaken.zones.innerLineBand}: ${evaluateLine(got)}`);
+      expect(got, `innerLineBand × ${k}`).toEqual(base);
+    }
+    console.log(['\n기준값 흔들기 (DEC-040)', `innerLineBand ${th.zones.innerLineBand}: ${evaluateLine(base)}`, ...lines].join('\n'));
+  });
+
+  it('신호 표 (단언 없음): 손톱·입술 양성 녹화에서 입 안 손끝 하나인 프레임의 깊이·다른 손끝 거리 중앙값', () => {
+    const band = th.zones.innerLineBand;
+    const lines = ['\n입 안 손끝 하나(깊이 ≥ 띠)인 프레임: 그 손끝 깊이 p50, 다른 손끝 중 선에 가장 가까운 것의 선 바깥 거리 p50'];
+    for (const f of inScope) {
+      const row = expectedRow(f);
+      if (row !== 'nailBiting' && row !== 'lipBiting') continue;
+      const history = createFeatureHistory(th);
+      const depths: number[] = [];
+      const others: number[] = [];
+      for (const frame of f.frames) {
+        const feat = computeFeatures(frame, history);
+        if (!feat) continue;
+        const all = feat.hands.flatMap((h) => h.tips.map((p) => innerMouthDepth(p, feat.zones)));
+        const inMouth = all.filter((d) => d >= band);
+        if (inMouth.length !== 1) continue;
+        depths.push(inMouth[0]!);
+        const rest = all.filter((d) => d < band);
+        if (rest.length > 0) others.push(-Math.max(...rest));
+      }
+      const q = (v: number[]) => (v.length === 0 ? '-' : quantile(v, MEDIAN).toFixed(3));
+      lines.push(`${f.name.padEnd(30)} ${row.padEnd(10)} 프레임 ${String(depths.length).padStart(4)} 깊이 p50 ${q(depths)} 다른 손끝 p50 ${q(others)} (띠 ${band})`);
+    }
+    console.log(lines.join('\n'));
+    expect(lines.length).toBeGreaterThan(1);
+  });
+});
+
+function evaluateLine(confirmed: Record<string, Habit[]>): string {
+  const count = (h: Habit) => Object.values(confirmed).filter((v) => v.includes(h)).length;
+  return HABITS.map((h) => `${h} 확정 ${count(h)}개`).join(', ');
+}

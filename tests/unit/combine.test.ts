@@ -1,4 +1,5 @@
-// 손톱·입술 통합기 (SPEC 4.3, DEC-017, task-04): 동시 match·경계 근처 → 둘 다 판단 보류 + ambiguous_mouth, 선택 감지 모드.
+// 손톱·입술 통합기 (SPEC 4.3, DEC-017, task-04): 동시 match·입 안 손끝 → 둘 다 판단 보류 + ambiguous_mouth, 선택 감지 모드.
+// DEC-040 (lesson 002): 안쪽 입술선 위(± zones.innerLineBand)의 손끝은 보류 근거가 아니다.
 import { describe, expect, it } from 'vitest';
 import { thresholds, type Thresholds } from '../../src/config/thresholds';
 import { combineMouth } from '../../src/detectors/combine';
@@ -8,12 +9,12 @@ import type { NailDetail } from '../../src/detectors/nailBiting';
 import { computeFeatures, createFeatureHistory } from '../../src/features/index';
 import type { Habit } from '../../src/shared/types';
 import { replayFixture } from '../fixtures/replay';
-import { nailAndPinchScene, nailScene, SYNTHETIC } from '../fixtures/synthetic/build';
+import { innerLineScene, nailAndPinchScene, nailScene, SYNTHETIC } from '../fixtures/synthetic/build';
 
 const th = thresholds as unknown as Thresholds;
 
 const NAIL_NONE: NailDetail = {
-  match: false, ambiguous: false, confidence: 0, reason: 'noTip', tipsInMouth: 0, tipNearInnerMouth: false, motionStd: null, handIndex: null, tipIndex: null,
+  match: false, ambiguous: false, confidence: 0, reason: 'noTip', tipsInMouth: 0, maxTipDepth: null, tipNearInnerMouth: false, motionStd: null, handIndex: null, tipIndex: null,
 };
 const NAIL_MATCH: NailDetail = { ...NAIL_NONE, match: true, confidence: 0.8, reason: 'match', tipsInMouth: 1, tipNearInnerMouth: true, handIndex: 0, tipIndex: 1 };
 const LIP_NONE: LipDetail = {
@@ -30,10 +31,17 @@ describe('combineMouth', () => {
     expect(c.lip).toEqual({ match: false, ambiguous: true, confidence: 0.9 });
   });
 
-  it('입술(b) match인데 손끝이 innerMouth 경계 근처 → 둘 다 판단 보류', () => {
-    const c = combineMouth({ ...NAIL_NONE, tipNearInnerMouth: true }, LIP_PINCH);
+  it('입술(b) match + 손끝이 입 안(선 안쪽으로 띠 이상, 손톱은 정지라 아님) → 둘 다 판단 보류 (DEC-040)', () => {
+    const c = combineMouth({ ...NAIL_NONE, reason: 'still', tipsInMouth: 1, maxTipDepth: 3 * th.zones.innerLineBand, tipNearInnerMouth: true }, LIP_PINCH);
     expect(c.ambiguousMouth).toBe(true);
     expect(c.lip.match).toBe(false);
+  });
+
+  it('입술(b) match + 손끝이 안쪽 입술선 위(띠 안, 입 안 아님) → 보류하지 않고 입술 그대로 (DEC-040)', () => {
+    const onLine = { ...NAIL_NONE, maxTipDepth: th.zones.innerLineBand / 2, tipNearInnerMouth: true };
+    const c = combineMouth(onLine, LIP_PINCH);
+    expect(c.ambiguousMouth).toBe(false);
+    expect(c.lip).toEqual({ match: true, ambiguous: false, confidence: 0.9 });
   });
 
   it('한쪽만 match면 그대로 둔다. 입술(a)(손 없음)는 손톱과 겹치지 않는다', () => {
@@ -52,6 +60,19 @@ describe('통합기 (createHabitDetectors)', () => {
     expect(r.byHabit.lipBiting.ambiguousFrames).toBeGreaterThan(0);
     expect(r.ambiguousMouth.frames).toBeGreaterThan(0);
     expect(r.ambiguousMouth.episodes).toBeGreaterThanOrEqual(1);
+  });
+
+  it('집기 중 검지 끝이 안쪽 입술선 위(띠 안)에 있음 → 입술 확정, 손톱 확정 없음, ambiguous_mouth 0 (DEC-040, lesson 002)', () => {
+    const band = th.zones.innerLineBand;
+    // 검지 끝은 선 안쪽 띠의 절반, 엄지 끝은 같은 세로선에서 아랫입술 쪽으로 (집기 거리 ≤ lip.pinchMax)
+    const scene = innerLineScene({ indexDepth: band / 2, thumbDepth: -6 * band, moving: true });
+    const d = createHabitDetectors({ thresholds: th });
+    const h = createFeatureHistory(th);
+    let out = d.step(null, 0);
+    for (let t = 0; t < 5_000; t += 50) out = d.step(computeFeatures({ t, ...scene(t) }, h), t);
+    expect(out[2]!.verdict).toBe('confirmed');
+    expect(out[1]!.verdict).not.toBe('confirmed');
+    expect(d.ambiguousMouth.frames).toBe(0);
   });
 
   it('ambiguous_mouth 구간이 시작될 때 콜백(개발 로그)을 부르고 카운터를 올린다', () => {

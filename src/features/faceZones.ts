@@ -125,6 +125,15 @@ export function inInnerMouth(p: Vec2, z: FaceZones): boolean {
   return pointInPolygon(p, z.innerMouth);
 }
 
+/**
+ * 안쪽 입술선(innerMouth 경계)에 대한 깊이 (DEC-040, lesson 002): innerMouth 안이면 +경계까지 거리, 밖이면 −경계까지 거리.
+ * 깊이 ≥ zones.innerLineBand면 입 안, |깊이| < 띠면 선 위, 깊이 ≤ −띠면 선 바깥.
+ */
+export function innerMouthDepth(p: Vec2, z: FaceZones): number {
+  const d = distanceToPolyline(p, z.innerMouth, true);
+  return inInnerMouth(p, z) ? d : -d;
+}
+
 /** 바깥 입술 윤곽까지의 거리. 윤곽 안이면 0 */
 export function distanceToLips(p: Vec2, z: FaceZones): number {
   return pointInPolygon(p, z.lipOuter) ? 0 : distanceToPolyline(p, z.lipOuter, true);

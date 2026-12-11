@@ -20,8 +20,12 @@ export const thresholds = {
   /**
    * sideBand: 얼굴 옆선 띠 너비 (DEC-036, lesson 001). 광대선 아래 얼굴 옆선(FACE_OVAL 454→152→234)에서 이 거리 이내면 받침 구역.
    * 녹화 실측: 양성 손목·MCP 거리 최대 0.107, 휴대폰 부정 최소 0.543. 0.05~0.25 모두 같은 결과
+   * innerLineBand: 안쪽 입술선(innerMouth 경계) ± 이 값을 "선 위"로 본다 (DEC-040, lesson 002). 선 위의 손끝은 손톱의 핵심 조건으로 세지 않는다.
+   *   손톱 입 안 손끝 = 선 안쪽으로 이 값 이상 들어감. 손끝 하나 = 나머지 손끝이 모두 선 바깥으로 이 값 넘게 떨어짐.
+   *   녹화 실측(손톱 match 프레임의 입 안 손끝 깊이 p50): 손톱 0.026~0.032, 입술 집기 0.004~0.012.
+   *   통과 범위 0.005~0.0175 (아래 경계 lip-05, 위 경계 nail-03). 0.01은 가운데 값
    */
-  zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02, sideBand: 0.15 },
+  zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02, sideBand: 0.15, innerLineBand: 0.01 },
   /**
    * minSamples: 움직임 통계를 내는 최소 표본 수 (창 안 프레임 수).
    * reversalStep: 방향 전환을 셀 때 무시하는 떨림 크기 (얼굴 너비, task-04). 이보다 작은 이동은 방향 전환으로 세지 않는다

@@ -5,7 +5,7 @@ import { atLeastScore, atMostScore, inRangeScore, repeatMotion } from '../../src
 import { createNailBitingDetector, nailSignal, type NailDetail } from '../../src/detectors/nailBiting';
 import { computeFeatures, createFeatureHistory } from '../../src/features/index';
 import { replayFixture } from '../fixtures/replay';
-import { fingertipScene, nailScene, SYNTHETIC, type Scene } from '../fixtures/synthetic/build';
+import { fingertipScene, innerLineScene, nailScene, SYNTHETIC, type Scene } from '../fixtures/synthetic/build';
 
 const th = thresholds as unknown as Thresholds;
 const STEP_MS = 50;
@@ -69,6 +69,39 @@ describe('손톱 신호', () => {
     const tip = lastSignal(fingertipScene, 1_000); // 손끝이 아랫입술 바깥에 닿음 (입 안쪽 아님)
     expect(tip.reason).toBe('noTip');
     expect(tip.match).toBe(false);
+  });
+});
+
+/** DEC-040 (lesson 002): 안쪽 입술선 ± zones.innerLineBand는 "선 위". 깊이는 띠의 배수로 둔다 */
+const BAND = th.zones.innerLineBand;
+const DEEP = 3 * BAND;
+const ON_LINE = BAND / 2;
+const THUMB_DU = 0.05;
+
+describe('손톱 신호: 안쪽 입술선 띠 (DEC-040, lesson 002)', () => {
+  it('검지 끝이 선 안쪽으로 띠 넘게 들어가고 다른 손끝은 멂, 작은 반복 → match', () => {
+    const s = lastSignal(innerLineScene({ indexDepth: DEEP, moving: true }), 2_000);
+    expect(s.maxTipDepth!).toBeGreaterThanOrEqual(BAND);
+    expect(s.tipsInMouth).toBe(1);
+    expect(s.reason).toBe('match');
+    expect(s.match).toBe(true);
+  });
+
+  it('같은 자세에서 엄지 끝이 선 바깥 띠 안(선 위)에 붙음 → 손끝 하나 아님, multiTip 판단 보류', () => {
+    const s = lastSignal(innerLineScene({ indexDepth: DEEP, thumbDepth: -ON_LINE, thumbDu: THUMB_DU, moving: true }), 2_000);
+    expect(s.tipsInMouth).toBe(1);
+    expect(s.reason).toBe('multiTip');
+    expect(s.match).toBe(false);
+    expect(s.ambiguous).toBe(true);
+  });
+
+  it('검지 끝이 선 안쪽이지만 띠보다 얕음(선 위) → 입 안 손끝 없음(noTip)', () => {
+    const s = lastSignal(innerLineScene({ indexDepth: ON_LINE, moving: true }), 2_000);
+    expect(s.maxTipDepth!).toBeGreaterThan(0);
+    expect(s.maxTipDepth!).toBeLessThan(BAND);
+    expect(s.tipsInMouth).toBe(0);
+    expect(s.reason).toBe('noTip');
+    expect(s.match).toBe(false);
   });
 });
 

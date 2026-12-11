@@ -14,7 +14,9 @@ import {
   LIPS_OUTER_LOWER,
   LIPS_OUTER_UPPER,
 } from '../../../src/shared/mediapipe';
-import { thresholds } from '../../../src/config/thresholds';
+import { thresholds, type Thresholds } from '../../../src/config/thresholds';
+import { innerMouthDepth } from '../../../src/features/faceZones';
+import { computeFeatures, createFeatureHistory } from '../../../src/features/index';
 import { FIXTURE_VERSION, type FaceResult, type Fixture, type FixtureLabel, type Frame, type HandResult, type Handedness, type Vec3 } from '../../../src/shared/types';
 
 export const DEFAULT_FPS = 15;
@@ -438,6 +440,64 @@ export function lipPinchTalkingScene(t: number): Scene {
 export function nailAndPinchScene(t: number): Scene {
   const face: FaceOptions = { center: sway(t), mouthOpen: NAIL_MOUTH_OPEN };
   return { face: frontalFace(face), hands: [nailHand(face, t, true), pinchHand(face, t, true)] };
+}
+
+// ---- 안쪽 입술선 띠 장면 (DEC-040, lesson 002) ----
+
+/** 안쪽 입술선 장면의 얼굴: 손톱 장면과 같은 입 벌림, 고정(흔들림 없음) */
+export const INNER_LINE_FACE: FaceOptions = { mouthOpen: NAIL_MOUTH_OPEN };
+/** 깊이를 찾을 때 입 중심에서 아래로 훑는 범위(얼굴 너비)와 이분법 횟수 */
+const INNER_LINE_SEARCH_SPAN = 0.3;
+const INNER_LINE_BISECT_STEPS = 30;
+
+function lineTestHand(face: FaceOptions, points: Record<number, [number, number]>): HandResult {
+  return withPoints(placeHandOnFace(face, { handedness: 'Right', wrist: [0.15, 0.35], angleDeg: -10, curl: CURLED }), face, points);
+}
+
+/**
+ * 얼굴 좌표 u의 세로선에서 안쪽 입술선 깊이(innerMouthDepth: 안 +, 밖 −)가 depth인 v (아랫입술 쪽).
+ * 특징 계산으로 실제 깊이를 재며 이분법으로 찾는다(합성 얼굴의 입술 모양에 기대지 않는다).
+ */
+export function innerLineV(face: FaceOptions, u: number, depth: number): number {
+  const th = thresholds as unknown as Thresholds;
+  const depthAt = (v: number): number => {
+    const f = computeFeatures({ t: 0, face: frontalFace(face), hands: [lineTestHand(face, { 8: [u, v] })] }, createFeatureHistory(th, 'none'));
+    return f ? innerMouthDepth(f.hands[0]!.tips[1]!, f.zones) : Number.NaN;
+  };
+  const [, mv] = mouthFacePoint(face);
+  let deep = mv;
+  let out = mv + INNER_LINE_SEARCH_SPAN;
+  for (let i = 0; i < INNER_LINE_BISECT_STEPS; i += 1) {
+    const mid = (deep + out) / 2;
+    if (depthAt(mid) > depth) deep = mid;
+    else out = mid;
+  }
+  return (deep + out) / 2;
+}
+
+export interface InnerLineSceneOptions {
+  /** 검지 끝 깊이 (안 +, 밖 −) */
+  indexDepth: number;
+  /** 엄지 끝 깊이. 없으면 엄지는 굽힌 자리(입에서 멂) */
+  thumbDepth?: number;
+  /** 엄지 끝의 가로 위치 (검지 기준, 얼굴 너비) */
+  thumbDu?: number;
+  moving: boolean;
+}
+
+/** 오른손 검지(와 엄지) 끝을 안쪽 입술선에서 정한 깊이에 두고, moving이면 좌우로 작게 반복 (DEC-040 테스트) */
+export function innerLineScene(options: InnerLineSceneOptions) {
+  const face = INNER_LINE_FACE;
+  const [mu] = mouthFacePoint(face);
+  const thumbU = mu + (options.thumbDu ?? 0);
+  const indexV = innerLineV(face, mu, options.indexDepth);
+  const thumbV = options.thumbDepth === undefined ? null : innerLineV(face, thumbU, options.thumbDepth);
+  return (t: number): Scene => {
+    const d = repeatOffset(t, options.moving);
+    const points: Record<number, [number, number]> = { 8: [mu + d, indexV] };
+    if (thumbV !== null) points[4] = [thumbU + d, thumbV];
+    return { face: frontalFace(face), hands: [lineTestHand(face, points)] };
+  };
 }
 
 const CHIN = { habit: 'chinRest', expected: 'positive' } as const;

@@ -270,13 +270,19 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 - 충족 = 작음 **그리고** 반복. 표본 부족(`std` null)이면 아님.
 - 기준값은 손톱 `nail.*`, 입술 `lip.*`(motionMin, motionMax, minReversals)로 따로 둔다(현재 같은 값).
 
-**손톱 물어뜯기 (`nailBiting.ts`)** — 두 조건 모두 필수(DEC-006, lesson 001 Prevention 7):
-- 손끝 하나: **모든 손의 손끝 5개 중** innerMouth 안에 있는 것이 **정확히 하나**.
-  - 0개 → 아님(`noTip`). **2개 이상 → 판단 보류**(`multiTip`, ambiguous, confidence 0). 손가락 여럿이나 음식을 집어 넣는 경우다.
+**경계선 공유 규칙 (DEC-040, lesson 002)**: 두 습관이 같은 경계선을 쓰면, 선 위(선 ± 띠)는 **어느 쪽의 핵심 조건으로도 세지 않는다**. 선 위의 점을 한쪽의 필수 조건이나 다른 쪽의 보류 근거로 쓰지 않는다(lesson 001 Prevention 7 "핵심 조건 필수화"와 함께 지킨다). 손톱·입술은 안쪽 입술선(innerMouth 경계) ± `zones.innerLineBand`를 "선 위"로 본다.
+- 손끝 깊이(depth) = 손끝이 innerMouth 경계 **안쪽으로** 들어간 거리(얼굴 너비 단위). 다각형 밖이면 음수(바깥 거리의 부호 반대)로 본다.
+
+**손톱 물어뜯기 (`nailBiting.ts`)** — 두 조건 모두 필수(DEC-006, lesson 001 Prevention 7, DEC-040):
+- **입 안 손끝** = **모든 손의 손끝 5개 중** 깊이 ≥ `zones.innerLineBand`인 손끝. 선 위(다각형 안이어도 깊이 < 띠)는 입 안으로 세지 않는다(DEC-006 "들어가 있고").
+- 손끝 하나: 입 안 손끝이 **정확히 하나**이고, **나머지 손끝이 모두 안쪽 입술선 바깥으로 띠보다 멀리**(깊이 < −`zones.innerLineBand`) 있다.
+  - 입 안 손끝 0개 → 아님(`noTip`).
+  - **입 안 손끝 2개 이상, 또는 입 안 손끝은 하나인데 다른 손끝이 선 위나 선 안에 있음(깊이 ≥ −띠) → 판단 보류**(`multiTip`, ambiguous, confidence 0). 손가락 여럿이나 음식을 집어 넣는 경우, 엄지·검지가 함께 입술선에 붙은(입술을 쥔) 자세다.
 - 그 손끝(`tipMotion`)의 작은 반복 움직임(`nail.motionMin`·`nail.motionMax`·`nail.minReversals`). 없으면 아님(`still`).
 - 얼굴 없음(`noFace`)·손 없음(`noHand`) → 입력 없음(uncertain, FR-07).
-- confidence = 평균(가까움, 움직임 점수). 가까움 = 1 − (손끝–innerMouth 중심 거리 / innerMouth 중심에서 가장 먼 꼭짓점까지 거리), 0~1로 자름. 움직임 점수는 아래 "확신도" 참고. 입 안 손끝이 하나가 아니면 0.
-- 판단 근거에 `tipNearInnerMouth`(어떤 손끝이든 innerMouth 안이거나 경계에서 `zones.boundaryMargin` 이내)를 함께 내보낸다. 통합기가 쓴다.
+- confidence = 평균(가까움, 움직임 점수). 가까움 = 1 − (손끝–innerMouth 중심 거리 / innerMouth 중심에서 가장 먼 꼭짓점까지 거리), 0~1로 자름. 움직임 점수는 아래 "확신도" 참고. 손끝 하나가 아니면 0.
+- 판단 근거의 `tipsInMouth`(깊이 ≥ `zones.innerLineBand`인 손끝 수)를 통합기가 쓴다. `tipsInMouth > 0`이면 어떤 손끝이 입 안에 들어간 것이다.
+- `tipNearInnerMouth`(innerMouth 안이거나 바깥 `zones.boundaryMargin` 이내)는 **판정에 쓰지 않는다**(DEC-040). 개발 표시·신호 출력용으로 남겨도 된다.
 
 **입술 깨물기/뜯기 (`lipBiting.ts`)** — DEC-010(하나의 습관), **DEC-038(MVP는 (b)만)**:
 - (b) 집기 (MVP 판정 신호): 손마다 아래 셋이 모두 맞으면 match.
@@ -300,16 +306,23 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 **통합기 (`detectors/index.ts`의 `createHabitDetectors` + `combine.ts`)**:
 - 감지 대상이 아닌 습관(선택 감지 모드)은 detector를 만들지 않고 none으로 고정. 출력은 항상 `HabitState[]` 3개.
 - **손톱과 입술이 둘 다 감지 대상일 때만** 손톱·입술 통합(`combineMouth`)을 쓴다: 두 판정기의 `evaluate`를 먼저 부르고, 통합한 신호로 각각 `commit`한다. 하나만 대상이면 그 판정기만 `step`한다(통합 없음).
-- **ambiguous_mouth (DEC-017)**: 입술 (b) 집기가 match이고, **그리고** 손톱도 match이거나 손끝이 innerMouth 안 또는 경계에서 `zones.boundaryMargin` 이내(`tipNearInnerMouth`)이면 → 손톱·입술 둘 다 match = false, ambiguous = true(uncertain), confidence는 원래 값 유지.
+- **ambiguous_mouth (DEC-017 Note, DEC-040)**: 입술 (b) 집기가 match이고, **그리고** (손톱도 match이거나 **어떤 손끝이든 깊이 ≥ `zones.innerLineBand`**)이면 → 손톱·입술 둘 다 match = false, ambiguous = true(uncertain), confidence는 원래 값 유지.
   - 처음 SPEC 규칙("둘 다 match이거나, 손끝이 경계 근처면")을 문자 그대로 쓰면 손톱을 물 때 손끝이 늘 경계 근처라 손톱이 보류되어 손톱 재현율이 67%로 떨어졌다. 그래서 **입술 (b) match를 전제 조건**으로 좁혔다(task-04).
+  - task-04의 "손끝이 경계에서 `zones.boundaryMargin` 이내(`tipNearInnerMouth`)" 조건은 **삭제했다**(lesson 002). 입술을 집는 손끝은 거의 언제나 안쪽 입술선 위에 있어서, 이 조건이 lip-05 집기 match 197프레임 중 100프레임을 보류시켰다. 선 위의 손끝은 보류 근거가 아니다(경계선 공유 규칙).
   - 입술 (a)는 입 근처에 손이 없을 때만 나오므로 손톱과 겹치지 않는다.
 - ambiguous_mouth 카운터(메모리): 프레임 수(`frames`)와 구간 수(`episodes`, 아님 → 애매함으로 바뀐 횟수). 구간이 시작될 때 `onAmbiguousMouth` 콜백을 부른다(개발 모드 로그: 감지 창 console). 손톱·입술 둘 다 대상일 때만 센다.
 
 > **알려진 위험 (task-04)**
 > - 과자 먹기(neg-snack)의 **집기 자세 중점 움직임 여유가 거의 없다**: 최소 0.029 vs `lip.motionMax` 0.03. 입 안 손끝 하나의 움직임은 여유가 크다(> 2 × `nail.motionMax`, 9.2).
-> - 입술에 손끝을 대고 생각하기(neg-lip-touch)와 손톱 물기는 **구역(innerMouth 안인지)으로만** 갈린다. 손끝이 innerMouth 안으로 들어가는 자세로 생각하면 움직임 조건만 남는다.
+> - 입술에 손끝을 대고 생각하기(neg-lip-touch)와 손톱 물기는 **구역(innerMouth 안으로 `zones.innerLineBand` 이상 들어갔는지, DEC-040)으로만** 갈린다. 손끝이 innerMouth 안으로 들어가는 자세로 생각하면 움직임 조건만 남는다.
 > - nail-01의 첫 확정이 21.9s로 늦다(확정은 되지만 실제 사용에서 알림이 늦을 수 있다).
-> - 입술 양성 녹화가 lip-03 하나뿐이라(lip-01/02는 범위 밖) 입술 재현율과 `lip.pinchMax` 아래 경계의 근거가 약하다. 녹화 추가 권장(DEC-038).
+> - 입술 양성 녹화(범위 안)는 lip-03~05 **3개**다(lip-01/02는 범위 밖). `lip.pinchMax` 아래 경계는 여전히 lip-03 하나로 정해졌다(5장).
+>
+> **알려진 위험 (lesson 002, DEC-040)**
+> - 손톱을 물면서 엄지를 입술선에 붙이는 자세는 `multiTip` 판단 보류된다(nail-03 손톱 match 프레임의 약 10%). 정밀도 우선(DEC-007)으로 받아들인다.
+> - nail-01 첫 확정이 약 2s 늦어진다(21.9s → 약 24.0s, 위의 task-04 위험과 겹침).
+> - 입술을 넓게 쥔 자세(엄지-검지 거리 0.15~0.21, `lip.pinchMax` 초과)는 **입술로도 세지 않는다**. 이번 수정은 그 구간을 손톱으로 세지 않게만 한다(lip-05 손톱 최대 머무름 2.24s → 약 0.3s).
+> - `zones.innerLineBand` 통과 범위의 아래 경계(0.005)는 **lip-05 녹화 하나로** 정해졌다(근거 약함). 입술 녹화를 더 모으면 다시 확인한다.
 
 **얼굴 미인식 이유 (`faceVisibility.ts`)** — 얼굴 없음이 `faceNotice.afterMs`(10초) 이상일 때만 이유 하나 반환:
 | 우선순위 | 조건 | 이유 키 |
@@ -340,7 +353,8 @@ export const thresholds = {
   camera: { width: 640, height: 480, brightnessSample: { width: 64, height: 36 }, brightnessIntervalMs: 1_000, framePollMs: 30 },
   model: { numFaces: 1, numHands: 2 },
   recorder: { countdownMs: 3_000, maxMs: 30_000, coordDecimals: 4, blendshapeDecimals: 3 },
-  zones: { lipBand: 0.06, chinBelow: 0.25, sideBand: 0.15 /* 통과 범위 0.05~0.25 */, boundaryMargin: 0.02 },
+  zones: { lipBand: 0.06, chinBelow: 0.25, sideBand: 0.15 /* 통과 범위 0.05~0.25 */,
+          innerLineBand: 0.01 /* 통과 범위 0.005~0.0175, DEC-040 */, boundaryMargin: 0.02 /* 판정에 안 씀, 신호 margin 테스트용 */ },
   motion: { windowMs: 1_000, minSamples: 3, reversalStep: 0.01 },
   smoothing: { kind: 'oneEuro', oneEuro: { minCutoffHz: 1, beta: 20, dCutoffHz: 1 }, ema: { alpha: 0.5 } },
   chinRest: { w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
@@ -378,6 +392,9 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
   - `motion.reversalStep` 0.01(새 키): 방향 전환을 셀 때 무시하는 떨림 크기(얼굴 너비, 4.2).
   - `confidence.atThreshold` 0.5(새 키): 손톱·입술 확신도에서 기준값과 딱 같은 값의 충족 정도(4.3 확신도).
   - `nail.*`은 값 그대로, 의미를 "흩어짐 ≤ motionMax 필수, 그 위에 흩어짐 ≥ motionMin 또는 방향 전환 ≥ minReversals/초"로 정했다(4.3 작은 반복 움직임). 녹화 실측(입 안 손끝 하나인 프레임의 흩어짐): 양성 p10 0.004~0.007, p50 0.007~0.013, 과자 먹기 p10 0.12.
+- lesson 002에서 바뀌거나 추가된 값(근거와 시뮬레이션은 `docs/lessons/002-lip-pinch-held-as-nail.md`, DEC-040):
+  - `zones.innerLineBand` 0.01(새 키): 안쪽 입술선 위로 보는 띠의 너비(4.3 경계선 공유 규칙). 손톱의 입 안 손끝은 깊이 ≥ 이 값, "손끝 하나"는 나머지 손끝이 선 바깥으로 이 값보다 멀리, ambiguous_mouth는 깊이 ≥ 이 값인 손끝이 있을 때. 녹화가 모두 맞는 통과 범위 0.005~0.0175의 가운데 값이다. 아래 경계는 lip-05(0.003이면 lip-05 놓침), 위 경계는 nail-03(0.02이면 엄지가 선 근처라 nail-03 놓침)으로 정해졌다. 실측: 손톱 match 프레임의 입 안 손끝 깊이 p50 손톱 녹화 0.026~0.032, 입술 녹화 0.004~0.012.
+  - `zones.boundaryMargin` 0.02: 값은 그대로. **판정(손톱·통합기)에서는 빠지고** 9.2의 "손끝-입 안쪽 경계 margin" 신호 여유 테스트에만 쓴다. `tipNearInnerMouth`도 판정에 쓰지 않는다.
 - `motion.windowMs`, `talking.windowMs`, `gapMs`, `dev.snapshotMs`는 판정 결과를 바꾸므로 `?fast=1`로 줄이지 않는다.
 
 ---
@@ -483,6 +500,8 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | chinrest-04 (광대·볼 위쪽 받침, DEC-036) | chinRest positive |
 | nail-01 (검지 손톱을 앞니 사이에 넣고 갉작), nail-02 (엄지 손톱), nail-03 (반대 손 중지·약지) | nailBiting positive |
 | lip-03 (엄지·검지 끝으로 입술 가장자리를 집고 작게 뜯기) | lipBiting positive |
+| lip-04 (입술 손으로 뜯기 ver2, lesson 002) | lipBiting positive |
+| lip-05 (입술 손으로 뜯기 ver3, 안쪽 입술선 가까이 집기, lesson 002) | lipBiting positive |
 | lip-01 (손 없이 입술 말아 넣기), lip-02 (윗니로 아랫입술 물기) | lipBiting positive, **범위 밖 양성**(DEC-038, 9.2) |
 | neg-fingertip (손끝만 턱·입에 대고 생각하기) | negative |
 | neg-lip-touch (손끝으로 아랫입술을 가만히 만지며 생각하기, task-04) | negative |
@@ -493,7 +512,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | neg-drinking (물 마시기) | negative |
 | neg-scratching (얼굴 긁기) | negative |
 | neg-snack (과자를 손으로 집어 먹기, task-04) | negative |
-- 입술 양성 중 MVP 판정 범위 안의 녹화는 lip-03 하나뿐이다(NFR-09의 "습관별 양성 3개"에 못 미침). 입술 (b) 녹화 추가를 권장한다(DEC-038).
+- 입술 양성 중 MVP 판정 범위 안의 녹화는 lip-03, lip-04, lip-05 **3개**로 NFR-09의 "습관별 양성 3개"를 채운다(lesson 002). lip-01/02는 범위 밖 양성(DEC-038)이라 개수에 넣지 않는다. 집기 중점–innerMouth 거리 p50이 lip-03 0.081, lip-04 0.051, lip-05 0.018로 집는 위치가 서로 다르다.
 
 ### 9.2 혼동 행렬
 `tests/unit/detectors.fixtures.test.ts`가 모든 픽스처(합성 + 녹화 + 오탐 스냅샷)를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + `uncertainOnly`)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율(픽스처 단위)과 부정 픽스처를 습관으로 판정한 횟수를 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
@@ -513,6 +532,10 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
   - **확신도 비교**(DEC-039, 확정된 순간끼리): 양성 픽스처(범위 밖 제외)의 확정 시점 확신도는 0 < c ≤ 1, 부정 픽스처는 확정 0.
   - **참고 단언**(손톱·입술): 양성 녹화의 확정 시점 확신도 최소 > 부정 녹화의 프레임 확신도 최대.
   - **알려진 한계**: 턱 괴기는 참고 단언이 성립하지 않는다. `HabitState.confidence`가 프레임 순간값(4.3)이라 확정 시점 값이 부정 녹화의 순간 최대보다 낮을 수 있다. 턱 괴기는 비교 결과를 출력만 하고 단언하지 않는다. 발생 단위 최대 확신도(`HabitEvent.confidence`, task-05)로 비교할지는 나중에 정한다.
+- lesson 002에서 추가한 검증 규칙(녹화 픽스처 대상, DEC-040):
+  - 혼동 행렬에 lip-04, lip-05를 포함한다. 입술 재현율 3/3, 교차 오판 0(회귀 테스트, 수정 전 코드에서는 실패). 교차 머무름 margin은 기존대로(lip-05 → 손톱 약 0.3s < 1.5s).
+  - **기준값 흔들기**: `zones.innerLineBand`를 0.5배(0.005), 1.5배(0.015)로 바꿔 녹화를 다시 재생해도 **녹화 혼동 행렬의 확정 결과(픽스처별 confirmed 습관)가 기본값과 같아야** 한다. 한 녹화에 맞춘 값이면 여기서 드러난다. 테스트 안에서만 값을 바꾸고 `thresholds.ts`의 값은 고치지 않는다(바꾸는 방법은 generator가 코드 구조에 맞춰 정한다).
+  - **신호 출력**(단언 없음): 녹화별로 입 안 손끝이 하나인 프레임(match 여부 무관)의 손끝 깊이와 다른 손끝 거리(입 안 손끝을 뺀 나머지 중 안쪽 입술선에 가장 가까운 것의 부호 거리, 바깥 +)의 p50을 표로 출력한다. 새 녹화가 들어올 때 비교한다.
 - 실행: vitest 5는 통과한 테스트의 콘솔 출력을 숨기므로 표를 보려면 `--silent=false`가 필요하다.
   `npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false`
 

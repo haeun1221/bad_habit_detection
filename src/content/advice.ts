@@ -74,7 +74,7 @@ const nailReasonText: Record<string, string> = {
   noFace: '얼굴 없음',
   noHand: '손 없음',
   noTip: '입 안 손끝 없음',
-  multiTip: '입 안 손끝 여럿(보류)',
+  multiTip: '입 안·입술선 위 손끝 여럿(보류)',
   still: '반복 움직임 없음',
   match: '신호 있음',
 };
@@ -95,9 +95,9 @@ export const devText = {
   habitState: (habit: string, verdict: string, confidence: number) => `${habit}: ${verdict} · 확신도 ${confidence.toFixed(2)}`,
   chinRestDebug: (score: number, supported: boolean | null, dwellSec: number) =>
     `턱 괴기 점수 ${score} · ${supported === null ? '받침 -' : supported ? '받침 있음' : '받침 없음'} · 머무름 ${dwellSec.toFixed(1)}초`,
-  /** 손톱 판정 근거 (task-04): 입 안 손끝 수, 손끝 움직임 흩어짐, 머무름 */
-  nailDebug: (reason: string, tipsInMouth: number, motionStd: number | null, dwellSec: number) =>
-    `손톱: ${nailReasonText[reason] ?? reason} · 입 안 손끝 ${tipsInMouth}개 · 움직임 ${motionStd === null ? '-' : motionStd.toFixed(3)} · 머무름 ${dwellSec.toFixed(1)}초`,
+  /** 손톱 판정 근거 (task-04): 입 안 손끝 수, 가장 깊은 손끝 깊이(DEC-040, 안 +/밖 −, 입술선 띠), 손끝 움직임 흩어짐, 머무름 */
+  nailDebug: (reason: string, tipsInMouth: number, maxTipDepth: number | null, band: number, motionStd: number | null, dwellSec: number) =>
+    `손톱: ${nailReasonText[reason] ?? reason} · 입 안 손끝 ${tipsInMouth}개 · 손끝 깊이 ${maxTipDepth === null ? '-' : maxTipDepth.toFixed(3)} (입술선 띠 ±${band}) · 움직임 ${motionStd === null ? '-' : motionStd.toFixed(3)} · 머무름 ${dwellSec.toFixed(1)}초`,
   /** 입술 판정 근거 (task-04): 근거, (a) blendshape(꺼져 있으면 표시, DEC-038), 집기 거리, 말하는 중, 머무름 */
   lipDebug: (reason: string, blendshape: number, noHandEnabled: boolean, pinch: number | null, talking: boolean, dwellSec: number) =>
     `입술: ${lipReasonText[reason] ?? reason} · 손 없이 깨물기 ${noHandEnabled ? '' : '판정 꺼짐(참고값) '}blendshape ${blendshape.toFixed(2)} · 집기 ${pinch === null ? '-' : pinch.toFixed(3)}${talking ? ' · 말하는 중' : ''} · 머무름 ${dwellSec.toFixed(1)}초`,

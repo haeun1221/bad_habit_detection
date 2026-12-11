@@ -1,7 +1,8 @@
 // 손톱·입술 통합 (SPEC 4.3 통합기, DEC-017, task-04).
 // 손끝 하나(손톱)인지 집는 모양(입술 (b))인지 애매하면 둘 다 판단 보류로 바꾸고, 개발 로그 ambiguous_mouth로 센다.
 //   애매함 = 입술 (b) 집기 신호가 match인데
-//            손톱 신호도 match이거나(같은 프레임에 둘 다), 손끝이 innerMouth 안이거나 경계에서 zones.boundaryMargin 이내.
+//            손톱 신호도 match이거나(같은 프레임에 둘 다), 어떤 손끝이 입 안(선 안쪽으로 zones.innerLineBand 이상, tipsInMouth > 0).
+//   안쪽 입술선 위(± 띠)의 손끝은 보류 근거로 세지 않는다(DEC-040, lesson 002): 입술을 집는 손끝은 늘 이 선 위에 놓인다.
 // 입술 (a)(손 없음)는 입 근처에 손이 없을 때만 나오므로 손톱과 겹치지 않는다.
 import type { NailDetail } from './nailBiting';
 import type { LipDetail } from './lipBiting';
@@ -26,7 +27,7 @@ function hold(d: Signal): Signal {
 
 export function combineMouth(nail: NailDetail, lip: LipDetail): MouthCombined {
   const pinch = lip.match && lip.mode === 'pinch';
-  const ambiguousMouth = pinch && (nail.match || nail.tipNearInnerMouth);
+  const ambiguousMouth = pinch && (nail.match || nail.tipsInMouth > 0);
   if (!ambiguousMouth) return { nail: signalOf(nail), lip: signalOf(lip), ambiguousMouth };
   return { nail: hold(nail), lip: hold(lip), ambiguousMouth };
 }
