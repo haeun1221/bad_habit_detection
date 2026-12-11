@@ -2,7 +2,7 @@
 
 > 무엇을 만드는지는 `PRD.md`(FR/NFR), 왜 그렇게 정했는지는 `DECISION.md`(DEC)를 따른다.
 > 이 문서는 **어떻게 만드는지**를 정한다. 구현 중 이 문서와 다르게 만들어야 하면 먼저 이 문서를 고치고 DECISION.md에 기록한다.
-> 라이브러리 API 이름(Electron, MediaPipe)은 구현 시 설치된 타입 정의로 확인한다(WORKFLOW 27). 랜드마크 번호와 blendshape 이름은 task-02에서 `@mediapipe/tasks-vision` 1.3.0의 연결 상수·wasm과 대조했다(4.2). 실제 얼굴 출력으로 하는 최종 확인은 task-03 몫이다.
+> 라이브러리 API 이름(Electron, MediaPipe)은 구현 시 설치된 타입 정의로 확인한다(WORKFLOW 27). 랜드마크 번호와 blendshape 이름은 task-02에서 `@mediapipe/tasks-vision` 1.3.0의 연결 상수·wasm과 대조했고(4.2), task-03에서 녹화 픽스처의 실제 출력으로 확인했다.
 
 ---
 
@@ -64,8 +64,10 @@ src/camera/mediapipeProvider.ts   Face + Hand Landmarker, GPU→CPU 대체
 src/camera/mockProvider.ts        픽스처 재생
 src/camera/modelPaths.ts          모델·WASM 로컬 경로 (페이지 기준 ../../models/)
 src/windows/detector/loop.ts      감지 루프(웹캠 + 공급자 → Frame, fps, Hand 격프레임, data-* 노출)
+src/windows/detector/habitPipeline.ts  Frame → computeFeatures → 판정 → HabitState[] (4.3, task-03)
+src/windows/detector/HabitStateView.tsx 습관별 data-habit-state 표시 (8.1, 하네스·녹화 도구·감지 창 공용)
 src/features/*.ts                 특징 계산
-src/detectors/*.ts                습관별 상태 머신, 통합기, 얼굴 미인식 이유
+src/detectors/*.ts                공통 상태 머신(stateMachine.ts), 습관별 판정기, 통합기(index.ts), 얼굴 미인식 이유
 src/session/                      알림 쿨다운, 이벤트 조립, 세션 구간
 src/report/                       리포트·제안 계산
 src/windows/detector|pet|dashboard/  각 창의 React 진입점
@@ -95,7 +97,7 @@ interface Frame {
   face: null | {
     landmarks: Vec3[];                          // 478점
     blendshapes: Record<string, number>;        // 이름 → 0~1
-    matrix: number[] | null;                    // 4x4 얼굴 변환 행렬(16개, column-major로 가정 — task-03에서 실제 출력으로 확인)
+    matrix: number[] | null;                    // 4x4 얼굴 변환 행렬(16개, column-major — task-03에서 녹화 픽스처로 확인)
   };
   hands: { handedness: 'Left' | 'Right'; landmarks: Vec3[] }[];   // 0~2개, 21점. handedness는 MediaPipe 출력(피사체 기준) 그대로
   meta?: { brightness?: number; cameraError?: string };
@@ -158,16 +160,32 @@ interface LandmarkProvider {
 ### 4.2 특징 계산 (`src/features`)
 모든 거리는 **얼굴 너비**(랜드마크 234–454 거리)로 나눈 값이다. 얼굴이 없으면 특징은 null.
 
+**얼굴 좌표계** (`faceZones.ts`): 원점 = 턱 끝(152), x축 = 234→454 방향, y축 = x축에 수직인 아래쪽(이마 → 턱), 단위 = 얼굴 너비. 머리가 기울어도(roll) 구역 판정이 같도록 얼굴에 붙인 좌표계다. 손 좌표도 이 좌표계로 바꿔서 쓴다.
+- **가로세로비 보정**: MediaPipe 정규화 좌표는 x를 영상 너비, y를 영상 높이로 나눈 값이라 거리를 재기 전에 x에 `camera.width / camera.height`(웹캠 요청 크기, 현재 640×480 = 4:3 가정)를 곱한다. roll을 랜드마크로 계산할 때도 같다.
+- **한계**: 실제 영상 크기가 `Frame`에 들어 있지 않다. 카메라가 요청과 다른 비율(예: 16:9)을 주면 구역과 roll이 틀어진다.
+
 | 파일 | 출력 |
 |---|---|
-| `geometry.ts` | 거리, 점-다각형 포함, 다각형 확장 등 기초 함수 |
-| `smoothing.ts` | One Euro 필터(기본 후보) — 좌표별 상태. task-03에서 녹화 픽스처로 EMA와 비교해 하나로 확정하고 DEC-003에 기록 |
-| `faceZones.ts` | `innerMouth`(안쪽 입술 윤곽 다각형), `lipOutline`(바깥 입술 윤곽선 ± `zones.lipBand`), `chinZone`(아랫입술 아래~턱 끝 아래 `zones.chinBelow`, 좌우 볼 아래쪽까지) |
-| `headPose.ts` | 변환 행렬에서 roll/pitch/yaw(도) |
-| `handShape.ts` | 손별: 손끝 5개, 손목, MCP 4개, 손가락 방향(손목→중지 MCP 벡터 각도), 엄지-검지 집기 거리 |
-| `motion.ts` | 최근 `motion.windowMs` 동안 점의 이동 표준편차, 방향 전환 횟수(작은 반복 움직임 판별), 머리-손 상대 이동 |
-| `mouthActivity.ts` | 최근 1초 `jawOpen` 표준편차 → 말하는 중 여부 |
-| `index.ts` | `computeFeatures(frame, prev) → Features` |
+| `geometry.ts` | 거리, 점-다각형 포함, 다각형 확장, 흩어짐(spread) 등 기초 함수 |
+| `smoothing.ts` | 랜드마크 떨림 보정, 좌표별 상태. **One Euro 필터로 확정**(`smoothing.oneEuro`: minCutoff 1Hz, beta 20, dCutoff 1Hz, DEC-003). EMA·없음은 비교용으로 `smoothing.kind`로 고를 수 있다. 얼굴 랜드마크와 손(handedness별) 랜드마크만 거르고 blendshape·행렬은 그대로. 얼굴·손이 사라지면 그 상태를 버린다 |
+| `faceZones.ts` | 얼굴 좌표계와 구역: `innerMouth`, `lipOuter`(lipOutline 띠의 기준), `chinZone` (아래 정의) |
+| `headPose.ts` | 변환 행렬(column-major)에서 roll/pitch/yaw(도). roll > 0 = 머리 위쪽이 얼굴 +x 쪽(454 쪽)으로 기울어짐. 행렬이 없으면 roll만 234→454 선 기울기로, pitch/yaw는 null |
+| `handShape.ts` | 손별(얼굴 좌표계): 손끝 5개, 손목, MCP 4개, 손바닥 중심(손목+MCP 4개 평균), 손가락 방향(손목→중지 MCP, 0° = 얼굴 위쪽), 엄지-검지 집기 거리, 손 크기 |
+| `motion.ts` | `MotionWindow`: 최근 `motion.windowMs` 동안 점의 흩어짐(표준편차), 방향 전환 횟수(작은 반복 움직임 판별). 표본이 `motion.minSamples`보다 적으면 null |
+| `mouthActivity.ts` | (task-04) 최근 1초 `jawOpen` 표준편차 → 말하는 중 여부 |
+| `index.ts` | `createFeatureHistory(th)`, `computeFeatures(frame, history) → Features \| null` |
+
+- `computeFeatures`는 얼굴이 없으면(또는 얼굴 좌표계를 못 만들면) **null**을 돌려주고 움직임 기록을 비운다. 손이 없으면 `hands`가 빈 배열이다.
+- `FeatureHistory`: 보정기 상태, 머리 움직임 창, 손(handedness별) 움직임 창. 호출 사이에 유지한다.
+- `Features.headMotion`: 얼굴 중심(234·454 중점)의 흩어짐 / 얼굴 너비. `HandFeatures.relMotion`(머리-손 상대 이동): 얼굴 좌표계에서 손바닥 중심의 흩어짐. `HandFeatures.side`: 손바닥이 얼굴 중심선의 +x 쪽이면 +1, 아니면 −1. 둘 다 표본 부족이면 null.
+
+구역 정의(모두 얼굴 좌표계):
+- `innerMouth`: 안쪽 입술 윤곽(78→308, `LIPS_INNER_*`) 다각형.
+- `lipOuter`: 바깥 입술 윤곽(61→291, `LIPS_OUTER_*`) 다각형. **lipOutline 띠** = 이 윤곽 안이거나 윤곽선에서 띠 너비 이내(`inLipArea`, 기본 띠 너비 `zones.lipBand`, 호출하는 쪽이 다른 값을 넘길 수 있음).
+- `chinZone`(받침 구역): 다음 두 부분을 이은 다각형.
+  - 위 경계 = 아랫입술 바깥 윤곽 61→17→291(`LIPS_OUTER_LOWER`). 가운데는 아랫입술 아래부터, 양옆은 입꼬리 높이부터.
+  - 턱선 = `FACE_OVAL`에서 턱 끝(152)부터 양쪽으로 이어지는 점 중 입꼬리(61·291) 평균 높이보다 아래인 것. 이 턱선을 입꼬리 사이 중점(높이 = 입꼬리 평균 높이)에서 바깥으로 `zones.chinBelow`만큼 넓힌다(아래로는 턱 끝 아래, 옆으로는 볼 아래쪽).
+  - 입꼬리 높이보다 위(광대·볼 위쪽)는 들어가지 않는다. **변경 예정**: DEC-036(광대·볼 위쪽 받침도 턱 괴기로 셈)에 따라 받침 구역을 광대 아래까지의 얼굴 옆선으로 넓힌다. 아직 구현되지 않았다(아래 4.3 "알려진 문제").
 
 랜드마크 번호(task-02에서 tasks-vision 1.3.0의 FACE_OVAL·LIPS·HAND_CONNECTIONS 연결 상수와 대조, 상수는 `src/shared/mediapipe.ts`):
 - 얼굴 너비 234/454, 턱 끝 152, 입꼬리 61/291.
@@ -177,38 +195,51 @@ interface LandmarkProvider {
 
 blendshape: `mouthRollLower`, `mouthRollUpper`, `mouthPressLeft`, `mouthPressRight`, `jawOpen`. 52개 이름이 tasks-vision 1.3.0 wasm에 있는 것을 확인했다. 공급자는 index가 아니라 `categoryName`으로 읽는다.
 
-task-03 확인 몫: 녹화 픽스처의 실제 얼굴 출력으로 위 번호·blendshape 값이 맞는지 최종 확인, 변환 행렬이 column-major인지 확인(`headPose.ts`).
+task-03 확인 결과: 녹화 8개 모두 blendshape 52개 이름을 포함하고 사용하는 5개 이름이 있다. 변환 행렬은 column-major다(평행 이동이 12~14번, 3·7·11번이 0, 15번이 1). 행렬로 계산한 roll은 랜드마크 234→454 선 기울기와 평균 차이 2° 미만이다(unit).
 
 ### 4.3 습관 판정기 (`src/detectors`)
 습관마다 같은 모양의 순수 상태 머신:
 
 ```ts
-interface Detector { step(f: Features, t: number): HabitState }
+interface Detector { readonly habit: Habit; step(f: Features | null, t: number): HabitState }   // f = null: 얼굴 없음
 // 내부: signal(f) → { match: boolean; ambiguous: boolean; confidence: number }
+// 공통 상태 머신: detectors/stateMachine.ts의 HabitStateMachine(dwellMs, gapMs를 생성할 때 받음)
 ```
+- 얼굴 없음(`f = null`)과 필요한 손 없음은 `NO_INPUT`(match=false, ambiguous=true, confidence 0) → **uncertain**(FR-07).
+- 통합기(`detectors/index.ts`의 `createHabitDetectors`)와 감지 루프의 판정 단계(`habitPipeline.ts`: Frame → `computeFeatures` → `step`)는 `timing(fast)`의 기준값을 쓴다(`?fast=1`이면 머무름 1/10).
 
 상태 전이(시간 값은 thresholds):
 ```
-none ──signal.match──▶ candidate ──match가 dwell 동안 유지──▶ confirmed
-  ▲                       │ match 끊김 > gap                     │ match 끊김 > gap
-  └───────────────────────┘                                      └──▶ none (발생 종료)
-any ──signal.ambiguous 또는 얼굴/필요한 손 없음──▶ uncertain (머무름 누적 정지, 기존 confirmed 발생은 gap 규칙으로 종료)
+none ──match──▶ candidate ──match 프레임 사이 시간 누적이 dwell에 닿음──▶ confirmed
+candidate / confirmed ──마지막 match 뒤 gap 넘게 match 없음──▶ none (발생 종료)
+none / candidate 중 ambiguous 또는 얼굴·필요한 손 없음 ──▶ 표시 uncertain (머무름 누적 정지, candidate 단계는 gap 규칙대로 유지·종료)
+confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) ──▶ confirmed 유지
 ```
-- `gap`(2초) 이하의 끊김은 같은 candidate/발생으로 본다.
-- confirmed 진입 시각이 이벤트 `startedAt`이 아니라 **candidate 시작 시각**을 `startedAt`으로 쓴다(지속 시간에 머무름 포함).
+- `gap`(2초) 이하의 끊김은 같은 candidate/발생으로 본다. 끊김 길이는 **마지막 match 프레임**부터 잰다.
+- **confirmed 동안 gap 이하의 끊김은 판단 보류·입력 없음을 포함해 confirmed로 유지한다**(같은 발생이 이어지는 중이라 `data-habit-state`가 깜빡이지 않게). task-05 이벤트 조립은 이 규칙을 전제로 한다.
+- 머무름은 **연속한 match 프레임 사이의 시간만** 더한다. 끊김·보류 프레임 사이 시간은 더하지 않는다(끊김 뒤 첫 match 프레임은 0을 더함).
+- candidate·confirmed의 `since`는 **candidate 시작 시각**이다(이벤트 `startedAt`, 지속 시간에 머무름 포함). none 단계의 `since`는 같은 표시(none/uncertain)가 이어지는 동안 유지되고 바뀌면 그 프레임 시각이다.
+- `HabitState.confidence`는 **그 프레임의 signal 값**이다. 발생 동안의 최대값(`HabitEvent.confidence`)은 `eventAssembler`(task-05)가 계산한다.
 
 **턱 괴기 (`chinRest.ts`)** — 손별 점수 합산, 가장 높은 손 사용:
-| 신호 | 가중치 키 |
-|---|---|
-| 손목 또는 MCP가 chinZone 안 | `chinRest.w.baseInZone` (+) |
-| 손목이 턱 끝보다 아래 | `chinRest.w.wristBelowChin` (+) |
-| 손가락이 위를 향함 | `chinRest.w.fingersUp` (+) |
-| 머리 roll이 손 쪽으로 `chinRest.minTiltDeg` 이상 | `chinRest.w.headTilt` (+) |
-| 머리와 손이 함께 움직임(상대 이동 작음) | `chinRest.w.moveTogether` (+) |
-| 손끝만 innerMouth/lipOutline 안이고 손목·MCP는 밖 | `chinRest.w.tipOnly` (−) |
-- match: 점수 ≥ `chinRest.scoreMatch` 그리고 머리 이동 표준편차 ≤ `chinRest.maxHeadMotion`.
-- ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`.
-- confidence: (점수 − scoreUncertain) / (최대 점수 − scoreUncertain), 0~1로 자름.
+| 신호 | 정의 (얼굴 좌표계) | 가중치 키 |
+|---|---|---|
+| baseInZone | 손목 또는 MCP 4개 중 하나가 chinZone 안 | `chinRest.w.baseInZone` (+) |
+| wristBelowChin | 손목이 턱 끝(원점)보다 아래 | `chinRest.w.wristBelowChin` (+) |
+| fingersUp | 손목→중지 MCP 방향이 얼굴 위쪽에서 `chinRest.fingersUpMaxDeg` 이내 | `chinRest.w.fingersUp` (+) |
+| headTilt | roll × 손 쪽(`side`) ≥ `chinRest.minTiltDeg` (머리가 손 쪽으로 기울어짐) | `chinRest.w.headTilt` (+) |
+| moveTogether | 머리-손 상대 이동(`relMotion`) ≤ `chinRest.maxRelMotion` (표본 부족이면 거짓) | `chinRest.w.moveTogether` (+) |
+| tipOnly | 손끝 하나 이상이 innerMouth 안이거나 바깥 입술 윤곽에서 `chinRest.tipMouthBand` 이내, **그리고** 손목·MCP는 모두 그 띠(윤곽에서 `tipMouthBand`) 밖 | `chinRest.w.tipOnly` (−) |
+- tipOnly의 띠는 `zones.lipBand`가 아니라 `chinRest.tipMouthBand`(0.13)다. 손끝만 턱·입에 대고 생각하는 자세의 손끝-입술 거리(녹화 0.075~0.098)를 덮도록 정했다.
+- headTilt는 현재 **절대 roll** 기준이다(사용자의 평소 기울기를 빼지 않음).
+- match: 점수 ≥ `chinRest.scoreMatch` 그리고 머리 이동(`headMotion`) ≤ `chinRest.maxHeadMotion`(표본 부족이면 match 아님).
+- ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`. 점수가 `scoreMatch` 이상이어도 머리가 움직이면 match도 ambiguous도 아니다.
+- confidence: (점수 − scoreUncertain) / (양의 가중치 합 − scoreUncertain), 0~1로 자름.
+- 손이 둘이면 점수가 높은 손을 쓴다. 판정기는 마지막 판단 근거(`last`: 이유 noFace/noHand/score, 점수, 신호)와 누적 머무름(`dwellMs`)을 개발 표시·테스트용으로 내놓는다.
+
+> **알려진 문제 (task-03 검수, 수정 예정)**
+> - 머리를 기울인 채 휴대폰을 10초 넘게 보면 턱 괴기로 확정되는 오탐(검수 3번). 원인 분석과 수정은 오답 노트 절차(`docs/lessons/`)로 진행한다. 해결 방식은 사용자 결정 대기.
+> - DEC-036: 광대·볼 위쪽을 받치는 자세도 턱 괴기로 센다 → chinZone(받침 구역) 확장 예정. 아직 구현되지 않았다. 확장 방식은 사용자 결정 대기.
 
 **손톱 물어뜯기 (`nailBiting.ts`)**
 - 손끝 하나(5개 중)가 innerMouth 안, 다른 손끝은 밖 또는 입에서 먼 곳.
@@ -221,7 +252,7 @@ any ──signal.ambiguous 또는 얼굴/필요한 손 없음──▶ uncertain
 - 말하는 중(`mouthActivity.talking`)이면 match=false, verdict=uncertain.
 - confidence: (a)는 blendshape 값의 초과 정도, (b)는 집기 거리·위치·움직임 충족 정도.
 
-**통합기 (`combine.ts`)**
+**통합기 (`combine.ts`)** — task-03에는 뼈대만 있다(`detectors/index.ts`: 대상 습관의 판정기만 실행, 나머지 none, 출력 3개). 손톱·입술 판정기와 아래 `ambiguous_mouth` 처리는 task-04.
 - 손톱 signal과 입술(b) signal이 같은 프레임에 둘 다 match이거나, 손끝이 innerMouth 경계에서 `zones.boundaryMargin` 이내면 → 둘 다 uncertain, 개발 모드 로그 `ambiguous_mouth`.
 - 감지 대상이 아닌 습관(선택 감지 모드)은 detector를 실행하지 않고 none으로 고정.
 - 출력: `HabitState[]` 3개.
@@ -256,9 +287,11 @@ export const thresholds = {
   model: { numFaces: 1, numHands: 2 },
   recorder: { countdownMs: 3_000, maxMs: 30_000, coordDecimals: 4, blendshapeDecimals: 3 },
   zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02 },
-  motion: { windowMs: 1_000 },
+  motion: { windowMs: 1_000, minSamples: 3 },
+  smoothing: { kind: 'oneEuro', oneEuro: { minCutoffHz: 1, beta: 20, dCutoffHz: 1 }, ema: { alpha: 0.5 } },
   chinRest: { w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
-              scoreMatch: 4, scoreUncertain: 3, minTiltDeg: 5, maxHeadMotion: 0.02 },
+              scoreMatch: 4, scoreUncertain: 3, minTiltDeg: 5, maxHeadMotion: 0.05,
+              fingersUpMaxDeg: 75, maxRelMotion: 0.02, tipMouthBand: 0.13 },
   nail: { motionMin: 0.003, motionMax: 0.03, minReversals: 2 },
   lip: { handNearMouth: 0.35, blendshapeMin: 0.5, pinchMax: 0.08 },
   faceNotice: { afterMs: 10_000, blockedBrightness: 0.03, darkBrightness: 0.15, edgeMargin: 0.05, minFaceWidth: 0.12 },
@@ -273,6 +306,14 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 - `perf.fpsWindowMs`, `camera.*`, `model.*`, `recorder.*`는 판정 기준값이 아니라 동작값이지만, 숫자 규칙에 따라 이 파일에 둔다(task-02). `?fast=1`은 이 값들을 줄이지 않는다.
 - `camera.framePollMs`: 숨김 창에서 rVFC가 멈출 때 다음 프레임을 확인하는 타이머 간격(4.1).
 - `recorder`: 녹화 카운트다운, 최대 길이, 저장 시 좌표·blendshape 반올림 자릿수(9장).
+- task-03에서 바뀌거나 추가된 값(근거와 스윕 범위는 `docs/reports/task-03.md`):
+  - `chinRest.maxHeadMotion` 0.02 → 0.05: 자연스러운 작은 움직임을 놓치지 않도록(양성 유지 구간 p90 0.041).
+  - `chinRest.tipMouthBand` 0.13(새 키): tipOnly 판정의 입 띠 너비(4.3).
+  - `chinRest.fingersUpMaxDeg` 75(새 키): "손가락이 위를 향함" 각도.
+  - `chinRest.maxRelMotion` 0.02(새 키): "머리와 손이 함께 움직임"의 상대 이동 상한.
+  - `motion.minSamples` 3(새 키): 움직임 통계(흩어짐·방향 전환)를 내는 최소 표본 수.
+  - `smoothing.*`(새 키): 보정 필터 종류와 파라미터(4.2, DEC-003). `ema`는 비교용.
+- `motion.windowMs`, `talking.windowMs`, `gapMs`, `dev.snapshotMs`는 판정 결과를 바꾸므로 `?fast=1`로 줄이지 않는다.
 
 ---
 
@@ -319,7 +360,9 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 
 ### 8.1 감지 창
 - `show: false`, `backgroundThrottling: false`. 세션 시작 명령을 받으면 웹캠·모델을 연다. 정지 시 카메라 트랙을 끄고 공급자 close.
-- DOM 속성: `<body data-session-state="idle|loading|running|error">`, 습관별 `data-habit-state="<habit>:<verdict>"`.
+- DOM 속성: `<body data-session-state="idle|loading|running|error">`, 습관별 `data-habit-state="<habit>:<verdict>"`(항목마다 `data-habit`, `data-confidence`도, `HabitStateView.tsx`).
+- 개발 모드 판정 표시(task-03): 녹화 도구와 브라우저 하네스가 `habitPipeline`으로 판정을 돌려 **"판정 상태 (개발)"**와 습관별 `data-habit-state`를 보여 준다. 녹화 도구는 턱 괴기 점수·누적 머무름도 보여 준다. 알림·기록은 하지 않는다.
+- 감지 창은 task-03에서 `data-habit-state` 자리(모두 none)만 있다. 세션 시작 명령으로 감지 루프 + 판정을 돌리는 실제 연결은 task-05.
 
 ### 8.2 펫 창
 - 160×320 DIP, transparent, frame 없음, alwaysOnTop, skipTaskbar, resizable false, focusable false.
@@ -381,7 +424,11 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | neg-scratching (얼굴 긁기) | negative |
 
 ### 9.2 혼동 행렬
-`tests/unit/detectors.fixtures.test.ts`가 모든 픽스처를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + uncertain만)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율을 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
+`tests/unit/detectors.fixtures.test.ts`가 모든 픽스처(합성 + 녹화 + 오탐 스냅샷)를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + `uncertainOnly`)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율(픽스처 단위)과 부정 픽스처를 습관으로 판정한 횟수를 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
+- 예측: 픽스처에서 confirmed가 1번이라도 나온 습관(여러 개면 각각 셈). 없으면 `uncertainOnly` 또는 negative.
+- `uncertainOnly`: **점수가 애매해서(ambiguous) 판단 보류한 프레임**이 있었던 픽스처. 얼굴·손이 없어서 보류한 프레임만 있으면 `uncertainOnly`가 아니라 negative로 센다.
+- 실행: vitest 5는 통과한 테스트의 콘솔 출력을 숨기므로 표를 보려면 `--silent=false`가 필요하다.
+  `npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false`
 
 ---
 
