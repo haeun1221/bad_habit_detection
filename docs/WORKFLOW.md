@@ -23,7 +23,7 @@
 7. 실제 MediaPipe 모델을 쓰는 e2e는 smoke 1개만 둔다(가짜 카메라 영상 사용). Electron 앱 전체를 띄우는 e2e도 smoke 1개만 둔다(펫 창 표시 → 클릭 → 대시보드 열림). 나머지 e2e는 모두 Mock 모드(`?mock=<픽스처>`)로 돈다.
 8. 판정 상태와 세션 상태는 DOM 속성(`data-habit-state`, `data-session-state`)으로 노출하고, 테스트는 그것을 기다린다. 고정 대기(sleep)를 쓰지 않는다.
 9. `?fast=1`이면 머무름 시간과 쿨다운을 1/10로 줄인다.
-10. task-01에서 Mock e2e 1회와 실제 모델 smoke e2e 1회의 소요 시간을 각각 측정해 PROGRESS.md에 적고, 이후 예상 시간의 근거로 쓴다.
+10. task-01에서 Mock e2e 1회, task-02에서 실제 모델 smoke e2e 1회의 소요 시간을 각각 측정해 PROGRESS.md에 적고, 이후 예상 시간의 근거로 쓴다 (DEC-032: 모델이 task-02에서 들어오기 때문).
 
 ## 2. 판정 로직과 픽스처
 

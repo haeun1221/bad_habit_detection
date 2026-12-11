@@ -87,5 +87,6 @@ npm run test:e2e                    # playwright (workers 고정)
 6. 사용자 검수 전에는 다음 task로 넘어가지 않는다.
 7. 검수 지적 분류: 가벼운 수정(색·간격·문구·thresholds 값)은 generator가 바로 수정. 기능 오류는 `docs/lessons/`에 오답 노트 → generator → reviewer.
 8. 예상의 2배를 넘기면 사용자에게 알리고 계속할지 묻는다.
+9. 명령: `/task 01`(task 진행), `/quick-fix <내용>`(가벼운 수정), `/lesson <내용>`(기능 오류). 에이전트 정의는 `.claude/agents/`.
 
 상세 규칙은 `docs/WORKFLOW.md`, 결정은 `DECISION.md`를 본다.

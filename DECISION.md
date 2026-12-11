@@ -338,4 +338,4 @@
 - **Reason**: 모델 없이 실제 모델 smoke를 만들 수 없다. task-01에 모델 작업을 당겨 오면 task-01이 커진다.
 - **Alternatives**: task-01에 모델 다운로드·로딩만 당겨 와서 측정.
 - **Consequences**: task-02 예상 시간은 task-01의 Mock 측정값만 근거로 말한다.
-- **Status**: Proposed (사용자 확인 필요)
+- **Status**: Accepted (2026-12-11 사용자 확정)

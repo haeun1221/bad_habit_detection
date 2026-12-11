@@ -5,16 +5,15 @@
 ## 현재 상태
 
 - **단계**: 기획 완료, SPEC·task 문서 작성 완료 (planning)
-- **완료**: PRD.md, DECISION.md(DEC-001~032), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
+- **완료**: PRD.md, DECISION.md(DEC-001~032, DEC-032 확정), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
 - **미결정**: Vite 기반 Electron 템플릿 (DEC-014, task-01에서 확정)
 - **코드**: 없음
 
 ## 다음 작업
 
-1. 사용자 검수: docs/SPEC.md, docs/tasks/, DEC-032(실제 모델 smoke 측정을 task-02로)
-2. `.claude/agents/`(planner, generator, reviewer)와 `.claude/commands/` 정의
-3. task-01 시작: 의존성 설치 승인 → 골격, 템플릿 확정, 창 3개, IPC, Mock e2e·Electron smoke e2e 소요 시간 측정
-4. task-02 이후 사용자 작업: 녹화 픽스처 14개(예상 30~40분, 17시간 구현 시간과 별도)
+1. 사용자 검수: `.claude/agents/`(planner, generator, reviewer), `.claude/commands/`(/task, /quick-fix, /lesson)
+2. task-01 시작: 의존성 설치 승인 → 골격, 템플릿 확정, 창 3개, IPC, Mock e2e·Electron smoke e2e 소요 시간 측정
+3. task-02 이후 사용자 작업: 녹화 픽스처 14개(예상 30~40분, 17시간 구현 시간과 별도)
 
 ## task 계획 (DEC-028)
 
@@ -39,3 +38,4 @@
 | - | 실제 모델 smoke e2e 1회 | e2e | - | - | - | task-02에서 측정 (DEC-032) |
 | 2026-12-11 | 기획 수정: 개발 모드 말풍선 분리·쌓기(DEC-030), main 직접 커밋(DEC-031) | 가벼운 수정(문서) | 11:43 | 11:44 | 약 1분 | PRD, DECISION, CLAUDE, README, PROGRESS 수정 |
 | 2026-12-11 | SPEC.md + task 문서 7개 작성 | planning(문서) | 11:47 | 11:50 | 3분 | 예상 15~30분 |
+| 2026-12-11 | DEC-032 확정 + 에이전트 3개·명령 3개 정의 | planning(문서) | 12:12 | 12:13 | 1분 | 예상 5~15분 |
