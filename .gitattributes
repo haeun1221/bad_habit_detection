@@ -1,0 +1,3 @@
+# 모델·WASM 바이너리 (줄바꿈 변환·diff 안 함)
+*.task binary
+*.wasm binary

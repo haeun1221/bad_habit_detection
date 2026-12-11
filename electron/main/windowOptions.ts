@@ -8,6 +8,8 @@ import { DEV_ARG } from '../../src/shared/ipc';
 export const PET_EDGE_MARGIN_DIP = 16;
 /** 대시보드 기본 크기 (SPEC 8.3) */
 export const DASHBOARD_SIZE_DIP = { width: 960, height: 720 } as const;
+/** 녹화 도구 창 크기 (개발 모드 전용) */
+export const RECORDER_SIZE_DIP = { width: 1040, height: 820 } as const;
 
 function secureWebPreferences(preload: string, isDev: boolean) {
   return {
@@ -54,6 +56,16 @@ export function dashboardWindowOptions(preload: string, isDev: boolean): Browser
     height: DASHBOARD_SIZE_DIP.height,
     title: windowTitle.dashboard,
     webPreferences: secureWebPreferences(preload, isDev),
+  };
+}
+
+export function recorderWindowOptions(preload: string, isDev: boolean): BrowserWindowConstructorOptions {
+  return {
+    width: RECORDER_SIZE_DIP.width,
+    height: RECORDER_SIZE_DIP.height,
+    title: windowTitle.recorder,
+    // 다른 창에 가려져도 녹화 중 감지 루프가 느려지지 않게
+    webPreferences: { ...secureWebPreferences(preload, isDev), backgroundThrottling: false },
   };
 }
 

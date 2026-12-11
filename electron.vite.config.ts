@@ -19,6 +19,8 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(root, 'src'),
+    // assets/models(모델·WASM)를 /models/...로 내보낸다. 빌드하면 out/renderer/models (DEC-003, CDN 금지)
+    publicDir: resolve(root, 'assets'),
     plugins: [react()],
     build: {
       rolldownOptions: {
@@ -26,6 +28,8 @@ export default defineConfig({
           detector: resolve(root, 'src/windows/detector/index.html'),
           pet: resolve(root, 'src/windows/pet/index.html'),
           dashboard: resolve(root, 'src/windows/dashboard/index.html'),
+          // 개발 모드 전용 좌표 녹화 도구 (메인이 개발 모드일 때만 연다)
+          recorder: resolve(root, 'src/dev/recorder/index.html'),
         },
       },
     },

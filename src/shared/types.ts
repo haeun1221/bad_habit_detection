@@ -5,20 +5,38 @@ export type Habit = 'chinRest' | 'nailBiting' | 'lipBiting';
 /** MediaPipe 정규화 좌표 (x, y: 0~1, z: 상대 깊이) */
 export type Vec3 = [number, number, number];
 
+export interface FaceResult {
+  /** 478점 */
+  landmarks: Vec3[];
+  /** 이름 → 0~1 */
+  blendshapes: Record<string, number>;
+  /** 4x4 얼굴 변환 행렬(16개, column-major) */
+  matrix: number[] | null;
+}
+
+export type Handedness = 'Left' | 'Right';
+
+export interface HandResult {
+  /** MediaPipe 판정 그대로(카메라 영상을 좌우 반전하지 않고 넣는다) */
+  handedness: Handedness;
+  /** 21점 */
+  landmarks: Vec3[];
+}
+
+export interface FrameMeta {
+  /** 64x36 평균 휘도 0~1, 1초마다 한 프레임에만 들어간다 */
+  brightness?: number;
+  /** getUserMedia 오류 이름(NotAllowedError 등) 또는 'ended'(트랙 종료) */
+  cameraError?: string;
+}
+
 export interface Frame {
   /** ms. performance.now() 기반 단조 증가 */
   t: number;
-  face: null | {
-    /** 478점 */
-    landmarks: Vec3[];
-    /** 이름 → 0~1 */
-    blendshapes: Record<string, number>;
-    /** 4x4 얼굴 변환 행렬(16개, column-major) */
-    matrix: number[] | null;
-  };
-  /** 0~2개, 21점 */
-  hands: { handedness: 'Left' | 'Right'; landmarks: Vec3[] }[];
-  meta?: { brightness?: number; cameraError?: string };
+  face: null | FaceResult;
+  /** 0~2개 */
+  hands: HandResult[];
+  meta?: FrameMeta;
 }
 
 /** none=아님, candidate=신호 있음·머무름 누적 중, uncertain=판단 보류, confirmed=확정 */
@@ -71,6 +89,7 @@ export interface Settings {
   firstRunDone: boolean;
 }
 
+/** 공급자 상태 (SPEC 4.1). gpu-failed-cpu = GPU 생성 실패 후 CPU로 준비됨(사용 가능) */
 export type ProviderStatus = 'loading' | 'ready' | 'gpu-failed-cpu' | 'error';
 
 export type SessionStateName = 'idle' | 'loading' | 'running' | 'error';
@@ -82,3 +101,27 @@ export type FaceNoticeReason =
   | 'outOfFrame'
   | 'tooFar'
   | 'notDetected';
+
+// ---- 픽스처 (SPEC 9장) ----
+
+export const FIXTURE_VERSION = 1;
+
+export type FixtureKind = 'synthetic' | 'recorded' | 'false-positive';
+export type FixtureExpected = 'positive' | 'negative';
+
+export interface FixtureLabel {
+  habit: Habit | null;
+  expected: FixtureExpected;
+}
+
+export interface Fixture {
+  version: typeof FIXTURE_VERSION;
+  /** 예: recorded/chinrest-01 */
+  name: string;
+  kind: FixtureKind;
+  label: FixtureLabel;
+  note: string;
+  fps: number;
+  /** t는 0부터 */
+  frames: Frame[];
+}

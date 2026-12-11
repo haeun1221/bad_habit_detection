@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "test:unit": "vitest run",
-    "test:e2e": "electron-vite build && playwright test"
+    "test:e2e": "electron-vite build && playwright test",
+    "models:wasm": "node scripts/copy-wasm.mjs"
   },
   "repository": {
     "type": "git",
@@ -24,6 +25,7 @@
   "homepage": "https://github.com/haeun1221/bad_habit_detection#readme",
   "license": "ISC",
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

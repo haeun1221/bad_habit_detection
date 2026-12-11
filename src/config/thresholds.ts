@@ -6,7 +6,17 @@ export const thresholds = {
   gapMs: 2_000,
   alert: { cooldownMs: 60_000, balloonMs: 5_000, maxStacked: 3, stackGapDip: 8 },
   talking: { windowMs: 1_000, jawOpenStdMin: 0.08 },
-  perf: { minFps: 15 },
+  /** fpsWindowMs: 처리 fps 계산 주기. minFps 미만이면 Hand 추론을 격프레임으로 (SPEC 4.1) */
+  perf: { minFps: 15, fpsWindowMs: 1_000 },
+  /**
+   * 웹캠 요청 크기, 밝기 샘플 크기·주기 (SPEC 4.1, task-02).
+   * framePollMs: 창이 숨겨져 requestVideoFrameCallback이 멈출 때 다음 프레임을 확인하는 타이머 간격
+   */
+  camera: { width: 640, height: 480, brightnessSample: { width: 64, height: 36 }, brightnessIntervalMs: 1_000, framePollMs: 30 },
+  /** MediaPipe 옵션 (SPEC 4.1: 얼굴 1개, 손 2개) */
+  model: { numFaces: 1, numHands: 2 },
+  /** 좌표 녹화 도구 (task-02): 카운트다운, 최대 길이, 저장 시 반올림 자릿수 */
+  recorder: { countdownMs: 3_000, maxMs: 30_000, coordDecimals: 4, blendshapeDecimals: 3 },
   zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02 },
   motion: { windowMs: 1_000 },
   chinRest: {

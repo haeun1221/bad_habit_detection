@@ -98,3 +98,17 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
   // OS 포커스는 Windows 전경 잠금 정책에 따라 달라질 수 있어 기록만 한다
   test.info().annotations.push({ type: 'dashboard-focused-after-second-click', description: String(again.focused) });
 });
+
+test('외부 네트워크 요청은 메인 프로세스가 cancel한다 (DEC-035)', async () => {
+  const pet = await waitPage('pet');
+  const failures: string[] = [];
+  pet.on('requestfailed', (r) => failures.push(`${r.url()} ${r.failure()?.errorText ?? ''}`));
+  const result = await pet.evaluate(() =>
+    fetch('https://odml.pa.googleapis.com/v1/log', { method: 'POST' }).then(
+      () => 'loaded',
+      () => 'failed',
+    ),
+  );
+  expect(result).toBe('failed');
+  await expect.poll(() => failures).toContainEqual(expect.stringMatching(/^https:\/\/odml\.pa\.googleapis\.com\/v1\/log net::ERR_BLOCKED_BY_CLIENT/));
+});

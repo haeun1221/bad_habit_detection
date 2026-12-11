@@ -62,6 +62,8 @@ npm run test:e2e                    # electron-vite build 후 playwright test (w
                                     #   결과: test-results/e2e-results.json
 npx playwright test --project=harness    # 브라우저 하네스 e2e만 (실패 재실행용)
 npx playwright test --project=electron   # Electron smoke만 (먼저 npm run build)
+npx playwright test --project=model      # 실제 MediaPipe 모델 smoke만 (가짜 카메라, 외부 네트워크 차단)
+npm run models:wasm                 # tasks-vision wasm을 assets/models/wasm/으로 복사 (버전: assets/models/VERSION.md)
 ```
 - 하네스 개발 서버: `npx vite --config vite.harness.config.mts --port 5199` → `http://localhost:5199/dev/harness/index.html?mock=<픽스처>&fast=1&dev=1`
 - Playwright 브라우저 설치(처음 한 번): `npx playwright install chromium`

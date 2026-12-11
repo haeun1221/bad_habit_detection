@@ -27,7 +27,7 @@ const DOM_GLOBALS = [
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/', 'out/', 'dist/', 'dist-electron/', 'release/', 'test-results/', 'playwright-report/', 'coverage/'],
+    ignores: ['node_modules/', 'assets/', 'out/', 'dist/', 'dist-electron/', 'release/', 'test-results/', 'playwright-report/', 'coverage/'],
   },
   ...tseslint.configs.recommended,
   {

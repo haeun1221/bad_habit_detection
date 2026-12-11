@@ -357,3 +357,12 @@
 - **Alternatives**: task-01에서 바로 추가.
 - **Consequences**: dev 실행 시 보안 경고가 콘솔에 보일 수 있다.
 - **Status**: Proposed
+
+## DEC-035 앱의 외부 네트워크 요청을 모두 차단
+
+- **Context**: task-02에서 `@mediapipe/tasks-vision` 1.3.0이 사용 지표(입력 영상 아님)를 `odml.pa.googleapis.com`으로 보내려 하는 것을 발견했다. landmarker를 닫을 때와 실행 중 60초마다 보낸다. 패키지 README의 Privacy Notice에 적혀 있고, 끄는 공개 옵션은 없다. PRD 제약은 "기기 안에서만 분석, 서버 없음"이다.
+- **Decision**: 메인 프로세스가 모든 세션의 http/https/ws/wss 요청 중 허용 목록 밖의 요청을 취소한다. 허용 목록은 `file:`, `devtools:`, `data:`, `blob:`, 개발 서버(localhost)다. 판단은 순수 함수 `isAllowedUrl`(electron/main/netGuard.ts)로 하고 unit 테스트로 검증한다. 막은 요청은 개발 모드에서만 로그로 남긴다. 실제 모델 smoke e2e도 외부 요청을 차단한 채로 돈다.
+- **Reason**: 이미 확정한 제약(서버 없음, 오프라인 동작)을 코드로 보장한다. 영상이 아니어도 사용자 동의 없이 외부로 데이터를 보내지 않는다.
+- **Alternatives**: 지표 전송 허용 후 사용자 고지·동의(서버 없음 원칙과 충돌), MediaPipe 내부 옵션 수정(공개 API 아님, 업데이트 시 깨짐).
+- **Consequences**: 여유 시 기능인 AI 습관 코치(Claude API)를 만들 때는 그 API 주소만 허용 목록에 추가하는 결정을 새로 기록해야 한다.
+- **Status**: Accepted (2026-12-11, PRD 제약에 따른 메인 세션 결정. 사용자 검수 때 확인)

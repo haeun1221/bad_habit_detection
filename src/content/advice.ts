@@ -1,6 +1,7 @@
 // 사용자에게 보이는 모든 문구 (PRD 4장 "말풍선 문구", "얼굴 미인식 안내 문구", FR-18).
 // 문구는 이 파일에만 둔다. 해결 방법·맞춤 제안 템플릿은 task-07에서 추가한다.
-import type { FaceNoticeReason, Habit } from '../shared/types';
+import type { SaveFixtureResult } from '../shared/ipc';
+import type { FaceNoticeReason, Habit, ProviderStatus, SessionStateName } from '../shared/types';
 
 export const appTitle = '나쁜 습관 교정기';
 
@@ -39,7 +40,73 @@ export const windowTitle = {
   pet: appTitle,
   detector: `${appTitle} - 감지`,
   harness: `${appTitle} - 하네스`,
+  recorder: `${appTitle} - 좌표 녹화 도구 (개발)`,
 };
 
 /** 펫 접근성 라벨 */
 export const petAriaLabel = '펫 (클릭하면 대시보드가 열려요)';
+
+/** 세션·모델 상태 표시 (대시보드 상태 바는 task-05, 지금은 녹화 도구·하네스에서 쓴다) */
+export const sessionStateText: Record<SessionStateName, string> = {
+  idle: '정지',
+  loading: '로딩 중',
+  running: '감지 중',
+  error: '오류',
+};
+
+export const providerStatusText: Record<ProviderStatus, string> = {
+  loading: '모델 로딩 중',
+  ready: '준비됨 (GPU)',
+  'gpu-failed-cpu': 'CPU 사용 중 (GPU 사용 불가)',
+  error: '모델 오류',
+};
+
+/** 개발 모드 전용 화면 문구 (녹화 도구, 대시보드 개발 버튼, 하네스) */
+export const devText = {
+  openRecorder: '좌표 녹화 도구 열기 (개발)',
+  harnessStart: '감지 시작',
+  harnessStop: '감지 정지',
+  recorder: {
+    heading: '좌표 녹화 도구 (개발 모드)',
+    privacy: '영상은 저장하지 않아요. 얼굴·손 좌표만 tests/fixtures/recorded/에 JSON으로 저장해요.',
+    previewStart: '카메라·모델 시작',
+    previewStop: '카메라 끄기',
+    nameLabel: '이름 (파일 이름, 소문자·숫자·하이픈)',
+    namePlaceholder: 'chinrest-01',
+    habitLabel: '습관',
+    habitNone: '없음 (부정 픽스처)',
+    expectedLabel: '기대',
+    expectedPositive: 'positive (습관 맞음)',
+    expectedNegative: 'negative (습관 아님)',
+    noteLabel: '메모',
+    notePlaceholder: '왼손으로 왼쪽 턱 받침, 15초',
+    record: '녹화 시작',
+    stop: '녹화 끝내기',
+    countdown: (s: number) => `${s}초 뒤 녹화를 시작해요`,
+    recording: (sec: number, max: number, frames: number) => `녹화 중 ${sec.toFixed(1)} / ${max}초 (${frames}프레임)`,
+    saving: '저장 중…',
+    status: (session: string, provider: string, fps: number) => `상태: ${session} · 모델: ${provider} · fps ${fps.toFixed(1)}`,
+    detected: (face: boolean, hands: number) => `얼굴 ${face ? '인식' : '없음'} · 손 ${hands}개`,
+    handsEveryOther: 'fps가 낮아 손 추론을 격프레임으로 하고 있어요',
+    cameraError: (name: string) => `카메라 오류: ${name}`,
+    invalidName: '이름은 소문자·숫자·하이픈만 쓸 수 있어요 (예: chinrest-01)',
+    positiveNeedsHabit: 'positive이면 습관을 골라 주세요',
+    noFrames: '녹화된 프레임이 없어요',
+    legend: '점 색: 얼굴(하늘색), SPEC 4.2 기준점(노랑), 왼손 Left(초록), 오른손 Right(분홍). 미리보기는 거울처럼 좌우 반전해서 보여요(저장 좌표는 반전하지 않음).',
+    saveResult: (r: SaveFixtureResult) => {
+      if (r.ok) return `저장했어요: ${r.path} (${r.frames}프레임)`;
+      switch (r.error) {
+        case 'exists':
+          return `같은 이름의 파일이 이미 있어요. 다른 이름을 쓰거나 파일을 지워 주세요: ${r.detail ?? ''}`;
+        case 'invalidName':
+          return '이름은 소문자·숫자·하이픈만 쓸 수 있어요 (예: chinrest-01)';
+        case 'invalid':
+          return `픽스처 형식 오류: ${r.detail ?? ''}`;
+        case 'notDev':
+          return '개발 모드에서만 저장할 수 있어요';
+        case 'io':
+          return `파일 저장 실패: ${r.detail ?? ''}`;
+      }
+    },
+  },
+};

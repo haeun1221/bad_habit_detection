@@ -7,16 +7,29 @@ import {
   detectorWindowOptions,
   petDefaultPosition,
   petWindowOptions,
+  recorderWindowOptions,
 } from './windowOptions';
 
-export type WindowName = 'detector' | 'pet' | 'dashboard';
+export type WindowName = 'detector' | 'pet' | 'dashboard' | 'recorder';
 
-const windows: Record<WindowName, BrowserWindow | null> = { detector: null, pet: null, dashboard: null };
+const windows: Record<WindowName, BrowserWindow | null> = { detector: null, pet: null, dashboard: null, recorder: null };
+
+/** 렌더러 페이지 경로 (renderer root = src). 녹화 도구는 개발 전용이라 src/dev 아래에 있다 */
+const PAGE: Record<WindowName, string> = {
+  detector: 'windows/detector/index.html',
+  pet: 'windows/pet/index.html',
+  dashboard: 'windows/dashboard/index.html',
+  recorder: 'dev/recorder/index.html',
+};
 
 let isDev = false;
 
 export function setDevMode(value: boolean): void {
   isDev = value;
+}
+
+export function isDevMode(): boolean {
+  return isDev;
 }
 
 function preloadPath(): string {
@@ -26,9 +39,9 @@ function preloadPath(): string {
 function load(win: BrowserWindow, name: WindowName): void {
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (devUrl) {
-    void win.loadURL(`${devUrl}/windows/${name}/index.html`);
+    void win.loadURL(`${devUrl}/${PAGE[name]}`);
   } else {
-    void win.loadFile(join(__dirname, `../renderer/windows/${name}/index.html`));
+    void win.loadFile(join(__dirname, '../renderer', PAGE[name]));
   }
 }
 
@@ -70,4 +83,17 @@ export function openDashboard(): BrowserWindow {
     return existing;
   }
   return track('dashboard', new BrowserWindow(dashboardWindowOptions(preloadPath(), isDev)));
+}
+
+/** 좌표 녹화 도구 창 (개발 모드 전용, task-02). 이미 열려 있으면 앞으로 가져온다 */
+export function openRecorder(): BrowserWindow | null {
+  if (!isDev) return null;
+  const existing = getWindow('recorder');
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.show();
+    existing.focus();
+    return existing;
+  }
+  return track('recorder', new BrowserWindow(recorderWindowOptions(preloadPath(), isDev)));
 }

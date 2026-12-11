@@ -1,5 +1,5 @@
 // IPC 채널 이름과 payload 타입 (SPEC 6장)
-// 핸들러는 task마다 추가한다. task-01에서는 pet:click만 구현되어 있다.
+// 핸들러는 task마다 추가한다. 구현: pet:click(task-01), detector:status(마지막 값 보관), dev:openRecorder, dev:saveFixture(task-02).
 import type {
   FaceNoticeReason,
   Habit,
@@ -8,6 +8,7 @@ import type {
   Session,
   SessionStateName,
   Settings,
+  Fixture,
   Frame,
 } from './types';
 
@@ -32,6 +33,8 @@ export const IPC = {
   petMouseRegion: 'pet:mouseRegion',
   devFalsePositive: 'dev:falsePositive',
   devSnapshot: 'dev:snapshot',
+  devOpenRecorder: 'dev:openRecorder',
+  devSaveFixture: 'dev:saveFixture',
   reportGet: 'report:get',
   recordsClear: 'records:clear',
 } as const;
@@ -77,6 +80,11 @@ export interface FalsePositivePayload {
   habit: Habit;
 }
 
+/** dev:saveFixture 결과 (녹화 도구, 개발 모드 전용) */
+export type SaveFixtureResult =
+  | { ok: true; path: string; frames: number }
+  | { ok: false; error: 'invalid' | 'invalidName' | 'exists' | 'io' | 'notDev'; detail?: string };
+
 export interface ReportGetPayload {
   range: 'today' | '7d';
 }
@@ -90,6 +98,8 @@ export interface InvokeChannels {
   'session:start': { req: void; res: void };
   'session:stop': { req: void; res: void };
   'dev:falsePositive': { req: FalsePositivePayload; res: void };
+  /** 녹화 도구 → 메인: tests/fixtures/recorded/에 저장 (개발 모드 전용, task-02) */
+  'dev:saveFixture': { req: Fixture; res: SaveFixtureResult };
   'report:get': { req: ReportGetPayload; res: Session[] };
   'records:clear': { req: void; res: void };
 }
@@ -103,6 +113,8 @@ export interface SendChannels {
   'pet:drag': PetDragPayload;
   'pet:click': void;
   'pet:mouseRegion': PetMouseRegionPayload;
+  /** 대시보드 → 메인: 좌표 녹화 도구 창 열기 (개발 모드 전용, task-02) */
+  'dev:openRecorder': void;
 }
 
 /** 메인 → 렌더러, webContents.send / ipcRenderer.on */

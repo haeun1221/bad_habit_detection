@@ -6,5 +6,7 @@ import react from '@vitejs/plugin-react';
 // 포트는 playwright.config.ts의 webServer 명령에서 지정한다.
 export default defineConfig({
   root: resolve(process.cwd(), 'src'),
+  // 모델·WASM을 /models/...로 내보낸다 (실제 모델 smoke e2e, DEC-003)
+  publicDir: resolve(process.cwd(), 'assets'),
   plugins: [react()],
 });

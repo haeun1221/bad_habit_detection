@@ -2,7 +2,7 @@
 
 > 무엇을 만드는지는 `PRD.md`(FR/NFR), 왜 그렇게 정했는지는 `DECISION.md`(DEC)를 따른다.
 > 이 문서는 **어떻게 만드는지**를 정한다. 구현 중 이 문서와 다르게 만들어야 하면 먼저 이 문서를 고치고 DECISION.md에 기록한다.
-> 라이브러리 API 이름(Electron, MediaPipe)은 구현 시 설치된 타입 정의로 확인한다(WORKFLOW 27). 이 문서의 랜드마크 번호와 blendshape 이름은 task-02에서 실제 출력과 대조해 확정한다.
+> 라이브러리 API 이름(Electron, MediaPipe)은 구현 시 설치된 타입 정의로 확인한다(WORKFLOW 27). 랜드마크 번호와 blendshape 이름은 task-02에서 `@mediapipe/tasks-vision` 1.3.0의 연결 상수·wasm과 대조했다(4.2). 실제 얼굴 출력으로 하는 최종 확인은 task-03 몫이다.
 
 ---
 
@@ -33,6 +33,12 @@
 | `?fast=1` | `thresholds.ts`의 시간 값(머무름, 쿨다운, 말풍선 표시, 얼굴 미인식 안내)에 0.1을 곱함 |
 | `?dev=1` | 브라우저 하네스에서 개발 모드 흉내 |
 
+### 1.3 외부 네트워크 차단 (DEC-035)
+- 메인 프로세스가 모든 세션의 http/https/ws/wss 요청 중 허용 목록 밖의 요청을 취소한다. 허용 목록: `file:`, `devtools:`, `data:`, `blob:`, 개발 서버(localhost).
+- 판단은 순수 함수 `isAllowedUrl`(`electron/main/netGuard.ts`)로 하고 unit 테스트로 검증한다. 막은 요청은 개발 모드에서만 로그로 남긴다.
+- 이유: `@mediapipe/tasks-vision` 1.3.0이 사용 지표(영상 아님)를 `odml.pa.googleapis.com`으로 보내려 하고, 이를 끄는 공개 옵션이 없다. PRD 제약(기기 안에서만 분석, 서버 없음)을 코드로 보장한다.
+- 실제 모델 smoke e2e도 외부 요청을 차단한 채로 돈다.
+
 ---
 
 ## 2. 폴더와 주요 파일
@@ -42,30 +48,39 @@ electron/main/index.ts            앱 시작, 창 3개 생성, 첫 실행 시 �
 electron/main/windows.ts          창 옵션(DEC-002), 펫 위치 복원·제한
 electron/main/ipc.ts              IPC 핸들러 등록
 electron/main/store.ts            settings/sessions 파일 읽기·쓰기(임시 파일 → rename), 30일 정리
+electron/main/fixtureStore.ts     녹화 픽스처 저장(개발 모드, 9장)
+electron/main/netGuard.ts         외부 네트워크 차단, isAllowedUrl (1.3)
 electron/preload/index.ts         contextBridge.exposeInMainWorld('api', ...)
-src/shared/types.ts               Habit, Frame, HabitEvent, Session, Settings 등 공통 타입
+src/shared/types.ts               Habit, Frame, HabitEvent, Session, Settings, Fixture 등 공통 타입
 src/shared/ipc.ts                 IPC 채널 이름과 payload 타입
 src/shared/api.ts                 window.api 또는 브라우저 하네스용 메모리 구현 선택
+src/shared/mediapipe.ts           랜드마크 수·번호, 입술·얼굴 윤곽 목록, blendshape 이름 (순수 데이터, 4.2)
+src/shared/fixtureFormat.ts       픽스처 검증·직렬화 (순수, 메인 저장과 tests/fixtures/load.ts 공용, 9장)
 src/config/thresholds.ts          모든 기준값 (5장)
 src/content/advice.ts             모든 사용자 문구
 src/camera/webcam.ts              getUserMedia, 밝기 샘플링
 src/camera/provider.ts            LandmarkProvider 인터페이스
 src/camera/mediapipeProvider.ts   Face + Hand Landmarker, GPU→CPU 대체
 src/camera/mockProvider.ts        픽스처 재생
+src/camera/modelPaths.ts          모델·WASM 로컬 경로 (페이지 기준 ../../models/)
+src/windows/detector/loop.ts      감지 루프(웹캠 + 공급자 → Frame, fps, Hand 격프레임, data-* 노출)
 src/features/*.ts                 특징 계산
 src/detectors/*.ts                습관별 상태 머신, 통합기, 얼굴 미인식 이유
 src/session/                      알림 쿨다운, 이벤트 조립, 세션 구간
 src/report/                       리포트·제안 계산
 src/windows/detector|pet|dashboard/  각 창의 React 진입점
-src/dev/recorder/                 좌표 녹화 도구
+src/dev/recorder/                 좌표 녹화 도구(별도 창, 개발 모드)
 src/dev/ringBuffer.ts             최근 3초 프레임
 src/dev/harness/                  브라우저 e2e용 단일 페이지(감지+펫+대시보드)
 assets/models/                    face_landmarker.task, hand_landmarker.task, wasm/ (버전은 assets/models/VERSION.md)
+scripts/copy-wasm.mjs             node_modules의 tasks-vision wasm을 assets/models/wasm/으로 복사 (npm run models:wasm)
+tests/fixtures/load.ts            픽스처 읽기·검증 (fixtureFormat 사용)
 tests/fixtures/synthetic/         합성 픽스처 생성 코드
 tests/fixtures/recorded/          녹화 픽스처 JSON
 tests/fixtures/false-positives/   개발 모드 "아니에요" 스냅샷
 tests/unit/  tests/e2e/
 ```
+- 모델·WASM 제공: `assets/`를 Vite `publicDir`로 써서 `/models/...`로 내보낸다(electron-vite 렌더러, 하네스 공통. 빌드하면 `out/renderer/models`). CDN 금지(DEC-003).
 
 ---
 
@@ -80,9 +95,9 @@ interface Frame {
   face: null | {
     landmarks: Vec3[];                          // 478점
     blendshapes: Record<string, number>;        // 이름 → 0~1
-    matrix: number[] | null;                    // 4x4 얼굴 변환 행렬(16개, column-major)
+    matrix: number[] | null;                    // 4x4 얼굴 변환 행렬(16개, column-major로 가정 — task-03에서 실제 출력으로 확인)
   };
-  hands: { handedness: 'Left' | 'Right'; landmarks: Vec3[] }[];   // 0~2개, 21점
+  hands: { handedness: 'Left' | 'Right'; landmarks: Vec3[] }[];   // 0~2개, 21점. handedness는 MediaPipe 출력(피사체 기준) 그대로
   meta?: { brightness?: number; cameraError?: string };
 }
 
@@ -117,15 +132,28 @@ interface Settings {
 
 ### 4.1 공급자
 ```ts
+interface DetectOptions { reuseHands?: boolean }                 // true면 Hand 추론 건너뛰고 직전 손 결과 재사용
+
 interface LandmarkProvider {
-  load(onStatus: (s: ProviderStatus) => void): Promise<void>;   // 'loading' | 'ready' | 'gpu-failed-cpu' | 'error'
-  detect(video: HTMLVideoElement | null, t: number): Frame;     // Mock은 video 무시
+  load(onStatus: (s: ProviderStatus) => void): Promise<void>;   // 'loading' → 'ready' | 'gpu-failed-cpu' | 'error'. 실패면 'error' 후 reject
+  detect(video: HTMLVideoElement | null, t: number, options?: DetectOptions): Frame;   // Mock은 video 무시
   close(): void;
+  readonly frameIntervalMs?: number;   // 있으면 루프가 이 간격으로 detect (Mock: 픽스처 fps). 없으면 영상 프레임에 맞춤
+  readonly needsCamera: boolean;       // Mock은 false
 }
 ```
-- MediaPipe: Face Landmarker(blendshape·변환 행렬 출력 켬, 얼굴 1개), Hand Landmarker(손 2개), runningMode VIDEO. delegate GPU로 생성 시도 → 실패 시 CPU로 다시 생성하고 상태 `gpu-failed-cpu`.
-- 루프: requestVideoFrameCallback(없으면 rAF). 처리 fps를 1초마다 계산해 `thresholds.perf.minFps` 미만이면 Hand 추론을 격프레임으로(직전 손 결과 재사용).
-- 밝기: 64×36으로 줄인 캔버스의 평균 휘도를 1초마다 `meta.brightness`(0~1)로 넣는다.
+- MediaPipe: Face Landmarker(blendshape·변환 행렬 출력 켬, 얼굴 `model.numFaces`개), Hand Landmarker(손 `model.numHands`개), runningMode VIDEO. delegate GPU로 생성 시도 → 실패 시 CPU로 다시 생성하고 상태 `gpu-failed-cpu`.
+- handedness는 MediaPipe 출력(피사체 기준) 그대로 저장한다. 영상은 좌우 반전하지 않고, 미리보기 화면만 거울처럼 보여 준다.
+- 루프(`src/windows/detector/loop.ts`):
+  - 웹캠 열기와 모델 로드를 함께 시작한다. 카메라를 못 열어도 루프는 돈다(얼굴 없음 + `meta.cameraError`). 모델 로드 실패면 `error`.
+  - 예약: `frameIntervalMs`가 있으면 그 간격 타이머. 없으면 requestVideoFrameCallback과 `camera.framePollMs`(30ms) 타이머 중 먼저 오는 쪽. 감지 창은 숨김이라 rVFC가 멈출 수 있어 타이머가 받친다. `video.currentTime`이 직전과 같으면 그 tick은 건너뛴다(같은 프레임 두 번 처리 안 함).
+  - 세션 상태 `running`은 모델 로드 직후가 아니라 **첫 프레임을 처리한 뒤**에 알린다(GPU 첫 추론이 수 초 걸릴 수 있음).
+  - 처리 fps를 `perf.fpsWindowMs`마다 계산해 `perf.minFps` 미만이면 Hand 추론을 격프레임으로(`reuseHands`).
+  - 상태는 `data-session-state`, `data-provider-status`, `data-fps`, `data-hands-every-other`, `data-camera-error`로 노출한다.
+  - 감지 창이 `detector:control`을 받아 이 루프를 돌리는 연결은 task-05. task-02에서는 녹화 도구와 하네스가 쓴다.
+- 밝기: `camera.brightnessSample`(64×36)로 줄인 캔버스의 평균 휘도를 `camera.brightnessIntervalMs`마다 `meta.brightness`(0~1)로 넣는다.
+- 웹캠 요청 크기: `camera.width`×`camera.height`.
+- 모델 경로: `src/camera/modelPaths.ts`가 페이지 URL 기준 `../../models/`(wasm/, face_landmarker.task, hand_landmarker.task)를 만든다. 개발 서버와 빌드본(file://) 모두 같은 상대 경로.
 
 ### 4.2 특징 계산 (`src/features`)
 모든 거리는 **얼굴 너비**(랜드마크 234–454 거리)로 나눈 값이다. 얼굴이 없으면 특징은 null.
@@ -141,8 +169,15 @@ interface LandmarkProvider {
 | `mouthActivity.ts` | 최근 1초 `jawOpen` 표준편차 → 말하는 중 여부 |
 | `index.ts` | `computeFeatures(frame, prev) → Features` |
 
-랜드마크 번호(초안, task-02에서 확인): 얼굴 너비 234/454, 턱 끝 152, 윗입술 중앙 13, 아랫입술 중앙 14, 입꼬리 61/291. 손: 손목 0, 엄지 끝 4, 검지 끝 8, 중지 끝 12, 약지 끝 16, 새끼 끝 20, MCP 5/9/13/17.
-blendshape(초안): `mouthRollLower`, `mouthRollUpper`, `mouthPressLeft`, `mouthPressRight`, `jawOpen`.
+랜드마크 번호(task-02에서 tasks-vision 1.3.0의 FACE_OVAL·LIPS·HAND_CONNECTIONS 연결 상수와 대조, 상수는 `src/shared/mediapipe.ts`):
+- 얼굴 너비 234/454, 턱 끝 152, 입꼬리 61/291.
+- **안쪽 입술 윤곽**의 윗입술 중앙 13, 아랫입술 중앙 14. **바깥 입술 윤곽**의 윗입술 중앙 0, 아랫입술 중앙 17.
+- 입술 윤곽 목록: 바깥 61→291(윗 `LIPS_OUTER_UPPER`, 아랫 `LIPS_OUTER_LOWER`), 안쪽 78→308(윗 `LIPS_INNER_UPPER`, 아랫 `LIPS_INNER_LOWER`). 얼굴 윤곽은 `FACE_OVAL`. `innerMouth`는 안쪽 윤곽, `lipOutline`은 바깥 윤곽으로 만든다.
+- 손: 손목 0, 엄지 끝 4, 검지 끝 8, 중지 끝 12, 약지 끝 16, 새끼 끝 20, MCP 5/9/13/17.
+
+blendshape: `mouthRollLower`, `mouthRollUpper`, `mouthPressLeft`, `mouthPressRight`, `jawOpen`. 52개 이름이 tasks-vision 1.3.0 wasm에 있는 것을 확인했다. 공급자는 index가 아니라 `categoryName`으로 읽는다.
+
+task-03 확인 몫: 녹화 픽스처의 실제 얼굴 출력으로 위 번호·blendshape 값이 맞는지 최종 확인, 변환 행렬이 column-major인지 확인(`headPose.ts`).
 
 ### 4.3 습관 판정기 (`src/detectors`)
 습관마다 같은 모양의 순수 상태 머신:
@@ -216,7 +251,10 @@ export const thresholds = {
   gapMs: 2_000,
   alert: { cooldownMs: 60_000, balloonMs: 5_000, maxStacked: 3, stackGapDip: 8 },
   talking: { windowMs: 1_000, jawOpenStdMin: 0.08 },
-  perf: { minFps: 15 },
+  perf: { minFps: 15, fpsWindowMs: 1_000 },
+  camera: { width: 640, height: 480, brightnessSample: { width: 64, height: 36 }, brightnessIntervalMs: 1_000, framePollMs: 30 },
+  model: { numFaces: 1, numHands: 2 },
+  recorder: { countdownMs: 3_000, maxMs: 30_000, coordDecimals: 4, blendshapeDecimals: 3 },
   zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02 },
   motion: { windowMs: 1_000 },
   chinRest: { w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
@@ -232,6 +270,9 @@ export const thresholds = {
 export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.cooldownMs, alert.balloonMs, faceNotice.afterMs)에만 fastFactor 적용한 사본 반환 (DEC-033) */ }
 ```
 초기값이다. 숫자는 이 파일에만 둔다. 조정은 가벼운 수정 절차(WORKFLOW 16).
+- `perf.fpsWindowMs`, `camera.*`, `model.*`, `recorder.*`는 판정 기준값이 아니라 동작값이지만, 숫자 규칙에 따라 이 파일에 둔다(task-02). `?fast=1`은 이 값들을 줄이지 않는다.
+- `camera.framePollMs`: 숨김 창에서 rVFC가 멈출 때 다음 프레임을 확인하는 타이머 간격(4.1).
+- `recorder`: 녹화 카운트다운, 최대 길이, 저장 시 좌표·blendshape 반올림 자릿수(9장).
 
 ---
 
@@ -244,7 +285,7 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 | `session:start` / `session:stop` | dashboard → main (invoke) | – | 세션 시작·정지 |
 | `session:state` | main → 모든 창 | `{ state: 'idle'|'loading'|'running'|'error', providerStatus, fps }` | 상태 표시 |
 | `detector:control` | main → detector | `{ cmd: 'start'|'stop', habits: Habit[] }` | 감지 제어 |
-| `detector:status` | detector → main | `ProviderStatus`, fps | 로딩·성능 |
+| `detector:status` | detector → main (send) | `{ providerStatus, fps }` | 로딩·성능. 메인이 감지 창에서 온 마지막 값만 보관(task-02). `session:state`로 전달은 task-05 |
 | `detector:event` | detector → main | `HabitEvent` | 발생 시작·갱신·종료 |
 | `detector:alert` | detector → main | `{ eventId, habit, confidence }` | 알림 |
 | `detector:faceNotice` | detector → main → dashboard | `reason | null` | 얼굴 미인식 안내 |
@@ -254,10 +295,14 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 | `pet:mouseRegion` | pet → main | `{ interactive: boolean }` | 클릭 통과 전환 |
 | `dev:falsePositive` | pet → main (invoke) | `{ eventId, habit }` | 오탐 처리 + 스냅샷 요청 |
 | `dev:snapshot` | main ↔ detector (invoke) | – → `Frame[]` | 링 버퍼 3초 |
+| `dev:openRecorder` | dashboard → main (send) | – | 좌표 녹화 도구 창 열기 (개발 모드 전용) |
+| `dev:saveFixture` | recorder → main (invoke) | `Fixture` → `SaveFixtureResult` | 녹화 픽스처 저장 (개발 모드 전용, 9장). 결과 `{ ok: true, path, frames }` 또는 `{ ok: false, error: 'invalid'|'invalidName'|'exists'|'io'|'notDev', detail? }` |
 | `report:get` | dashboard → main (invoke) | `{ range: 'today'|'7d' }` → `Session[]` | 리포트 원본 |
 | `records:clear` | dashboard → main (invoke) | – | 전체 삭제 |
 
 preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.get()` 등). 임의 채널 send 함수를 노출하지 않는다.
+- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click은 펫, detector:status는 감지 창, dev:openRecorder는 대시보드, dev:saveFixture는 녹화 창).
+- 개발 모드가 아니면 `dev:openRecorder`, `dev:saveFixture` 핸들러를 등록하지 않는다.
 
 ---
 
@@ -314,6 +359,11 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
   "frames": [ /* Frame[] (3장), t는 0부터 */ ]
 }
 ```
+- 타입: `Fixture`, `FixtureLabel`, `FIXTURE_VERSION`은 `src/shared/types.ts`.
+- 검증·직렬화: `src/shared/fixtureFormat.ts`(순수). 메인의 녹화 저장(`electron/main/fixtureStore.ts`)과 `tests/fixtures/load.ts`가 같이 쓴다. 검증 항목: version, 필수 필드, kind·label 값, positive면 habit 필수, fps > 0, 프레임 비어 있지 않음, 얼굴 478점·손 21점·손 최대 2개, matrix null 또는 16개, t는 0부터 단조 증가.
+- 저장 형식: 머리 필드는 들여쓰기, **프레임마다 한 줄**(git diff를 읽기 쉽게).
+- 녹화 저장 값: 좌표(랜드마크·행렬)는 소수 `recorder.coordDecimals`(4)자리, blendshape·밝기는 `recorder.blendshapeDecimals`(3)자리로 반올림. t는 녹화 시작 기준 정수 ms. `fps`는 실제 평균 처리 fps(반올림, 최소 1).
+- 녹화 저장 위치: `<프로젝트 루트>/tests/fixtures/recorded/<이름>.json`. 이름은 `recorded/` + 소문자·숫자·하이픈(`RECORDED_NAME_PATTERN`). 같은 이름 파일이 있으면 **덮어쓰지 않고 오류**(`exists`).
 - 합성: `tests/fixtures/synthetic/build.ts`의 생성 함수(기본 얼굴 + 손 배치 + 시간에 따른 움직임)로 테스트 안에서 만든다. JSON 파일로 커밋하지 않는다.
 - 녹화: `src/dev/recorder`로 만든 JSON을 `tests/fixtures/recorded/`에 커밋한다(좌표만, 영상 없음).
 - 판정 기대값: 양성 픽스처는 해당 습관이 최소 1번 confirmed, 다른 습관은 confirmed 0. 음성 픽스처는 모든 습관 confirmed 0.

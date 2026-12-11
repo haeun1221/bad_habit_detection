@@ -1,0 +1,247 @@
+// 좌표 녹화 도구 (FR-20, SPEC 9장, task-02). 개발 모드 전용 창.
+// 카메라·모델 시작 → 미리보기(랜드마크 점 오버레이, fps) → 이름·라벨 입력 → 3초 카운트다운 → 녹화(최대 30초)
+// → 메인이 tests/fixtures/recorded/<이름>.json으로 저장. 영상·이미지는 저장하지 않는다.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createMediapipeProvider, mediapipeDeps } from '../../camera/mediapipeProvider';
+import { modelPaths } from '../../camera/modelPaths';
+import { thresholds } from '../../config/thresholds';
+import { devText, habitName, providerStatusText, sessionStateText } from '../../content/advice';
+import { getApi } from '../../shared/api';
+import { RECORDED_NAME_PATTERN } from '../../shared/fixtureFormat';
+import type { FixtureExpected, Frame, Habit } from '../../shared/types';
+import { exposeStatus, startDetection, type Detection, type DetectionStatus } from '../../windows/detector/loop';
+import { buildRecordedFixture } from './fixture';
+import { drawOverlay } from './overlay';
+
+type RecState = 'idle' | 'countdown' | 'recording' | 'saving';
+
+const MS_PER_SECOND = 1000;
+/** 녹화 중 경과 시간 표시 갱신 주기 */
+const ELAPSED_REFRESH_MS = 200;
+const HABITS: Habit[] = ['chinRest', 'nailBiting', 'lipBiting'];
+const t = devText.recorder;
+
+export function RecorderApp() {
+  const [api] = useState(() => getApi());
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const detectionRef = useRef<Detection | null>(null);
+
+  const [status, setStatus] = useState<DetectionStatus | null>(null);
+  const [detected, setDetected] = useState({ face: false, hands: 0 });
+  const [recState, setRecState] = useState<RecState>('idle');
+  const [countdown, setCountdown] = useState(0);
+  const [progress, setProgress] = useState({ sec: 0, frames: 0 });
+  const [message, setMessage] = useState('');
+
+  const [name, setName] = useState('');
+  const [habit, setHabit] = useState<Habit | ''>('');
+  const [expected, setExpected] = useState<FixtureExpected>('positive');
+  const [note, setNote] = useState('');
+
+  // 녹화 중 프레임 (렌더링과 무관하므로 ref)
+  const recordingRef = useRef(false);
+  const framesRef = useRef<Frame[]>([]);
+  const finishRef = useRef<() => void>(() => {});
+
+  const onFrame = useCallback((frame: Frame) => {
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+    if (canvas && video && video.videoWidth > 0) {
+      if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
+      if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (ctx) drawOverlay(ctx, frame);
+    }
+    setDetected((d) => (d.face === (frame.face !== null) && d.hands === frame.hands.length ? d : { face: frame.face !== null, hands: frame.hands.length }));
+    if (!recordingRef.current) return;
+    framesRef.current.push(frame);
+    const first = framesRef.current[0]!;
+    if (frame.t - first.t >= thresholds.recorder.maxMs) finishRef.current();
+  }, []);
+
+  const startPreview = useCallback(() => {
+    if (detectionRef.current) return;
+    setMessage('');
+    const provider = createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href)));
+    detectionRef.current = startDetection({
+      provider,
+      video: videoRef.current,
+      onFrame,
+      onStatus: (s) => {
+        setStatus(s);
+        exposeStatus(s, document.body.dataset);
+      },
+    });
+  }, [onFrame]);
+
+  const stopPreview = useCallback(() => {
+    recordingRef.current = false;
+    framesRef.current = [];
+    detectionRef.current?.stop();
+    detectionRef.current = null;
+    setRecState('idle');
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) drawOverlay(ctx, null);
+  }, []);
+
+  useEffect(() => stopPreview, [stopPreview]);
+
+  useEffect(() => {
+    document.body.dataset.recorderState = recState;
+  }, [recState]);
+
+  const finish = useCallback(async () => {
+    if (!recordingRef.current) return;
+    recordingRef.current = false;
+    const frames = framesRef.current;
+    framesRef.current = [];
+    if (frames.length === 0) {
+      setMessage(t.noFrames);
+      setRecState('idle');
+      return;
+    }
+    setRecState('saving');
+    setMessage(t.saving);
+    const fixture = buildRecordedFixture({ name, label: { habit: habit === '' ? null : habit, expected }, note, frames });
+    if (!api.dev) {
+      setMessage(t.saveResult({ ok: false, error: 'notDev' }));
+    } else {
+      setMessage(t.saveResult(await api.dev.saveFixture(fixture)));
+    }
+    setRecState('idle');
+  }, [api, name, habit, expected, note]);
+
+  useEffect(() => {
+    finishRef.current = () => void finish();
+  }, [finish]);
+
+  // 카운트다운 → 녹화 시작
+  useEffect(() => {
+    if (recState !== 'countdown') return;
+    const id = setTimeout(() => {
+      if (countdown > 1) {
+        setCountdown(countdown - 1);
+        return;
+      }
+      framesRef.current = [];
+      recordingRef.current = true;
+      setProgress({ sec: 0, frames: 0 });
+      setRecState('recording');
+    }, MS_PER_SECOND);
+    return () => clearTimeout(id);
+  }, [recState, countdown]);
+
+  // 녹화 중 경과 시간 표시
+  useEffect(() => {
+    if (recState !== 'recording') return;
+    const id = setInterval(() => {
+      const frames = framesRef.current;
+      const first = frames[0];
+      const last = frames[frames.length - 1];
+      setProgress({ sec: first && last ? (last.t - first.t) / MS_PER_SECOND : 0, frames: frames.length });
+    }, ELAPSED_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [recState]);
+
+  const startRecording = () => {
+    if (!RECORDED_NAME_PATTERN.test(name)) {
+      setMessage(t.invalidName);
+      return;
+    }
+    if (expected === 'positive' && habit === '') {
+      setMessage(t.positiveNeedsHabit);
+      return;
+    }
+    setMessage('');
+    setCountdown(Math.round(thresholds.recorder.countdownMs / MS_PER_SECOND));
+    setRecState('countdown');
+  };
+
+  const running = status?.sessionState === 'running';
+  const previewOn = status !== null && status.sessionState !== 'idle';
+  const busy = recState !== 'idle';
+  const maxSec = thresholds.recorder.maxMs / MS_PER_SECOND;
+
+  return (
+    <main className="recorder" data-testid="recorder">
+      <h1>{t.heading}</h1>
+      <p className="privacy">{t.privacy}</p>
+
+      <div className="preview">
+        <video ref={videoRef} muted playsInline />
+        <canvas ref={canvasRef} data-testid="overlay" />
+      </div>
+
+      <section className="panel">
+        {!previewOn ? (
+          <button type="button" onClick={startPreview} data-testid="preview-start">
+            {t.previewStart}
+          </button>
+        ) : (
+          <button type="button" onClick={stopPreview} disabled={busy} data-testid="preview-stop">
+            {t.previewStop}
+          </button>
+        )}
+
+        {status && (
+          <div className="status" data-testid="status">
+            <div>
+              {t.status(
+                sessionStateText[status.sessionState],
+                status.providerStatus ? providerStatusText[status.providerStatus] : '-',
+                status.fps,
+              )}
+            </div>
+            {running && <div>{t.detected(detected.face, detected.hands)}</div>}
+            {status.handsEveryOther && <div>{t.handsEveryOther}</div>}
+            {status.cameraError && <div>{t.cameraError(status.cameraError)}</div>}
+          </div>
+        )}
+
+        <label>
+          {t.nameLabel}
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.namePlaceholder} disabled={busy} />
+        </label>
+        <label>
+          {t.habitLabel}
+          <select value={habit} onChange={(e) => setHabit(e.target.value as Habit | '')} disabled={busy}>
+            <option value="">{t.habitNone}</option>
+            {HABITS.map((h) => (
+              <option key={h} value={h}>
+                {habitName[h]} ({h})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t.expectedLabel}
+          <select value={expected} onChange={(e) => setExpected(e.target.value as FixtureExpected)} disabled={busy}>
+            <option value="positive">{t.expectedPositive}</option>
+            <option value="negative">{t.expectedNegative}</option>
+          </select>
+        </label>
+        <label>
+          {t.noteLabel}
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t.notePlaceholder} rows={2} disabled={busy} />
+        </label>
+
+        {recState === 'recording' ? (
+          <button type="button" onClick={() => void finish()} data-testid="record-stop">
+            {t.stop}
+          </button>
+        ) : (
+          <button type="button" onClick={startRecording} disabled={!running || busy} data-testid="record-start">
+            {t.record}
+          </button>
+        )}
+
+        {recState === 'countdown' && <div className="countdown">{t.countdown(countdown)}</div>}
+        {recState === 'recording' && <div className="recording">{t.recording(progress.sec, maxSec, progress.frames)}</div>}
+        {message && <div className="message">{message}</div>}
+      </section>
+
+      <p className="legend">{t.legend}</p>
+    </main>
+  );
+}
