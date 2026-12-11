@@ -1,0 +1,49 @@
+// 설정 기본값·검증 (SPEC 3장 Settings, FR-03). 순수 로직: Electron·DOM·MediaPipe를 쓰지 않는다.
+// 메인 store(settings.json)와 하네스 메모리 api가 같이 쓴다. 잘못된 값은 기본값으로 되돌린다.
+import { HABITS } from '../detectors/index';
+import type { Habit, Settings } from '../shared/types';
+
+/** 기본: 전체 감지 모드, 선택 감지로 바꾸면 3개 모두 골라진 상태에서 시작 */
+export function defaultSettings(): Settings {
+  return { version: 1, detectionMode: 'all', selectedHabits: [...HABITS], petPosition: null, firstRunDone: false };
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function sanitizeHabits(v: unknown, fallback: readonly Habit[]): Habit[] {
+  if (!Array.isArray(v)) return [...fallback];
+  return HABITS.filter((h) => v.includes(h));
+}
+
+function sanitizePetPosition(v: unknown, fallback: Settings['petPosition']): Settings['petPosition'] {
+  if (v === null) return null;
+  if (!isRecord(v)) return fallback;
+  const { x, y, displayId } = v;
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof displayId !== 'number') return fallback;
+  if (![x, y, displayId].every(Number.isFinite)) return fallback;
+  return { x, y, displayId };
+}
+
+/** base 위에 patch의 올바른 필드만 덮어쓴다 (모르는 키·잘못된 값은 무시) */
+export function mergeSettings(base: Settings, patch: unknown): Settings {
+  if (!isRecord(patch)) return { ...base, selectedHabits: [...base.selectedHabits] };
+  const next: Settings = { ...base, selectedHabits: [...base.selectedHabits] };
+  if (patch['detectionMode'] === 'all' || patch['detectionMode'] === 'selected') next.detectionMode = patch['detectionMode'];
+  if ('selectedHabits' in patch) next.selectedHabits = sanitizeHabits(patch['selectedHabits'], base.selectedHabits);
+  if ('petPosition' in patch) next.petPosition = sanitizePetPosition(patch['petPosition'], base.petPosition);
+  if (typeof patch['firstRunDone'] === 'boolean') next.firstRunDone = patch['firstRunDone'];
+  return next;
+}
+
+/** 파일에서 읽은 값 → Settings. 버전이 다르거나 객체가 아니면 기본값 */
+export function parseSettings(raw: unknown): Settings {
+  if (!isRecord(raw) || raw['version'] !== 1) return defaultSettings();
+  return mergeSettings(defaultSettings(), raw);
+}
+
+/** 감지를 시작할 수 있는지: 선택 감지에서 하나도 고르지 않았으면 false (FR-03, DEC-023) */
+export function canStart(settings: Pick<Settings, 'detectionMode' | 'selectedHabits'>): boolean {
+  return settings.detectionMode === 'all' || settings.selectedHabits.length > 0;
+}

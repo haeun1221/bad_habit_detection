@@ -1,0 +1,150 @@
+// 대시보드 상태 바 + 감지 모드 영역 (SPEC 8.3 1~2번, FR-01, FR-03, DEC-023, DEC-024, task-05).
+// 대시보드 창과 브라우저 하네스가 같이 쓴다. 설정·세션 상태는 api(IPC 또는 메모리)로만 읽고 쓴다.
+// DOM: 상태 바 data-session-state·data-provider-status·data-fps, 시작/정지 버튼 data-testid=session-start|session-stop.
+import { useEffect, useState } from 'react';
+import { dashboardText, habitName } from '../../content/advice';
+import { HABITS } from '../../detectors/index';
+import { canStart } from '../../session/settings.pure';
+import type { Api } from '../../shared/api';
+import type { SessionStatePayload } from '../../shared/ipc';
+import type { Habit, Settings } from '../../shared/types';
+
+const FPS_DIGITS = 1;
+const t = dashboardText;
+
+/** 상태 바 모델 상태 문구 (로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중) */
+export function modelStatusLabel(s: SessionStatePayload): string {
+  if (s.state === 'idle') return t.modelStatus.idle;
+  if (s.state === 'error' || s.providerStatus === 'error') return t.modelStatus.error;
+  if (s.state === 'running') return s.providerStatus === 'gpu-failed-cpu' ? t.modelStatus.runningCpu : t.modelStatus.running;
+  return s.providerStatus === 'ready' || s.providerStatus === 'gpu-failed-cpu' ? t.modelStatus.ready : t.modelStatus.loading;
+}
+
+const INITIAL_STATE: SessionStatePayload = { state: 'idle', providerStatus: null, fps: 0 };
+
+export function SessionControls({ api }: { api: Api }) {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [state, setState] = useState<SessionStatePayload>(INITIAL_STATE);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const offSettings = api.settings.onChanged((s) => setSettings(s));
+    const offState = api.session.onState((s) => setState(s));
+    void api.settings.get().then((s) => alive && setSettings((cur) => cur ?? s));
+    void api.session.get().then((s) => alive && setState(s));
+    return () => {
+      alive = false;
+      offSettings();
+      offState();
+    };
+  }, [api]);
+
+  const active = state.state !== 'idle';
+  const startable = settings !== null && canStart(settings);
+  const selectedMode = settings?.detectionMode === 'selected';
+  const selected = settings?.selectedHabits ?? [];
+  const noneSelected = selectedMode && selected.length === 0;
+
+  const update = (patch: Partial<Settings>) => {
+    void api.settings.set(patch).then(setSettings);
+  };
+
+  const toggleHabit = (habit: Habit, on: boolean) => {
+    const next = on ? [...selected, habit] : selected.filter((h) => h !== habit);
+    update({ selectedHabits: HABITS.filter((h) => next.includes(h)) });
+  };
+
+  const onStart = () => {
+    setBusy(true);
+    void api.session.start().finally(() => setBusy(false));
+  };
+  const onStop = () => {
+    setBusy(true);
+    void api.session.stop().finally(() => setBusy(false));
+  };
+
+  return (
+    <>
+      <section
+        className="status-bar"
+        data-testid="status-bar"
+        aria-label={t.statusHeading}
+        data-session-state={state.state}
+        data-provider-status={state.providerStatus ?? ''}
+        data-fps={state.fps.toFixed(FPS_DIGITS)}
+      >
+        <span className="status-model" data-testid="model-status">
+          {t.modelLabel}: {modelStatusLabel(state)}
+        </span>
+        <span className="status-fps" data-testid="fps">
+          {t.fps(state.fps)}
+        </span>
+        {active ? (
+          <button type="button" className="session-button stop" data-testid="session-stop" disabled={busy} onClick={onStop}>
+            {t.stop}
+          </button>
+        ) : (
+          <button type="button" className="session-button start" data-testid="session-start" disabled={busy || !startable} onClick={onStart}>
+            {t.start}
+          </button>
+        )}
+        <span className="status-hint">{t.cameraHint}</span>
+      </section>
+
+      <section className="mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
+        <h2>{t.modeHeading}</h2>
+        <div className="mode-options" role="radiogroup" aria-label={t.modeHeading}>
+          <label>
+            <input
+              type="radio"
+              name="detection-mode"
+              data-testid="mode-all"
+              checked={settings?.detectionMode === 'all'}
+              disabled={!settings}
+              onChange={() => update({ detectionMode: 'all' })}
+            />
+            {t.modeAll}
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="detection-mode"
+              data-testid="mode-selected"
+              checked={selectedMode}
+              // 세션 중에는 감지 습관이 0개가 되는 변경을 막는다 (DEC-023)
+              disabled={!settings || (active && selected.length === 0)}
+              onChange={() => update({ detectionMode: 'selected' })}
+            />
+            {t.modeSelected}
+          </label>
+        </div>
+        {selectedMode && (
+          <div className="mode-habits">
+            {HABITS.map((habit) => {
+              const checked = selected.includes(habit);
+              return (
+                <label key={habit}>
+                  <input
+                    type="checkbox"
+                    data-testid={`habit-check-${habit}`}
+                    checked={checked}
+                    disabled={active && checked && selected.length === 1}
+                    onChange={(e) => toggleHabit(habit, e.target.checked)}
+                  />
+                  {habitName[habit]}
+                </label>
+              );
+            })}
+          </div>
+        )}
+        {noneSelected && (
+          <p className="mode-warning" role="alert" data-testid="select-hint">
+            {t.selectAtLeastOne}
+          </p>
+        )}
+        <p className="mode-hint">{t.modeChangeHint}</p>
+      </section>
+    </>
+  );
+}

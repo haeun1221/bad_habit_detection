@@ -1,5 +1,6 @@
 // IPC 채널 이름과 payload 타입 (SPEC 6장)
-// 핸들러는 task마다 추가한다. 구현: pet:click(task-01), detector:status(마지막 값 보관), dev:openRecorder, dev:saveFixture(task-02).
+// 핸들러는 task마다 추가한다. 구현: pet:click(task-01), detector:status, dev:openRecorder, dev:saveFixture(task-02),
+// settings:*, session:*, detector:control|event|alert, pet:alert(보내기만), records:clear(task-05).
 import type {
   FaceNoticeReason,
   Habit,
@@ -22,6 +23,8 @@ export const IPC = {
   sessionStart: 'session:start',
   sessionStop: 'session:stop',
   sessionState: 'session:state',
+  /** 현재 세션 상태 읽기 (task-05: 나중에 열린 창이 처음 상태를 받는다) */
+  sessionGet: 'session:get',
   detectorControl: 'detector:control',
   detectorStatus: 'detector:status',
   detectorEvent: 'detector:event',
@@ -57,6 +60,8 @@ export interface DetectorControlPayload {
 export interface DetectorStatusPayload {
   providerStatus: ProviderStatus;
   fps: number;
+  /** 감지 창의 루프 상태 (task-05: 메인이 session:state의 loading/running/error로 쓴다) */
+  sessionState?: SessionStateName;
 }
 
 export interface AlertPayload {
@@ -95,8 +100,10 @@ export interface ReportGetPayload {
 export interface InvokeChannels {
   'settings:get': { req: void; res: Settings };
   'settings:set': { req: Partial<Settings>; res: Settings };
-  'session:start': { req: void; res: void };
+  /** 시작했으면 true (이미 진행 중이거나 선택 0개면 false) */
+  'session:start': { req: void; res: boolean };
   'session:stop': { req: void; res: void };
+  'session:get': { req: void; res: SessionStatePayload };
   'dev:falsePositive': { req: FalsePositivePayload; res: void };
   /** 녹화 도구 → 메인: tests/fixtures/recorded/에 저장 (개발 모드 전용, task-02) */
   'dev:saveFixture': { req: Fixture; res: SaveFixtureResult };

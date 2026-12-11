@@ -46,7 +46,7 @@ export const windowTitle = {
 /** 펫 접근성 라벨 */
 export const petAriaLabel = '펫 (클릭하면 대시보드가 열려요)';
 
-/** 세션·모델 상태 표시 (대시보드 상태 바는 task-05, 지금은 녹화 도구·하네스에서 쓴다) */
+/** 세션·모델 상태 표시 (녹화 도구·하네스). 대시보드 상태 바는 dashboardText.modelStatus */
 export const sessionStateText: Record<SessionStateName, string> = {
   idle: '정지',
   loading: '로딩 중',
@@ -59,6 +59,33 @@ export const providerStatusText: Record<ProviderStatus, string> = {
   ready: '준비됨 (GPU)',
   'gpu-failed-cpu': 'CPU 사용 중 (GPU 사용 불가)',
   error: '모델 오류',
+};
+
+/** 대시보드 상태 바·감지 모드 (SPEC 8.3 1~2, task-05) */
+export const dashboardText = {
+  statusHeading: '상태',
+  modelLabel: '모델',
+  /** 상태 바 모델 상태 (로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중) */
+  modelStatus: {
+    idle: '정지',
+    loading: '로딩 중',
+    ready: '준비됨',
+    running: '감지 중',
+    runningCpu: '감지 중 (CPU 사용 중)',
+    error: '오류',
+  },
+  fps: (fps: number) => `fps ${fps.toFixed(1)}`,
+  start: '감지 시작',
+  stop: '감지 정지',
+  /** 시작 버튼 옆 안내 (DEC-024: 카메라는 시작 버튼을 눌러야 켜진다) */
+  cameraHint: '감지 시작을 누르면 카메라가 켜지고, 정지하면 꺼져요. 영상은 저장하지 않아요.',
+  modeHeading: '감지 모드',
+  modeAll: '전체 감지 (3가지 모두)',
+  modeSelected: '선택 감지',
+  /** 선택 감지에서 하나도 고르지 않았을 때 (FR-03, DEC-023) */
+  selectAtLeastOne: '습관을 1개 이상 골라 주세요',
+  /** 세션 중 모드·선택을 바꾸면 바로 반영된다 (DEC-023) */
+  modeChangeHint: '감지 중에 바꾸면 바로 반영돼요.',
 };
 
 /** 판정 상태 이름 (개발 표시: 녹화 도구·하네스) */

@@ -1,13 +1,19 @@
 // 앱 시작: 창 3개 중 감지 창과 펫 창을 만들고, 대시보드는 펫 클릭 때 연다 (SPEC 8장).
-// 첫 실행 자동 열기(firstRunDone)는 설정 저장과 함께 task-05에서 추가한다.
+// task-05: 설정·세션 저장(userData JSON), 첫 실행이면 대시보드 자동 열기(firstRunDone), 감지는 자동으로 시작하지 않는다(DEC-024),
+// 앱 종료(before-quit) 때 진행 중 세션을 정지 처리하고 저장한다.
 import { app, session } from 'electron';
 import { registerIpc } from './ipc';
 import { installNetGuard } from './netGuard';
-import { createDetectorWindow, createPetWindow, setDevMode } from './windows';
+import { initSessionHost, shutdownSessionHost } from './sessionHost';
+import { createDetectorWindow, createPetWindow, openDashboard, setDevMode } from './windows';
 
 // SPEC 1.1
 const isDev = !app.isPackaged || process.argv.includes('--dev');
 setDevMode(isDev);
+
+// e2e가 사용자의 실제 기록을 건드리지 않게 userData를 임시 폴더로 바꾼다(ready 전에 정해야 한다).
+const userDataOverride = process.env['BHD_USER_DATA_DIR'];
+if (userDataOverride) app.setPath('userData', userDataOverride);
 
 // 외부 네트워크 차단 (DEC-035): 새로 만들어지는 모든 세션과 기본 세션
 const devOrigin = process.env['ELECTRON_RENDERER_URL'] ?? null;
@@ -15,9 +21,19 @@ app.on('session-created', (s) => installNetGuard(s, devOrigin, isDev));
 
 void app.whenReady().then(() => {
   installNetGuard(session.defaultSession, devOrigin, isDev);
+  const controller = initSessionHost(app.getPath('userData'));
   registerIpc();
   createDetectorWindow();
   createPetWindow();
+  // 첫 실행이면 대시보드를 자동으로 연다 (SPEC 8.3)
+  if (!controller.getSettings().firstRunDone) {
+    openDashboard();
+    controller.setSettings({ firstRunDone: true });
+  }
+});
+
+app.on('before-quit', () => {
+  shutdownSessionHost();
 });
 
 app.on('window-all-closed', () => {

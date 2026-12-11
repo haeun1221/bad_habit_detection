@@ -91,6 +91,8 @@ export const thresholds = {
   confidence: { atThreshold: 0.5 },
   faceNotice: { afterMs: 10_000, blockedBrightness: 0.03, darkBrightness: 0.15, edgeMargin: 0.05, minFaceWidth: 0.12 },
   pet: { windowDip: { width: 160, height: 320 }, clickMaxMoveDip: 5 },
+  /** 세션 저장 (SPEC 7장, task-05): 진행 중 세션을 autosaveMs마다 저장한다. 보관 기간은 report.retentionDays */
+  session: { autosaveMs: 30_000 },
   report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30 },
   dev: { snapshotMs: 3_000 },
   fastFactor: 0.1,

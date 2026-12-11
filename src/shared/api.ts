@@ -1,8 +1,11 @@
 // 렌더러가 쓰는 API. Electron이면 preload가 노출한 window.api,
 // 아니면(브라우저 하네스) 메모리 구현을 쓴다. (SPEC 2장, 11장)
-// task-01: pet.click. task-02: detector.status, 개발 모드 전용 dev(녹화 도구). 나머지 채널은 해당 task에서 추가한다.
-import type { DetectorStatusPayload, SaveFixtureResult } from './ipc';
-import type { Fixture } from './types';
+// task-01: pet.click. task-02: detector.status, 개발 모드 전용 dev(녹화 도구).
+// task-05: settings, session, detector.onControl|event|alert, records.clear. 메모리 구현은 메인과 같은 세션 흐름(sessionController)을 쓴다.
+import { createSessionController } from '../session/sessionController.pure';
+import { defaultSettings } from '../session/settings.pure';
+import type { AlertPayload, DetectorControlPayload, DetectorStatusPayload, SaveFixtureResult, SessionStatePayload } from './ipc';
+import type { Fixture, HabitEvent, Session, Settings } from './types';
 
 export interface DevApi {
   /** dev:openRecorder — 좌표 녹화 도구 창 열기 */
@@ -10,6 +13,9 @@ export interface DevApi {
   /** dev:saveFixture — tests/fixtures/recorded/<이름>.json 저장 */
   saveFixture(fixture: Fixture): Promise<SaveFixtureResult>;
 }
+
+/** 구독 해제 함수 */
+export type Unsubscribe = () => void;
 
 export interface Api {
   /** 'electron' | 'memory' — 어떤 구현인지 */
@@ -20,9 +26,37 @@ export interface Api {
     /** pet:click — 대시보드 열기/포커스 */
     click(): void;
   };
+  readonly settings: {
+    /** settings:get */
+    get(): Promise<Settings>;
+    /** settings:set — 바뀐 전체 설정을 돌려준다 */
+    set(patch: Partial<Settings>): Promise<Settings>;
+    /** settings:changed */
+    onChanged(cb: (settings: Settings) => void): Unsubscribe;
+  };
+  readonly session: {
+    /** session:start — 시작했으면 true */
+    start(): Promise<boolean>;
+    /** session:stop */
+    stop(): Promise<void>;
+    /** session:get — 지금 상태 (창을 연 직후 한 번) */
+    get(): Promise<SessionStatePayload>;
+    /** session:state */
+    onState(cb: (state: SessionStatePayload) => void): Unsubscribe;
+  };
   readonly detector: {
-    /** detector:status — 로딩·성능 상태를 메인에 알린다 */
+    /** detector:status — 로딩·성능·루프 상태를 메인에 알린다 */
     status(payload: DetectorStatusPayload): void;
+    /** detector:event — 발생 시작·종료 */
+    event(event: HabitEvent): void;
+    /** detector:alert — 알림 */
+    alert(payload: AlertPayload): void;
+    /** detector:control — 감지 시작·정지 명령 (감지 창) */
+    onControl(cb: (payload: DetectorControlPayload) => void): Unsubscribe;
+  };
+  readonly records: {
+    /** records:clear — 세션 기록 전체 삭제 */
+    clear(): Promise<void>;
   };
   /** 개발 모드에서만 있다 (preload가 개발 모드일 때만 노출) */
   readonly dev?: DevApi;
@@ -42,8 +76,40 @@ export interface MemoryApiOptions {
   onDetectorStatus?: (payload: DetectorStatusPayload) => void;
 }
 
-/** 브라우저 하네스용 메모리 구현 */
-export function createMemoryApi(options: MemoryApiOptions = {}): Api {
+/** 메모리 구현의 기록 (하네스가 data-*로 보여 준다) */
+export interface MemoryRecords {
+  /** 저장된 세션 (같은 id는 마지막 저장본) */
+  sessions(): Session[];
+  /** pet:alert로 보낸 알림 */
+  alerts(): AlertPayload[];
+  /** 저장이 일어날 때마다 */
+  onChange(cb: () => void): Unsubscribe;
+}
+
+export interface MemoryApi extends Api {
+  readonly kind: 'memory';
+  readonly records: Api['records'] & MemoryRecords;
+}
+
+function listeners<T>() {
+  const set = new Set<(v: T) => void>();
+  return {
+    add(cb: (v: T) => void): Unsubscribe {
+      set.add(cb);
+      return () => set.delete(cb);
+    },
+    emit(v: T) {
+      for (const cb of [...set]) cb(v);
+    },
+  };
+}
+
+function newId(): string {
+  return globalThis.crypto.randomUUID();
+}
+
+/** 브라우저 하네스용 메모리 구현 (메인 프로세스와 같은 세션 흐름, 저장은 메모리) */
+export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
   const saved = new Map<string, Fixture>();
   const dev: DevApi = {
     openRecorder() {},
@@ -53,6 +119,35 @@ export function createMemoryApi(options: MemoryApiOptions = {}): Api {
       return Promise.resolve({ ok: true, path: `memory:${fixture.name}`, frames: fixture.frames.length });
     },
   };
+
+  const settingsChanged = listeners<Settings>();
+  const stateChanged = listeners<SessionStatePayload>();
+  const control = listeners<DetectorControlPayload>();
+  const changed = listeners<void>();
+  const sessions = new Map<string, Session>();
+  const alerts: AlertPayload[] = [];
+
+  // 감지 창 리스너는 비동기로 부른다 (IPC처럼 invoke 응답 뒤에 도착)
+  const async = (fn: () => void) => queueMicrotask(fn);
+
+  const controller = createSessionController({
+    now: () => Date.now(),
+    newId,
+    settings: defaultSettings(),
+    saveSettings: () => {},
+    saveSession: (s) => {
+      sessions.set(s.id, s);
+      changed.emit();
+    },
+    emitState: (s) => async(() => stateChanged.emit(s)),
+    emitSettings: (s) => async(() => settingsChanged.emit(s)),
+    control: (c) => async(() => control.emit(c)),
+    petAlert: (a) => {
+      alerts.push(a);
+      changed.emit();
+    },
+  });
+
   return {
     kind: 'memory',
     isDev: options.isDev ?? false,
@@ -61,20 +156,54 @@ export function createMemoryApi(options: MemoryApiOptions = {}): Api {
         options.onPetClick?.();
       },
     },
+    settings: {
+      get: () => Promise.resolve(controller.getSettings()),
+      set: (patch) => Promise.resolve(controller.setSettings(patch)),
+      onChanged: (cb) => settingsChanged.add(cb),
+    },
+    session: {
+      start: () => Promise.resolve(controller.start()),
+      stop: () => {
+        controller.stop();
+        return Promise.resolve();
+      },
+      get: () => Promise.resolve(controller.getState()),
+      onState: (cb) => stateChanged.add(cb),
+    },
     detector: {
       status(payload) {
         options.onDetectorStatus?.(payload);
+        controller.onDetectorStatus(payload);
       },
+      event: (e) => controller.onDetectorEvent(e),
+      alert: (a) => controller.onDetectorAlert(a),
+      onControl: (cb) => control.add(cb),
+    },
+    records: {
+      clear() {
+        sessions.clear();
+        controller.clearEvents();
+        changed.emit();
+        return Promise.resolve();
+      },
+      sessions: () => [...sessions.values()],
+      alerts: () => [...alerts],
+      onChange: (cb) => changed.add(cb),
     },
     ...(options.isDev ? { dev } : {}),
   };
 }
 
-let memoryApi: Api | null = null;
+let memoryApi: MemoryApi | null = null;
 
 /** Electron이면 window.api, 아니면 메모리 구현(처음 호출 때 만든 것을 재사용) */
 export function getApi(options?: MemoryApiOptions): Api {
   if (typeof window !== 'undefined' && window.api) return window.api;
   memoryApi ??= createMemoryApi(options);
   return memoryApi;
+}
+
+/** 메모리 구현이면 기록 조회 기능이 있는 MemoryApi */
+export function asMemoryApi(api: Api): MemoryApi | null {
+  return api.kind === 'memory' ? (api as MemoryApi) : null;
 }

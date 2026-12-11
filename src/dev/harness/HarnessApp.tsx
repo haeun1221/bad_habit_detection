@@ -1,29 +1,29 @@
 // 브라우저 e2e 하네스 (SPEC 11장). 감지·펫·대시보드를 한 페이지에 띄우고 메모리 API로 연결한다.
 // task-01: 쿼리(?mock, ?fast, ?dev)와 세션 상태 노출.
-// task-02: "감지 시작"을 누르면 감지 루프를 돌린다. ?mock=<픽스처>면 Mock 공급자, 없으면 실제 MediaPipe + 웹캠
-// (e2e에서는 Chromium 가짜 카메라). 상태는 body의 data-* 속성으로 노출한다.
-// task-03: 프레임마다 특징·판정을 돌려 습관별 data-habit-state를 갱신한다(알림·기록 없음).
-import { useCallback, useEffect, useRef, useState } from 'react';
+// task-02: ?mock=<픽스처>면 Mock 공급자, 없으면 실제 MediaPipe + 웹캠(e2e에서는 Chromium 가짜 카메라). 상태는 body의 data-* 속성.
+// task-03: 프레임마다 특징·판정을 돌려 습관별 data-habit-state를 갱신한다.
+// task-05: Electron과 같은 흐름. 대시보드 상태 바·감지 모드(SessionControls) → 메모리 api(sessionController) →
+//          detector:control → 감지 쪽(detectorSession) → 이벤트·알림 → 메모리 기록. 기록은 body data-session-count 등으로 노출.
+import { useEffect, useRef, useState } from 'react';
 import { createMediapipeProvider, mediapipeDeps } from '../../camera/mediapipeProvider';
 import { createMockProvider } from '../../camera/mockProvider';
 import { modelPaths } from '../../camera/modelPaths';
 import type { LandmarkProvider } from '../../camera/provider';
-import { devText, windowTitle } from '../../content/advice';
-import { getApi } from '../../shared/api';
+import { windowTitle } from '../../content/advice';
+import { asMemoryApi, getApi } from '../../shared/api';
 import { parseQuery } from '../../shared/query';
-import type { Frame, HabitState } from '../../shared/types';
-import { createHabitPipeline, initialHabitStates } from '../../windows/detector/habitPipeline';
-import { HabitStateView, habitStatesKey } from '../../windows/detector/HabitStateView';
-import { exposeStatus, startDetection, type Detection } from '../../windows/detector/loop';
+import type { HabitState } from '../../shared/types';
+import { SessionControls } from '../../windows/dashboard/SessionControls';
+import { createDetectorSession } from '../../windows/detector/detectorSession';
+import { initialHabitStates } from '../../windows/detector/habitPipeline';
+import { HabitStateView } from '../../windows/detector/HabitStateView';
 import { loadHarnessFixture } from './fixtures';
+import '../../windows/dashboard/dashboard.css';
 
 export function HarnessApp() {
   const [query] = useState(() => parseQuery(window.location.search));
   const [api] = useState(() => getApi({ isDev: query.dev }));
-  const [running, setRunning] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const detectionRef = useRef<Detection | null>(null);
-  const framesRef = useRef(0);
   const [habitStates, setHabitStates] = useState<HabitState[]>(initialHabitStates);
 
   useEffect(() => {
@@ -36,63 +36,63 @@ export function HarnessApp() {
     body.provider = query.mock ? 'mock' : 'mediapipe';
   }, [query, api]);
 
-  const stop = useCallback(() => {
-    detectionRef.current?.stop();
-    detectionRef.current = null;
-    setRunning(false);
-  }, []);
-
-  useEffect(() => stop, [stop]);
-
-  const start = () => {
-    if (detectionRef.current) return;
-    const mock = query.mock;
-    const provider: LandmarkProvider = mock
-      ? createMockProvider(() => loadHarnessFixture(mock))
-      : createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href)));
-    framesRef.current = 0;
-    // task-03: 프레임 → 특징 → 판정. ?fast=1이면 timing(true) (머무름 1/10)
-    const pipeline = createHabitPipeline({ fast: query.fast, dev: query.dev });
-    let lastKey = '';
-    setHabitStates(initialHabitStates());
+  // 감지 쪽: detector:control을 받아 감지 루프 + 판정 + 이벤트 조립
+  useEffect(() => {
     const body = document.body.dataset;
-    const t0 = performance.now();
-    detectionRef.current = startDetection({
-      provider,
+    let frames = 0;
+    let t0 = 0;
+    const mock = query.mock;
+    const session = createDetectorSession({
+      api,
+      createProvider: (): LandmarkProvider =>
+        mock ? createMockProvider(() => loadHarnessFixture(mock)) : createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href))),
       video: videoRef.current,
-      onStatus: (s) => {
-        exposeStatus(s, body);
-        if (s.sessionState === 'running' && body.loadMs === undefined) body.loadMs = String(Math.round(performance.now() - t0));
-        if (s.providerStatus) api.detector.status({ providerStatus: s.providerStatus, fps: s.fps });
+      fast: query.fast,
+      dev: query.dev,
+      target: body,
+      onHabitStates: setHabitStates,
+      onStarted: () => {
+        frames = 0;
+        t0 = performance.now();
+        delete body.loadMs;
       },
-      onFrame: (frame: Frame) => {
-        framesRef.current += 1;
-        body.frameCount = String(framesRef.current);
+      onFrame: (frame) => {
+        frames += 1;
+        body.frameCount = String(frames);
         body.face = frame.face ? 'present' : 'none';
         body.hands = String(frame.hands.length);
-        const states = pipeline.step(frame);
-        const key = habitStatesKey(states);
-        if (key !== lastKey) {
-          lastKey = key;
-          setHabitStates(states);
-        }
+        if (body.loadMs === undefined) body.loadMs = String(Math.round(performance.now() - t0));
       },
     });
-    setRunning(true);
-  };
+    const off = api.detector.onControl((payload) => session.handle(payload));
+    return () => {
+      off();
+      session.dispose();
+    };
+  }, [api, query]);
+
+  // 메모리 기록 노출 (세션 수, 마지막 세션의 이벤트·구간 수, endedAt 여부, 알림 수)
+  useEffect(() => {
+    const memory = asMemoryApi(api);
+    if (!memory) return;
+    const body = document.body.dataset;
+    const expose = () => {
+      const sessions = memory.records.sessions();
+      const last = sessions.at(-1);
+      body.sessionCount = String(sessions.length);
+      body.lastSessionEnded = String(last ? last.endedAt !== null : false);
+      body.lastSessionSegments = String(last?.segments.length ?? 0);
+      body.lastSessionEvents = last ? last.events.map((e) => `${e.habit}:${e.endedAt === null ? 'open' : 'closed'}:${e.alerted ? 'alerted' : 'silent'}`).join(',') : '';
+      body.alertCount = String(memory.records.alerts().length);
+    };
+    expose();
+    return memory.records.onChange(expose);
+  }, [api]);
 
   return (
     <main data-testid="harness">
       <h1>{windowTitle.harness}</h1>
-      {running ? (
-        <button type="button" data-testid="session-stop" onClick={stop}>
-          {devText.harnessStop}
-        </button>
-      ) : (
-        <button type="button" data-testid="session-start" onClick={start}>
-          {devText.harnessStart}
-        </button>
-      )}
+      <SessionControls api={api} />
       <video ref={videoRef} muted playsInline width={160} height={120} />
       <HabitStateView states={habitStates} />
     </main>
