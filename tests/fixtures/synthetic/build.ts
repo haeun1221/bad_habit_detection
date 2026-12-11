@@ -1,6 +1,6 @@
 // 합성 픽스처 생성기 뼈대 (SPEC 9장, task-02).
 // 기본 정면 얼굴(478점, MediaPipe 번호 배치) + 손 배치(21점) + 시간에 따른 움직임으로 Fixture를 만든다.
-// JSON으로 커밋하지 않고 테스트·하네스 안에서 만든다. 턱 괴기 장면은 task-03, 손톱·입술은 task-04에서 추가한다.
+// JSON으로 커밋하지 않고 테스트·하네스 안에서 만든다. 턱 괴기 장면은 task-03, 손톱·입술 장면은 task-04.
 // 좌표는 MediaPipe 정규화 좌표(x, y: 0~1, 왼쪽 위 원점, 카메라 영상을 좌우 반전하지 않은 상태)다.
 import {
   BLENDSHAPE_NAMES,
@@ -343,7 +343,106 @@ function handPassScene(startMs: number, durationMs: number) {
   };
 }
 
+// ---- 손톱·입술 장면 (task-04) ----
+
+/** 손톱 장면의 입 벌림 (얼굴 너비 대비): 손끝이 들어갈 innerMouth 영역이 생긴다 */
+const NAIL_MOUTH_OPEN = 0.08;
+/** 작은 반복 움직임: 얼굴 좌표계 진폭(얼굴 너비)과 주기. 흩어짐 ≈ 진폭/√2 ≈ 0.011 (nail/lip.motionMin~motionMax 안) */
+const REPEAT_AMPLITUDE = 0.015;
+const REPEAT_PERIOD_MS = 500;
+/** 손끝 외 손가락을 거의 다 굽혀 입에서 떨어뜨린다 */
+const CURLED = 0.9;
+/** 집기: 검지 끝은 아랫입술 바깥 윤곽 아래 0.045, 엄지 끝은 그 아래 0.05 (집기 거리 0.05, 중점은 lipOutline 띠 안) */
+const PINCH_U = 0.12;
+const PINCH_INDEX_DV = 0.045;
+const PINCH_THUMB_DV = 0.095;
+/** 손 없이 입술 말아 넣기: mouthRollLower 값 (lip.blendshapeMin 0.5 위) */
+const LIP_ROLL_VALUE = 0.7;
+/** 말하기: jawOpen 평균·진폭·주기 (표준편차 ≈ 0.18, talking.jawOpenStdMin 0.08 위) */
+const TALK_JAW_MEAN = 0.25;
+const TALK_JAW_AMPLITUDE = 0.25;
+const TALK_PERIOD_MS = 600;
+/** 손끝·집기 장면 길이: 머무름(3초) + 움직임 창이 찰 시간 */
+const MOUTH_SCENE_SECONDS = 5;
+
+/** 입 중심(안쪽 입술 중앙)의 얼굴 좌표 (frontalFace 배치 기준) */
+export function mouthFacePoint(face: FaceOptions = {}): [number, number] {
+  const aspect = face.aspect ?? DEFAULT_FACE.aspect;
+  return [0, ((MOUTH_DROP - 0.5) * aspect) / ASPECT];
+}
+
+/** 손 랜드마크 일부를 얼굴 좌표의 점으로 바꾼다 (손끝을 원하는 곳에 둘 때) */
+export function withPoints(hand: HandResult, face: FaceOptions, points: Record<number, [number, number]>): HandResult {
+  const landmarks = hand.landmarks.map((p, i): Vec3 => {
+    const target = points[i];
+    if (!target) return p;
+    const [x, y] = facePoint(face, target[0], target[1]);
+    return [x, y, 0];
+  });
+  return { ...hand, landmarks };
+}
+
+function repeatOffset(t: number, moving: boolean): number {
+  return moving ? REPEAT_AMPLITUDE * Math.sin((2 * Math.PI * t) / REPEAT_PERIOD_MS) : 0;
+}
+
+/** 오른손 검지 끝만 입 안쪽(innerMouth) 가운데, 나머지 손가락은 굽힘. moving이면 좌우로 작게 반복 */
+function nailHand(face: FaceOptions, t: number, moving: boolean): HandResult {
+  const d = repeatOffset(t, moving);
+  const [mu, mv] = mouthFacePoint(face);
+  const hand = placeHandOnFace(face, { handedness: 'Right', wrist: [0.15 + d, 0.35], angleDeg: -10, curl: CURLED });
+  return withPoints(hand, face, { 8: [mu + d, mv] });
+}
+
+/** 왼손(+x 쪽에서 옴) 엄지·검지 끝을 모아 아랫입술 바깥 윤곽 근처를 집음. moving이면 좌우로 작게 반복 */
+function pinchHand(face: FaceOptions, t: number, moving: boolean): HandResult {
+  const d = repeatOffset(t, moving);
+  const [, mv] = mouthFacePoint(face);
+  const hand = placeHandOnFace(face, { handedness: 'Left', wrist: [0.75 + d, -0.05], angleDeg: -80, curl: CURLED });
+  return withPoints(hand, face, { 8: [PINCH_U + d, mv + PINCH_INDEX_DV], 4: [PINCH_U + d, mv + PINCH_THUMB_DV] });
+}
+
+/** 손톱 물어뜯기: 검지 끝 하나가 입 안쪽에서 작게 반복 (moving=false면 정지) */
+export function nailScene(moving: boolean) {
+  return (t: number): Scene => {
+    const face: FaceOptions = { center: sway(t), mouthOpen: NAIL_MOUTH_OPEN };
+    return { face: frontalFace(face), hands: [nailHand(face, t, moving)] };
+  };
+}
+
+/** 입술 뜯기(b): 엄지·검지 집기가 아랫입술 윤곽 근처에서 작게 반복 */
+export function lipPinchScene(t: number): Scene {
+  const face: FaceOptions = { center: sway(t) };
+  return { face: frontalFace(face), hands: [pinchHand(face, t, true)] };
+}
+
+function talkingJaw(t: number, talking: boolean): number {
+  return talking ? TALK_JAW_MEAN + TALK_JAW_AMPLITUDE * Math.sin((2 * Math.PI * t) / TALK_PERIOD_MS) : 0;
+}
+
+/** 입술 말아 넣기(a): 손 없음 + mouthRollLower. talking이면 jawOpen이 빠르게 바뀜(말하는 중). (a)는 MVP에서 꺼져 있다(DEC-038) */
+export function lipRollScene(talking: boolean) {
+  return (t: number): Scene => {
+    const jawOpen = talkingJaw(t, talking);
+    return { face: frontalFace({ center: sway(t), blendshapes: { mouthRollLower: LIP_ROLL_VALUE, jawOpen } }), hands: [] };
+  };
+}
+
+/** 입술 뜯기(b) 집기 반복 + 말하는 중(jawOpen이 빠르게 바뀜) → 말하는 중 보류 규칙이 (b)에도 적용 */
+export function lipPinchTalkingScene(t: number): Scene {
+  const face: FaceOptions = { center: sway(t), blendshapes: { jawOpen: talkingJaw(t, true) } };
+  return { face: frontalFace(face), hands: [pinchHand(face, t, true)] };
+}
+
+/** 손톱(오른손 검지 입 안)과 입술 집기(왼손)가 동시에 → 둘 다 판단 보류 (ambiguous_mouth) */
+export function nailAndPinchScene(t: number): Scene {
+  const face: FaceOptions = { center: sway(t), mouthOpen: NAIL_MOUTH_OPEN };
+  return { face: frontalFace(face), hands: [nailHand(face, t, true), pinchHand(face, t, true)] };
+}
+
 const CHIN = { habit: 'chinRest', expected: 'positive' } as const;
+const NAIL = { habit: 'nailBiting', expected: 'positive' } as const;
+const LIP = { habit: 'lipBiting', expected: 'positive' } as const;
 const NEG = { habit: null, expected: 'negative' } as const;
 
 /** 이름으로 만드는 합성 픽스처 (하네스 ?mock=synthetic/<이름>) */
@@ -412,6 +511,45 @@ export const SYNTHETIC: Record<string, () => Fixture> = {
       note: '왼손 턱 괴기 + 오른손 휴대폰 12초',
       seconds: 12,
       scene: chinRestWithPhoneScene,
+    }),
+  /** 손톱: 검지 끝 하나가 입 안쪽에서 작게 반복 5초 → 3초에 확정 (task-04) */
+  'synthetic/nail': () =>
+    buildFixture({ name: 'synthetic/nail', label: NAIL, note: '검지 끝 하나가 입 안쪽에서 작게 반복 5초', seconds: MOUTH_SCENE_SECONDS, scene: nailScene(true) }),
+  /** 손끝이 입 안쪽에 정지 (반복 없음) → 손톱 아님 */
+  'synthetic/nail-still': () =>
+    buildFixture({ name: 'synthetic/nail-still', label: NEG, note: '검지 끝이 입 안쪽에 정지 5초 (반복 움직임 없음)', seconds: MOUTH_SCENE_SECONDS, scene: nailScene(false) }),
+  /** 입술 뜯기(b): 엄지·검지 집기가 아랫입술 윤곽 근처에서 반복 5초 → 확정 */
+  'synthetic/lip-pinch': () =>
+    buildFixture({ name: 'synthetic/lip-pinch', label: LIP, note: '엄지·검지 끝을 모아 아랫입술 윤곽 근처에서 작게 반복 5초', seconds: MOUTH_SCENE_SECONDS, scene: lipPinchScene }),
+  /** 입술 말아 넣기(a): 손 없이 mouthRollLower 5초. (a)가 켜져 있으면 확정. MVP는 꺼져 있어 범위 밖 양성(DEC-038) */
+  'synthetic/lip-roll': () =>
+    buildFixture({ name: 'synthetic/lip-roll', label: LIP, note: '손 없이 입술 말아 넣기 (mouthRollLower 0.7) 5초', seconds: MOUTH_SCENE_SECONDS, scene: lipRollScene(false) }),
+  /** 말하면서 말아 넣기와 비슷한 값 → 입술 확정 없음 ((a)를 켜도 말하는 중이라 보류) */
+  'synthetic/lip-roll-talking': () =>
+    buildFixture({
+      name: 'synthetic/lip-roll-talking',
+      label: NEG,
+      note: '말하는 중(jawOpen이 빠르게 바뀜) + mouthRollLower 0.7, 5초',
+      seconds: MOUTH_SCENE_SECONDS,
+      scene: lipRollScene(true),
+    }),
+  /** 집기 반복 + 말하는 중 → 입술 확정 없음 (말하는 중 보류는 (b)에도 적용) */
+  'synthetic/lip-pinch-talking': () =>
+    buildFixture({
+      name: 'synthetic/lip-pinch-talking',
+      label: NEG,
+      note: '엄지·검지 집기 반복 + 말하는 중(jawOpen이 빠르게 바뀜) 5초',
+      seconds: MOUTH_SCENE_SECONDS,
+      scene: lipPinchTalkingScene,
+    }),
+  /** 손톱과 집기가 동시에 → 둘 다 판단 보류 */
+  'synthetic/nail-and-pinch': () =>
+    buildFixture({
+      name: 'synthetic/nail-and-pinch',
+      label: NEG,
+      note: '오른손 검지 끝 입 안쪽 반복 + 왼손 엄지·검지 집기 반복 5초 (ambiguous_mouth)',
+      seconds: MOUTH_SCENE_SECONDS,
+      scene: nailAndPinchScene,
     }),
   /** 손이 얼굴 옆을 지나감 → 확정 아님 */
   'synthetic/hand-pass': () =>

@@ -1,8 +1,12 @@
 // 감지 루프의 판정 단계 (SPEC 4.2~4.3, task-03): 프레임 → 특징 → 판정 → HabitState[].
 // 시간 값은 timing(fast)로 받는다(?fast=1이면 머무름 1/10, DEC-033). 알림·기록은 task-05/06.
+// task-04: 개발 모드(dev)면 ambiguous_mouth 구간 시작을 console에 남긴다(DEC-017). 카운터는 detectors.ambiguousMouth.
 import { timing } from '../../config/thresholds';
+import { devText } from '../../content/advice';
 import { createHabitDetectors, HABITS, type HabitDetectors } from '../../detectors/index';
 import type { ChinRestDetector } from '../../detectors/chinRest';
+import type { LipBitingDetector } from '../../detectors/lipBiting';
+import type { NailBitingDetector } from '../../detectors/nailBiting';
 import { computeFeatures, createFeatureHistory, type FeatureHistory } from '../../features/index';
 import type { Frame, Habit, HabitState } from '../../shared/types';
 
@@ -11,10 +15,14 @@ export interface HabitPipeline {
   step(frame: Frame): HabitState[];
 }
 
-export function createHabitPipeline(options: { fast: boolean; habits?: readonly Habit[] }): HabitPipeline {
+export function createHabitPipeline(options: { fast: boolean; habits?: readonly Habit[]; dev?: boolean }): HabitPipeline {
   const th = timing(options.fast);
   const history: FeatureHistory = createFeatureHistory(th);
-  const detectors = createHabitDetectors({ habits: options.habits, thresholds: th });
+  const detectors = createHabitDetectors({
+    habits: options.habits,
+    thresholds: th,
+    onAmbiguousMouth: options.dev ? (t, c) => console.info(devText.ambiguousMouthLog, { t, episodes: c.episodes, frames: c.frames }) : undefined,
+  });
   return {
     detectors,
     step(frame) {
@@ -38,4 +46,23 @@ export function chinRestDebug(p: HabitPipeline): { score: number; supported: boo
   const d = p.detectors.detectors.get('chinRest') as ChinRestDetector | undefined;
   if (!d) return null;
   return { score: d.last?.score ?? 0, supported: d.last?.supported ?? null, dwellMs: d.dwellMs };
+}
+
+export interface MouthDebug {
+  nail: { reason: string; tipsInMouth: number; motionStd: number | null; dwellMs: number } | null;
+  lip: { reason: string; blendshape: number; noHandEnabled: boolean; pinch: number | null; talking: boolean; dwellMs: number } | null;
+  ambiguousMouth: { episodes: number; frames: number };
+}
+
+/** 개발 표시용: 손톱·입술 판단 근거와 ambiguous_mouth 카운터 (task-04) */
+export function mouthDebug(p: HabitPipeline): MouthDebug {
+  const nail = p.detectors.detectors.get('nailBiting') as NailBitingDetector | undefined;
+  const lip = p.detectors.detectors.get('lipBiting') as LipBitingDetector | undefined;
+  const n = nail?.last;
+  const l = lip?.last;
+  return {
+    nail: nail ? { reason: n?.reason ?? 'noFace', tipsInMouth: n?.tipsInMouth ?? 0, motionStd: n?.motionStd ?? null, dwellMs: nail.dwellMs } : null,
+    lip: lip ? { reason: l?.reason ?? 'noFace', blendshape: l?.blendshape ?? 0, noHandEnabled: p.detectors.th.lip.noHandEnabled, pinch: l?.pinch ?? null, talking: l?.talking ?? false, dwellMs: lip.dwellMs } : null,
+    ambiguousMouth: { ...p.detectors.ambiguousMouth },
+  };
 }

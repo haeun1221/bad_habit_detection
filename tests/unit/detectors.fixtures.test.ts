@@ -2,13 +2,16 @@
 // 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + uncertain만) 표와 습관별 정밀도·재현율(픽스처 단위)을 출력한다.
 // - 예측: 픽스처에서 confirmed가 1번이라도 나온 습관(여러 개면 각각 센다). 없으면, 점수가 애매해서 판단 보류한 프레임이
 //   있었으면 "uncertain만", 아니면 negative. 얼굴·손이 없어서 보류한 것은 "uncertain만"으로 세지 않는다.
-// - task-03: 판정기는 chinRest만 있다. 손톱·입술은 task-04에서 같은 표에 들어온다.
+// - task-03: chinRest, task-04: nailBiting·lipBiting이 같은 표에 들어왔다(교차 오판 = 양성 픽스처가 다른 습관으로 확정).
+// - 범위 밖 양성(DEC-038): 정확도 집계(표·정밀도·재현율)에서 빼고 따로 한 줄로 보여 준다. 어떤 습관으로도 확정되지 않는지는 계속 단언한다.
+// - 녹화는 이 파일에서 한 번만 로드·재생해 모든 describe가 같이 쓴다.
 // 기준값을 조정할 때만 실행한다(WORKFLOW 1장). 표를 보려면 --silent=false (vitest 5는 통과한 테스트의 콘솔 출력을 숨긴다):
 //   npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false
 import { describe, expect, it } from 'vitest';
 import { timing, type Thresholds } from '../../src/config/thresholds';
 import { HABITS } from '../../src/detectors/index';
-import { distanceToSideOutline } from '../../src/features/faceZones';
+import { distanceToLips, distanceToSideOutline, inInnerMouth } from '../../src/features/faceZones';
+import { distanceToPolyline } from '../../src/features/geometry';
 import { computeFeatures, createFeatureHistory } from '../../src/features/index';
 import type { Fixture, Habit } from '../../src/shared/types';
 import { loadAllRecorded } from '../fixtures/load';
@@ -19,8 +22,13 @@ type Row = Habit | 'negative';
 type Col = Habit | 'negative' | 'uncertainOnly';
 const ROWS: Row[] = [...HABITS, 'negative'];
 const COLS: Col[] = [...HABITS, 'negative', 'uncertainOnly'];
-/** task-03에서 판정기가 있는 습관 */
-const EVALUATED: Habit[] = ['chinRest'];
+/** 판정기가 있는 습관 (task-03 chinRest, task-04 nailBiting·lipBiting) */
+const EVALUATED: Habit[] = [...HABITS];
+/**
+ * 범위 밖 양성 (DEC-038): 입술 (a) "손 없이 깨물기·말아 넣기" 전용 양성. MVP는 (b) 집기만 판정하므로(lip.noHandEnabled = false)
+ * 정확도 집계에서 뺀다. 다른 습관(또는 입술)으로 확정되지 않는지는 계속 확인한다.
+ */
+const OUT_OF_SCOPE: readonly string[] = ['recorded/lip-01', 'recorded/lip-02', 'synthetic/lip-roll'];
 /** 완료 조건 (task-03, DEC-019) */
 const MIN_PRECISION = 0.9;
 const MIN_RECALL = 0.7;
@@ -76,39 +84,51 @@ function printMatrix(title: string, m: Metrics): string {
   for (const r of ROWS) lines.push(`${r.padEnd(w)}${COLS.map((c) => String(m.matrix[r][c]).padStart(w)).join('')}`);
   for (const h of HABITS) {
     const p = m.perHabit[h];
-    const note = EVALUATED.includes(h) ? '' : ' (판정기 없음: task-04)';
-    lines.push(`${h}: 정밀도 ${pct(p.precision)} 재현율 ${pct(p.recall)} (TP ${p.tp}, FP ${p.fp}, FN ${p.fn}), 부정 → ${h} ${m.negativesAs[h]}회${note}`);
+    lines.push(`${h}: 정밀도 ${pct(p.precision)} 재현율 ${pct(p.recall)} (TP ${p.tp}, FP ${p.fp}, FN ${p.fn}), 부정 → ${h} ${m.negativesAs[h]}회`);
   }
   return lines.join('\n');
 }
 
 function printFixtures(results: ReplayResult[]): string {
-  const lines = ['\n픽스처별 결과 (chinRest): 발생 수, 발생[candidate 시작~끝(초), 확정 시각, 최대 확신도], 최대 머무름, 점수 보류/입력 없음 프레임'];
+  const lines = [
+    '\n픽스처별 결과 (습관마다): 발생 수, 첫 발생[candidate 시작~끝(초), 확정 시각, 확정 시점 확신도/발생 최대 확신도], 프레임 최대 확신도, 최대 머무름, 점수 보류/입력 없음 프레임',
+  ];
   for (const r of results) {
-    const c = r.byHabit.chinRest;
-    const occ = c.occurrences
-      .map((o) => `[${sec(o.startedAt)}~${o.endedAt === null ? '끝' : sec(o.endedAt)}s, 확정 ${sec(o.confirmedAt)}s, conf ${o.maxConfidence.toFixed(2)}]`)
-      .join(' ');
-    lines.push(
-      `${r.fixture.name.padEnd(30)} ${expectedRow(r.fixture).padEnd(9)} → ${predicted(r).join(',').padEnd(14)} 발생 ${c.occurrences.length} ${occ} 최대 머무름 ${sec(c.maxDwellMs)}s, 보류 ${c.ambiguousFrames}/${c.noInputFrames}`,
-    );
+    lines.push(`${r.fixture.name.padEnd(30)} ${expectedRow(r.fixture).padEnd(10)} → ${predicted(r).join(',')}  ambiguous_mouth ${r.ambiguousMouth.frames}프레임/${r.ambiguousMouth.episodes}구간`);
+    for (const h of HABITS) {
+      const c = r.byHabit[h];
+      const o = c.occurrences[0];
+      const occ = o
+        ? `[${sec(o.startedAt)}~${o.endedAt === null ? '끝' : sec(o.endedAt)}s, 확정 ${sec(o.confirmedAt)}s, conf ${o.confidenceAtConfirm.toFixed(2)}/${o.maxConfidence.toFixed(2)}]`
+        : '-';
+      lines.push(
+        `    ${h.padEnd(11)} 발생 ${c.occurrences.length} ${occ} 최대 확신도 ${c.maxConfidence.toFixed(2)} 최대 머무름 ${sec(c.maxDwellMs)}s, 보류 ${c.ambiguousFrames}/${c.noInputFrames}`,
+      );
+    }
   }
   return lines.join('\n');
 }
 
+const isOutOfScope = (r: ReplayResult) => OUT_OF_SCOPE.includes(r.fixture.name);
+
+function printOutOfScope(results: ReplayResult[]): string {
+  const items = results.filter(isOutOfScope).map((r) => `${r.fixture.name.replace(/^\w+\//, '')}(${expectedRow(r.fixture)}) → ${predicted(r).join(',')}`);
+  return `범위 밖 양성 (DEC-038, 집계 제외) ${items.length}개: ${items.join(', ')}`;
+}
+
+// ---- 녹화·합성 픽스처는 이 파일에서 한 번만 로드·재생한다 ----
+const loadStart = performance.now();
+const recorded = loadAllRecorded();
+const loadMs = performance.now() - loadStart;
+const synthetic = Object.values(SYNTHETIC).map((make) => make());
+const replayStart = performance.now();
+const recordedResults = recorded.map((f) => replayFixture(f));
+const syntheticResults = synthetic.map((f) => replayFixture(f));
+const replayMs = performance.now() - replayStart;
+
 describe('혼동 행렬: 합성 + 녹화 픽스처', () => {
-  const loadStart = performance.now();
-  const recorded = loadAllRecorded();
-  const loadMs = performance.now() - loadStart;
-  const synthetic = Object.values(SYNTHETIC).map((make) => make());
-
-  const replayStart = performance.now();
-  const recordedResults = recorded.map((f) => replayFixture(f));
-  const syntheticResults = synthetic.map((f) => replayFixture(f));
-  const replayMs = performance.now() - replayStart;
-
-  const all = evaluate([...syntheticResults, ...recordedResults]);
-  const rec = evaluate(recordedResults);
+  const all = evaluate([...syntheticResults, ...recordedResults].filter((r) => !isOutOfScope(r)));
+  const rec = evaluate(recordedResults.filter((r) => !isOutOfScope(r)));
 
   it('혼동 행렬·정밀도·재현율을 출력한다', () => {
     const frames = recorded.reduce((n, f) => n + f.frames.length, 0);
@@ -116,30 +136,58 @@ describe('혼동 행렬: 합성 + 녹화 픽스처', () => {
       [
         `녹화 픽스처 ${recorded.length}개(${frames}프레임) 로드 ${Math.round(loadMs)}ms, 합성 ${synthetic.length}개 + 녹화 재생 ${Math.round(replayMs)}ms`,
         printMatrix('[녹화 픽스처]', rec),
+        printOutOfScope(recordedResults),
         printMatrix('[합성 + 녹화 픽스처]', all),
+        printOutOfScope([...syntheticResults, ...recordedResults]),
         printFixtures([...syntheticResults, ...recordedResults]),
       ].join('\n'),
     );
     expect(recorded.length + synthetic.length).toBeGreaterThan(0);
   });
 
+  it('범위 밖 양성(DEC-038): 목록의 픽스처가 모두 있고, 어떤 습관으로도 확정되지 않는다', () => {
+    const results = [...syntheticResults, ...recordedResults];
+    for (const name of OUT_OF_SCOPE) {
+      const r = results.find((x) => x.fixture.name === name);
+      expect(r, `${name} 픽스처가 없음`).toBeDefined();
+      for (const h of HABITS) expect(r!.byHabit[h].occurrences.length, `${name} → ${h}`).toBe(0);
+    }
+  });
+
   it('부정 픽스처(합성·녹화)를 습관으로 판정한 횟수 0', () => {
     for (const h of EVALUATED) expect(all.negativesAs[h], h).toBe(0);
   });
 
-  it('합성: 양성은 모두 확정, 부정은 확정 없음', () => {
-    for (const r of syntheticResults) {
-      const hit = r.byHabit.chinRest.occurrences.length > 0;
-      expect(hit, r.fixture.name).toBe(expectedRow(r.fixture) === 'chinRest');
+  it('합성: 양성은 그 습관만 확정, 부정은 확정 없음 (범위 밖 양성 제외)', () => {
+    for (const r of syntheticResults.filter((x) => !isOutOfScope(x))) {
+      for (const h of EVALUATED) {
+        const hit = r.byHabit[h].occurrences.length > 0;
+        expect(hit, `${r.fixture.name} → ${h}`).toBe(expectedRow(r.fixture) === h);
+      }
     }
   });
 
-  it('녹화: chinRest 정밀도 ≥ 90%, 재현율 ≥ 70% (픽스처 단위)', () => {
+  it('습관 사이 교차 오판 0 (합성·녹화): 양성 픽스처가 다른 습관으로 확정되지 않는다', () => {
+    for (const r of [...syntheticResults, ...recordedResults]) {
+      const row = expectedRow(r.fixture);
+      if (row === 'negative') continue;
+      for (const h of EVALUATED) if (h !== row) expect(r.byHabit[h].occurrences.length, `${r.fixture.name} → ${h}`).toBe(0);
+    }
+  });
+
+  it('녹화: 정밀도 ≥ 90% (습관 3종, 픽스처 단위)', () => {
     for (const h of EVALUATED) {
       const p = rec.perHabit[h];
-      if (p.tp + p.fn === 0) continue; // 그 습관의 양성 녹화가 아직 없음
+      if (p.tp + p.fp === 0) continue; // 확정이 하나도 없으면 정밀도 없음 (오판 0)
+      expect(p.precision!, `${h} 정밀도`).toBeGreaterThanOrEqual(MIN_PRECISION);
+    }
+  });
+
+  it('녹화: 재현율 ≥ 70% (픽스처 단위, 범위 밖 양성 제외)', () => {
+    for (const h of EVALUATED) {
+      const p = rec.perHabit[h];
+      expect(p.tp + p.fn, `${h} 양성 녹화 수`).toBeGreaterThan(0);
       expect(p.recall!, `${h} 재현율`).toBeGreaterThanOrEqual(MIN_RECALL);
-      expect(p.precision ?? 0, `${h} 정밀도`).toBeGreaterThanOrEqual(MIN_PRECISION);
     }
   });
 });
@@ -186,8 +234,7 @@ function supportDistances(f: Fixture, th: Thresholds): number[] {
 }
 
 describe('lesson 001 재발 방지: 휴대폰 오탐과 광대 받침 (녹화)', () => {
-  const recorded = loadAllRecorded();
-  const results = recorded.map((f) => replayFixture(f));
+  const results = recordedResults;
   const th = timing(false);
 
   it('새 녹화 3개(neg-phone-tilt, neg-phone-tilt-02, chinrest-04)가 혼동 행렬에 들어 있고 기대대로 판정된다', () => {
@@ -222,5 +269,143 @@ describe('lesson 001 재발 방지: 휴대폰 오탐과 광대 받침 (녹화)',
       if (isPhone) expect(min, f.name).toBeGreaterThan(PHONE_MIN_BAND_RATIO * band);
     }
     console.log(lines.join('\n'));
+  });
+});
+
+// ---- task-04 (손톱·입술) 여유 확인: 확정만 안 되면 통과가 아니라, 확정까지 여유가 있어야 한다 (lesson 001 Prevention 2·6) ----
+
+/** task-04에서 추가한 녹화: 혼동 행렬에 반드시 들어 있어야 한다 */
+const TASK_04_RECORDINGS: Record<string, Row> = {
+  'recorded/nail-01': 'nailBiting',
+  'recorded/nail-02': 'nailBiting',
+  'recorded/nail-03': 'nailBiting',
+  'recorded/lip-01': 'lipBiting',
+  'recorded/lip-02': 'lipBiting',
+  'recorded/lip-03': 'lipBiting',
+  'recorded/neg-lip-touch': 'negative',
+  'recorded/neg-snack': 'negative',
+};
+/** 손끝을 입술에 대기만 하는 부정 녹화 (손끝-innerMouth 거리 여유를 재는 대상) */
+const TIP_TOUCH_NEGATIVES = ['recorded/neg-lip-touch', 'recorded/neg-fingertip'];
+/** 손으로 음식을 입에 넣는 부정 녹화 (움직임 크기 여유를 재는 대상) */
+const SNACK = 'recorded/neg-snack';
+/** 손끝-innerMouth 최소 거리는 boundaryMargin의 이 배수 넘게, 음식 먹기 손끝 움직임 최소값은 motionMax의 이 배수 넘게 */
+const TIP_GAP_MARGIN_RATIO = 2;
+const SNACK_MOTION_RATIO = 2;
+/**
+ * 참고 단언 "양성 확정 시점 최소 > 부정 프레임 최대"를 거는 습관 (DEC-039). 턱 괴기는 제외한다: 확신도가 프레임마다 점수 비율
+ * ((점수 − 3) / 3)이라 확정되지 않은 부정 녹화의 한 프레임 순간값(neg-scratching 1.00)이 튈 수 있고, 확신도는 확정된 습관끼리
+ * 정렬할 때만 쓰므로(DEC-030) 프레임 순간값 비교는 의미가 없다.
+ */
+const CONFIDENCE_FRAME_CHECKED: Habit[] = ['nailBiting', 'lipBiting'];
+
+interface MouthMargins {
+  /** 손끝이 모두 innerMouth 밖인 프레임에서 innerMouth 경계까지 최소 거리 */
+  tipGapMin: number;
+  /** innerMouth 안 손끝이 정확히 하나인 프레임에서 그 손끝 흩어짐 최소값 */
+  oneTipMotionMin: number;
+  /** 집기 자세(엄지-검지 ≤ pinchMax, 중점이 lipOutline 띠 안) 프레임에서 중점 흩어짐 최소값 */
+  pinchMotionMin: number;
+}
+
+function mouthMargins(f: Fixture, th: Thresholds): MouthMargins {
+  const history = createFeatureHistory(th);
+  const m: MouthMargins = { tipGapMin: Infinity, oneTipMotionMin: Infinity, pinchMotionMin: Infinity };
+  for (const frame of f.frames) {
+    const feat = computeFeatures(frame, history);
+    if (!feat) continue;
+    const z = feat.zones;
+    const inside: number[] = [];
+    let gap = Infinity;
+    for (const h of feat.hands) {
+      h.tips.forEach((p, i) => {
+        if (inInnerMouth(p, z)) inside.push(h.tipMotion[i]!.std ?? Infinity);
+        else gap = Math.min(gap, distanceToPolyline(p, z.innerMouth, true));
+      });
+      if (h.pinch <= th.lip.pinchMax && distanceToLips(h.pinchMid, z) <= th.zones.lipBand) {
+        m.pinchMotionMin = Math.min(m.pinchMotionMin, h.pinchMotion.std ?? Infinity);
+      }
+    }
+    if (inside.length === 0) m.tipGapMin = Math.min(m.tipGapMin, gap);
+    if (inside.length === 1) m.oneTipMotionMin = Math.min(m.oneTipMotionMin, inside[0]!);
+  }
+  return m;
+}
+
+describe('task-04 여유: 손톱·입술 (녹화)', () => {
+  const results = recordedResults;
+  const th = timing(false);
+  const byName = (name: string) => results.find((x) => x.fixture.name === name);
+
+  it('새 녹화 8개가 혼동 행렬에 들어 있고 라벨이 맞다', () => {
+    for (const [name, row] of Object.entries(TASK_04_RECORDINGS)) {
+      const r = byName(name);
+      expect(r, `${name} 녹화가 없음`).toBeDefined();
+      expect(expectedRow(r!.fixture), `${name} 라벨`).toBe(row);
+    }
+  });
+
+  it(`부정 녹화와 다른 습관 양성 녹화의 최대 머무름 < 확정 머무름 × ${NEGATIVE_DWELL_MAX_RATIO} (습관 3종)`, () => {
+    const lines: string[] = [];
+    for (const r of results) {
+      const row = expectedRow(r.fixture);
+      for (const h of HABITS) {
+        if (h === row) continue;
+        const dwell = r.byHabit[h].maxDwellMs;
+        expect(dwell, `${r.fixture.name} → ${h}`).toBeLessThan(th.dwellMs[h] * NEGATIVE_DWELL_MAX_RATIO);
+        if (dwell > 0) lines.push(`${r.fixture.name.padEnd(30)} → ${h.padEnd(11)} 최대 머무름 ${sec(dwell)}s (한도 ${sec(th.dwellMs[h] * NEGATIVE_DWELL_MAX_RATIO)}s)`);
+      }
+    }
+    console.log(['\n다른 습관으로 쌓인 머무름 (0 초과만)', ...lines].join('\n'));
+  });
+
+  it('신호 여유: 손끝 대기 부정의 손끝-innerMouth 거리 > 2 × boundaryMargin, 음식 먹기의 입 안 손끝 움직임 > 2 × nail.motionMax', () => {
+    const lines: string[] = [];
+    for (const name of TIP_TOUCH_NEGATIVES) {
+      const m = mouthMargins(byName(name)!.fixture, th);
+      lines.push(`${name.padEnd(30)} 손끝-innerMouth 최소 거리 ${m.tipGapMin.toFixed(3)} (boundaryMargin ${th.zones.boundaryMargin})`);
+      expect(m.tipGapMin, name).toBeGreaterThan(TIP_GAP_MARGIN_RATIO * th.zones.boundaryMargin);
+    }
+    const snack = mouthMargins(byName(SNACK)!.fixture, th);
+    lines.push(
+      `${SNACK.padEnd(30)} 입 안 손끝 하나 움직임 최소 ${snack.oneTipMotionMin.toFixed(3)} (nail.motionMax ${th.nail.motionMax}), 집기 자세 중점 움직임 최소 ${snack.pinchMotionMin.toFixed(3)} (lip.motionMax ${th.lip.motionMax})`,
+    );
+    expect(snack.oneTipMotionMin).toBeGreaterThan(SNACK_MOTION_RATIO * th.nail.motionMax);
+    console.log(lines.join('\n'));
+  });
+
+  function confidenceGap(h: Habit) {
+    const positives = results.filter((r) => expectedRow(r.fixture) === h).flatMap((r) => r.byHabit[h].occurrences.map((o) => o.confidenceAtConfirm));
+    const negativeMax = Math.max(...results.filter((r) => expectedRow(r.fixture) === 'negative').map((r) => r.byHabit[h].maxConfidence));
+    return { positiveMin: Math.min(...positives), negativeMax };
+  }
+
+  it('확신도 (DEC-039, 확정된 순간끼리): 양성 픽스처(합성·녹화, 범위 밖 제외)의 확정 시점 확신도는 모두 0 < c ≤ 1', () => {
+    // 부정 픽스처의 확정 0은 위 '부정 픽스처(합성·녹화)를 습관으로 판정한 횟수 0'이 단언한다
+    const positives = [...syntheticResults, ...recordedResults].filter((r) => !isOutOfScope(r) && expectedRow(r.fixture) !== 'negative');
+    expect(positives.length).toBeGreaterThan(0);
+    for (const r of positives) {
+      const h = expectedRow(r.fixture) as Habit;
+      const occ = r.byHabit[h].occurrences;
+      expect(occ.length, `${r.fixture.name} 확정 없음`).toBeGreaterThan(0);
+      for (const o of occ) {
+        expect(o.confidenceAtConfirm, r.fixture.name).toBeGreaterThan(0);
+        expect(o.confidenceAtConfirm, r.fixture.name).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('확신도 참고 단언 (DEC-039): 손톱·입술은 양성 녹화의 확정 시점 최소 > 부정 녹화 프레임 최대 (턱 괴기 제외)', () => {
+    const lines: string[] = [];
+    for (const h of HABITS) {
+      const g = confidenceGap(h);
+      const note = CONFIDENCE_FRAME_CHECKED.includes(h) ? '' : ' (참고 단언 제외, DEC-039)';
+      lines.push(`${h.padEnd(11)} 양성 확정 시점 최소 ${g.positiveMin.toFixed(2)} / 부정 프레임 최대 ${g.negativeMax.toFixed(2)}${note}`);
+    }
+    console.log(['\n확신도 비교 (녹화)', ...lines].join('\n'));
+    for (const h of CONFIDENCE_FRAME_CHECKED) {
+      const g = confidenceGap(h);
+      expect(g.positiveMin, h).toBeGreaterThan(g.negativeMax);
+    }
   });
 });

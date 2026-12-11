@@ -190,6 +190,30 @@ describe('handShape / motion', () => {
     expect(new MotionWindow(1000).std(3)).toBeNull();
   });
 
+  it('MotionWindow: 초당 방향 전환 횟수 (task-04)', () => {
+    const w = new MotionWindow(1000);
+    for (let i = 0; i <= 10; i++) w.push(i * 100, [i % 2 === 0 ? 0 : 0.1, 0]);
+    expect(w.spanMs).toBe(1000);
+    expect(w.reversalsPerSecond(3, 0.05)).toBeCloseTo(9);
+    expect(new MotionWindow(1000).reversalsPerSecond(3, 0.05)).toBeNull();
+  });
+
+  it('computeFeatures: 손끝 5개·집기 중점의 움직임과 말하는 중 (task-04)', () => {
+    const h = createFeatureHistory(th);
+    const faceOpts = {};
+    let f = null;
+    for (let t = 0; t <= 500; t += 50) {
+      const dx = t % 100 === 0 ? 0 : 0.01;
+      f = computeFeatures({ t, face: frontalFace(), hands: [placeHandOnFace(faceOpts, { handedness: 'Right', wrist: [-0.3 + dx, 0.1], angleDeg: -30 })] }, h);
+    }
+    const hand = f!.hands[0]!;
+    expect(hand.tipMotion).toHaveLength(5);
+    expect(hand.tipMotion[1]!.std).toBeGreaterThan(0);
+    expect(hand.pinchMotion.std).toBeGreaterThan(0);
+    expect(hand.pinchMid[0]).toBeCloseTo((hand.tips[0]![0] + hand.tips[1]![0]) / 2);
+    expect(f!.mouth.talking).toBe(false);
+  });
+
   it('computeFeatures: 얼굴이 없으면 null, 있으면 손별 특징', () => {
     const h = createFeatureHistory(th);
     expect(computeFeatures({ t: 0, face: null, hands: [] }, h)).toBeNull();

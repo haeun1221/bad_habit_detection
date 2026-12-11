@@ -22,8 +22,11 @@ export const thresholds = {
    * 녹화 실측: 양성 손목·MCP 거리 최대 0.107, 휴대폰 부정 최소 0.543. 0.05~0.25 모두 같은 결과
    */
   zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02, sideBand: 0.15 },
-  /** minSamples: 움직임 통계를 내는 최소 표본 수 (창 안 프레임 수) */
-  motion: { windowMs: 1_000, minSamples: 3 },
+  /**
+   * minSamples: 움직임 통계를 내는 최소 표본 수 (창 안 프레임 수).
+   * reversalStep: 방향 전환을 셀 때 무시하는 떨림 크기 (얼굴 너비, task-04). 이보다 작은 이동은 방향 전환으로 세지 않는다
+   */
+  motion: { windowMs: 1_000, minSamples: 3, reversalStep: 0.01 },
   /**
    * 랜드마크 떨림 보정 (SPEC 4.2, DEC-003). kind: 'oneEuro' | 'ema' | 'none'.
    * oneEuro: minCutoffHz(정지 시 차단 주파수), beta(속도에 따른 차단 주파수 증가), dCutoffHz(속도 추정 차단 주파수).
@@ -49,8 +52,39 @@ export const thresholds = {
     maxRelMotion: 0.02,
     tipMouthBand: 0.13,
   },
+  /**
+   * 손톱 물어뜯기 (SPEC 4.3, task-04). 손끝 하나가 innerMouth 안 + 그 손끝의 작은 반복 움직임(얼굴 좌표계, 최근 motion.windowMs).
+   * 작음: 흩어짐 ≤ motionMax. 반복: 흩어짐 ≥ motionMin 또는 방향 전환 ≥ minReversals/초.
+   * 녹화 실측(입 안 손끝 하나인 프레임의 흩어짐): 양성 p10 0.004~0.007, p50 0.007~0.013 / 과자 먹기 p10 0.12
+   */
   nail: { motionMin: 0.003, motionMax: 0.03, minReversals: 2 },
-  lip: { handNearMouth: 0.35, blendshapeMin: 0.5, pinchMax: 0.08 },
+  /**
+   * 입술 깨물기/뜯기 (SPEC 4.3, task-04). MVP는 (b)만 판정한다(DEC-038, noHandEnabled).
+   * (a) 입 근처(handNearMouth) 손 없음 + max(mouthRollLower, mouthRollUpper, 평균 mouthPress) ≥ blendshapeMin.
+   * (b) 엄지-검지 끝 거리 ≤ pinchMax, 두 끝의 중점이 lipOutline 띠 안, 중점의 작은 반복 움직임(motionMin~motionMax 또는 minReversals/초).
+   * pinchMax 0.08 → 0.12 (task-04): 입술을 집으면 두 손끝 사이에 입술이 끼어 거리가 0이 되지 않는다. 녹화 lip-03 집기 거리 p50 0.113.
+   *   녹화 통과 범위 0.10~0.18 (0.10 미만이면 lip-03 놓침, 0.20이면 nail-01이 입술로 확정). 근거와 분포는 docs/reports/task-04.md
+   */
+  lip: {
+    /**
+     * (a) 손 없이 깨물기 판정 스위치 (DEC-038): MVP는 꺼 둔다. blendshape가 녹화(lip-01, lip-02)에서 반응하지 않아
+     * (mouthRollLower 최대 0.01, mouthPress 최대 0.41 < 물 마시기 0.83) 판정할 수 없다. 코드와 (a) 기준값은 남겨 두고
+     * 개인 캘리브레이션과 함께 여유 시 다시 시도한다
+     */
+    noHandEnabled: false as boolean,
+    handNearMouth: 0.35,
+    blendshapeMin: 0.5,
+    pinchMax: 0.12,
+    motionMin: 0.003,
+    motionMax: 0.03,
+    minReversals: 2,
+  },
+  /**
+   * 손톱·입술 확신도 (SPEC 4.3, DEC-030): 조건마다 충족 정도(0~1)를 내고 평균한다.
+   * 기준값과 딱 같은 값의 충족 정도가 atThreshold이고, 기준에서 멀리 충족할수록 1, 멀리 벗어날수록 0에 가깝다.
+   * 범위 조건(작은 반복 움직임)은 충족하면 1이다 (src/detectors/confidence.ts).
+   */
+  confidence: { atThreshold: 0.5 },
   faceNotice: { afterMs: 10_000, blockedBrightness: 0.03, darkBrightness: 0.15, edgeMargin: 0.05, minFaceWidth: 0.12 },
   pet: { windowDip: { width: 160, height: 320 }, clickMaxMoveDip: 5 },
   report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30 },

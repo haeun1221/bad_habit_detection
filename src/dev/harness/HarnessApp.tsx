@@ -52,7 +52,7 @@ export function HarnessApp() {
       : createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href)));
     framesRef.current = 0;
     // task-03: 프레임 → 특징 → 판정. ?fast=1이면 timing(true) (머무름 1/10)
-    const pipeline = createHabitPipeline({ fast: query.fast });
+    const pipeline = createHabitPipeline({ fast: query.fast, dev: query.dev });
     let lastKey = '';
     setHabitStates(initialHabitStates());
     const body = document.body.dataset;

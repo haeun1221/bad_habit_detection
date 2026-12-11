@@ -69,12 +69,41 @@ export const verdictText: Record<Verdict, string> = {
   confirmed: '확정',
 };
 
+/** 손톱 판정 근거 이름 (개발 표시, src/detectors/nailBiting.ts의 reason) */
+const nailReasonText: Record<string, string> = {
+  noFace: '얼굴 없음',
+  noHand: '손 없음',
+  noTip: '입 안 손끝 없음',
+  multiTip: '입 안 손끝 여럿(보류)',
+  still: '반복 움직임 없음',
+  match: '신호 있음',
+};
+
+/** 입술 판정 근거 이름 (개발 표시, src/detectors/lipBiting.ts의 reason) */
+const lipReasonText: Record<string, string> = {
+  noFace: '얼굴 없음',
+  noHand: '손 없음(보류)',
+  talking: '말하는 중(보류)',
+  blendshape: '손 없이 물기·말아 넣기',
+  pinch: '집어 뜯기',
+  none: '신호 없음',
+};
+
 /** 개발 모드 전용 화면 문구 (녹화 도구, 대시보드 개발 버튼, 하네스) */
 export const devText = {
   habitStatesHeading: '판정 상태 (개발)',
   habitState: (habit: string, verdict: string, confidence: number) => `${habit}: ${verdict} · 확신도 ${confidence.toFixed(2)}`,
   chinRestDebug: (score: number, supported: boolean | null, dwellSec: number) =>
     `턱 괴기 점수 ${score} · ${supported === null ? '받침 -' : supported ? '받침 있음' : '받침 없음'} · 머무름 ${dwellSec.toFixed(1)}초`,
+  /** 손톱 판정 근거 (task-04): 입 안 손끝 수, 손끝 움직임 흩어짐, 머무름 */
+  nailDebug: (reason: string, tipsInMouth: number, motionStd: number | null, dwellSec: number) =>
+    `손톱: ${nailReasonText[reason] ?? reason} · 입 안 손끝 ${tipsInMouth}개 · 움직임 ${motionStd === null ? '-' : motionStd.toFixed(3)} · 머무름 ${dwellSec.toFixed(1)}초`,
+  /** 입술 판정 근거 (task-04): 근거, (a) blendshape(꺼져 있으면 표시, DEC-038), 집기 거리, 말하는 중, 머무름 */
+  lipDebug: (reason: string, blendshape: number, noHandEnabled: boolean, pinch: number | null, talking: boolean, dwellSec: number) =>
+    `입술: ${lipReasonText[reason] ?? reason} · 손 없이 깨물기 ${noHandEnabled ? '' : '판정 꺼짐(참고값) '}blendshape ${blendshape.toFixed(2)} · 집기 ${pinch === null ? '-' : pinch.toFixed(3)}${talking ? ' · 말하는 중' : ''} · 머무름 ${dwellSec.toFixed(1)}초`,
+  /** ambiguous_mouth (DEC-017) 개발 로그 */
+  ambiguousMouth: (episodes: number, frames: number) => `손톱·입술 구분 보류(ambiguous_mouth) ${episodes}회 · ${frames}프레임`,
+  ambiguousMouthLog: 'ambiguous_mouth',
   openRecorder: '좌표 녹화 도구 열기 (개발)',
   harnessStart: '감지 시작',
   harnessStop: '감지 정지',

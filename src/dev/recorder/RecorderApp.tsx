@@ -10,7 +10,7 @@ import { devText, habitName, providerStatusText, sessionStateText } from '../../
 import { getApi } from '../../shared/api';
 import { RECORDED_NAME_PATTERN } from '../../shared/fixtureFormat';
 import type { FixtureExpected, Frame, Habit, HabitState } from '../../shared/types';
-import { chinRestDebug, createHabitPipeline, initialHabitStates, type HabitPipeline } from '../../windows/detector/habitPipeline';
+import { chinRestDebug, createHabitPipeline, initialHabitStates, mouthDebug, type HabitPipeline } from '../../windows/detector/habitPipeline';
 import { HabitStateView, habitStatesKey } from '../../windows/detector/HabitStateView';
 import { exposeStatus, startDetection, type Detection, type DetectionStatus } from '../../windows/detector/loop';
 import { buildRecordedFixture } from './fixture';
@@ -52,6 +52,14 @@ export function RecorderApp() {
   const habitKeyRef = useRef('');
   const [habitStates, setHabitStates] = useState<HabitState[]>(initialHabitStates);
   const [chinDebug, setChinDebug] = useState<{ score: number; supported: boolean | null; dwellSec: number }>({ score: 0, supported: null, dwellSec: 0 });
+  // task-04: 손톱·입술 판단 근거 (문구가 바뀔 때만 다시 그림)
+  const [mouthLines, setMouthLines] = useState<{ nail: string; lip: string; ambiguous: string; nailReason: string; lipReason: string }>({
+    nail: '',
+    lip: '',
+    ambiguous: '',
+    nailReason: 'none',
+    lipReason: 'none',
+  });
 
   const onFrame = useCallback((frame: Frame) => {
     const canvas = canvasRef.current;
@@ -78,6 +86,15 @@ export function RecorderApp() {
           c.score === dbg.score && c.supported === dbg.supported && c.dwellSec === dwellSec ? c : { score: dbg.score, supported: dbg.supported, dwellSec },
         );
       }
+      const m = mouthDebug(pipeline);
+      const next = {
+        nail: m.nail ? devText.nailDebug(m.nail.reason, m.nail.tipsInMouth, m.nail.motionStd, Math.floor(m.nail.dwellMs / MS_PER_SECOND)) : '',
+        lip: m.lip ? devText.lipDebug(m.lip.reason, m.lip.blendshape, m.lip.noHandEnabled, m.lip.pinch, m.lip.talking, Math.floor(m.lip.dwellMs / MS_PER_SECOND)) : '',
+        ambiguous: devText.ambiguousMouth(m.ambiguousMouth.episodes, m.ambiguousMouth.frames),
+        nailReason: m.nail?.reason ?? 'none',
+        lipReason: m.lip?.reason ?? 'none',
+      };
+      setMouthLines((c) => (c.nail === next.nail && c.lip === next.lip && c.ambiguous === next.ambiguous ? c : next));
     }
     if (!recordingRef.current) return;
     framesRef.current.push(frame);
@@ -88,7 +105,7 @@ export function RecorderApp() {
   const startPreview = useCallback(() => {
     if (detectionRef.current) return;
     setMessage('');
-    pipelineRef.current = createHabitPipeline({ fast: false });
+    pipelineRef.current = createHabitPipeline({ fast: false, dev: true });
     habitKeyRef.current = '';
     setHabitStates(initialHabitStates());
     const provider = createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href)));
@@ -223,10 +240,18 @@ export function RecorderApp() {
             </div>
             {running && <div>{t.detected(detected.face, detected.hands)}</div>}
             {running && (
-              <div data-testid="habit-debug" data-chin-support={chinDebug.supported === null ? 'none' : String(chinDebug.supported)}>
+              <div
+                data-testid="habit-debug"
+                data-chin-support={chinDebug.supported === null ? 'none' : String(chinDebug.supported)}
+                data-nail-reason={mouthLines.nailReason}
+                data-lip-reason={mouthLines.lipReason}
+              >
                 <div>{devText.habitStatesHeading}</div>
                 <HabitStateView states={habitStates} />
                 <div>{devText.chinRestDebug(chinDebug.score, chinDebug.supported, chinDebug.dwellSec)}</div>
+                <div>{mouthLines.nail}</div>
+                <div>{mouthLines.lip}</div>
+                <div>{mouthLines.ambiguous}</div>
               </div>
             )}
             {status.handsEveryOther && <div>{t.handsEveryOther}</div>}

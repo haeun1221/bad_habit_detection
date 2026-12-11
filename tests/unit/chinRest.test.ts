@@ -194,7 +194,8 @@ describe('통합기와 ?fast=1 연결 (task-02 reviewer 주의 1)', () => {
     const d = createHabitDetectors({ habits: ['nailBiting'] });
     const out = d.step(null, 0);
     expect(out.map((s) => s.habit)).toEqual(['chinRest', 'nailBiting', 'lipBiting']);
-    expect(out.every((s) => s.verdict === 'none')).toBe(true);
+    // task-04: 손톱 판정기가 생겨 얼굴 없음이면 판단 보류. 대상이 아닌 턱 괴기·입술은 none 고정
+    expect(out.map((s) => s.verdict)).toEqual(['none', 'uncertain', 'none']);
     expect(d.detectors.has('chinRest')).toBe(false);
   });
 });

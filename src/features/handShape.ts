@@ -21,6 +21,8 @@ export interface HandShape {
   fingerAngleDeg: number;
   /** 엄지 끝–검지 끝 거리 */
   pinch: number;
+  /** 엄지 끝·검지 끝의 중점 (입술 뜯기 집기 위치, task-04) */
+  pinchMid: Vec2;
   /** 손목 → 중지 MCP 거리 (손 크기) */
   size: number;
 }
@@ -39,6 +41,7 @@ export function handShape(hand: HandResult, frame: FaceFrame): HandShape {
     palm: centroid([wrist, ...mcps]),
     fingerAngleDeg: angleFromUpDeg(sub(middle, wrist)),
     pinch: distance(at(HAND.thumbTip), at(HAND.indexTip)),
+    pinchMid: centroid([at(HAND.thumbTip), at(HAND.indexTip)]),
     size: distance(wrist, middle),
   };
 }
