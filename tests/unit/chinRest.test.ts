@@ -1,13 +1,13 @@
 // 공통 상태 머신 + 턱 괴기 판정 (SPEC 4.3, task-03). 합성 픽스처로 머무름·끊김·손끝만·지나감을 확인한다.
 import { describe, expect, it } from 'vitest';
 import { thresholds, timing, type Thresholds } from '../../src/config/thresholds';
-import { chinRestSignal, maxScore, scoreOf } from '../../src/detectors/chinRest';
+import { chinRestSignal, maxScore, scoreOf, supportedScore } from '../../src/detectors/chinRest';
 import { createHabitDetectors } from '../../src/detectors/index';
 import { HabitStateMachine, NO_INPUT, type Signal } from '../../src/detectors/stateMachine';
 import { computeFeatures, createFeatureHistory } from '../../src/features/index';
 import { createHabitPipeline } from '../../src/windows/detector/habitPipeline';
 import { replayFixture } from '../fixtures/replay';
-import { chinRestScene, SYNTHETIC } from '../fixtures/synthetic/build';
+import { chinRestScene, chinRestWithPhoneScene, phoneTiltScene, SYNTHETIC, type Scene } from '../fixtures/synthetic/build';
 
 const th = thresholds as unknown as Thresholds;
 const DWELL = th.dwellMs.chinRest;
@@ -72,12 +72,66 @@ describe('턱 괴기 신호', () => {
     for (let t = 0; t < 1_000; t += 50) last = chinRestSignal(computeFeatures({ t, ...chinRestScene(t) }, h), th);
     expect(last.signals).toMatchObject({ baseInZone: true, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false });
     expect(last.match).toBe(true);
+    expect(last.supported).toBe(true);
     expect(last.confidence).toBeGreaterThan(0);
     expect(last.confidence).toBeLessThanOrEqual(1);
   });
 
   it('얼굴 없음 / 손 없음 → 판단 보류(입력 없음)', () => {
     expect(chinRestSignal(null, th)).toMatchObject({ ambiguous: true, match: false, reason: 'noFace' });
+  });
+});
+
+/** 장면을 STEP 간격으로 endMs까지 돌리며 프레임마다 신호를 모은다 */
+function signals(scene: (t: number) => Scene, endMs: number) {
+  const h = createFeatureHistory(th);
+  const out = [];
+  for (let t = 0; t < endMs; t += STEP) out.push(chinRestSignal(computeFeatures({ t, ...scene(t) }, h), th));
+  return out;
+}
+
+describe('받침 필수 (lesson 001, DEC-037)', () => {
+  const c = th.chinRest;
+  const noSupport = { baseInZone: false, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false };
+
+  it('받침이 없으면 점수를 scoreMatch 아래로 깎는다 (보조 신호만으로는 확정 후보가 아님)', () => {
+    expect(scoreOf(noSupport, c)).toBeGreaterThanOrEqual(c.scoreMatch); // 보조 신호 4개만으로 4점
+    expect(supportedScore(noSupport, c)).toBe(c.scoreMatch - 1);
+    expect(supportedScore({ ...noSupport, baseInZone: true }, c)).toBe(scoreOf({ ...noSupport, baseInZone: true }, c));
+  });
+
+  it('점수 4라도 받침 없으면 확정 금지: 머리 15° 기울인 채 휴대폰 보기 15초 → match 0, 판단 보류만', () => {
+    const sig = signals(phoneTiltScene, 15_000).filter((s) => s.reason === 'score');
+    expect(sig.length).toBeGreaterThan(0);
+    // 장면이 의도대로: 받침 외 신호가 모두 켜지고 받침은 없음
+    const last = sig.at(-1)!;
+    expect(last.signals).toMatchObject({ baseInZone: false, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false });
+    expect(scoreOf(last.signals!, c)).toBeGreaterThanOrEqual(c.scoreMatch);
+    expect(sig.every((s) => !s.match && s.supported === false)).toBe(true);
+    expect(sig.some((s) => s.ambiguous)).toBe(true);
+
+    const r = replayFixture(SYNTHETIC['synthetic/phone-tilt']!());
+    expect(r.byHabit.chinRest.occurrences).toHaveLength(0);
+    expect(r.byHabit.chinRest.maxDwellMs).toBe(0);
+    expect(r.states.every((s) => s[0]!.verdict === 'none' || s[0]!.verdict === 'uncertain')).toBe(true);
+  });
+
+  it('두 손: 받침 손 + 휴대폰 손 → 받침 손으로 판정해 확정', () => {
+    const sig = signals(chinRestWithPhoneScene, 1_000).at(-1)!;
+    expect(sig.match).toBe(true);
+    expect(sig.supported).toBe(true);
+    expect(sig.handIndex).toBe(0); // 장면의 첫 손 = 턱 괴기 손
+    const r = replayFixture(SYNTHETIC['synthetic/chinrest-with-phone']!()).byHabit.chinRest;
+    expect(r.occurrences).toHaveLength(1);
+  });
+
+  it('두 손: 휴대폰 손만 → 확정 없음', () => {
+    const phoneOnly = (t: number): Scene => {
+      const s = chinRestWithPhoneScene(t);
+      return { face: s.face, hands: s.hands.slice(1) };
+    };
+    const sig = signals(phoneOnly, 12_000).filter((s) => s.reason === 'score');
+    expect(sig.every((s) => !s.match && s.supported === false)).toBe(true);
   });
 });
 

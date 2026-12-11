@@ -2,7 +2,18 @@
 // 녹화 픽스처로 blendshape 이름과 변환 행렬(column-major, roll 부호)을 확인한다(task-02에서 넘긴 확인).
 import { describe, expect, it } from 'vitest';
 import { thresholds, type Thresholds } from '../../src/config/thresholds';
-import { buildZones, distanceToLips, faceFrameOf, imageAspect, inChinZone, inInnerMouth, inLipArea, toFace } from '../../src/features/faceZones';
+import {
+  buildZones,
+  distanceToLips,
+  faceFrameOf,
+  imageAspect,
+  inChinZone,
+  inInnerMouth,
+  inLipArea,
+  inSideBand,
+  inSupportZone,
+  toFace,
+} from '../../src/features/faceZones';
 import { angleFromUpDeg, distanceToPolyline, expandPolygon, pointInPolygon, spread, type Vec2 } from '../../src/features/geometry';
 import { handShape } from '../../src/features/handShape';
 import { headPose, poseFromMatrix, rollFromLandmarks } from '../../src/features/headPose';
@@ -109,6 +120,31 @@ describe('faceZones', () => {
     expect(inChinZone([0.45, -0.15], z)).toBe(true); // 볼 아래쪽 턱선
     expect(inChinZone([0, -0.6], z)).toBe(false); // 코·눈 높이
     expect(inChinZone(z.mouthCenter, z)).toBe(false); // 입 안은 턱 구역이 아님
+  });
+
+  it('얼굴 옆선 띠 (DEC-036, lesson 001): 광대선 아래 옆선 ± sideBand, 받침 구역 = chinZone 또는 옆선 띠', () => {
+    const band = th.zones.sideBand;
+    // 옆선은 454 → 턱 끝 → 234, 광대선 = 234·454 높이
+    expect(z.sideOutline[0]).toEqual(local(FACE.widthRight));
+    expect(z.sideOutline.at(-1)).toEqual(local(FACE.widthLeft));
+    expect(z.cheekLineY).toBeCloseTo(local(FACE.widthRight)[1]);
+    // 광대선 아래·입꼬리 위의 옆선 점 (광대 쪽 받침): chinZone 밖이지만 받침 구역
+    const cheek = z.sideOutline[2]!;
+    expect(cheek[1]).toBeGreaterThan(z.cheekLineY);
+    expect(inChinZone(cheek, z)).toBe(false);
+    expect(inSideBand(cheek, z, th)).toBe(true);
+    expect(inSupportZone(cheek, z, th)).toBe(true);
+    // 윤곽 안쪽 띠 너비 이내도 받침 구역
+    expect(inSupportZone([cheek[0] - band * 0.5, cheek[1]], z, th)).toBe(true);
+    // 같은 높이에서 옆선 밖 0.4 → 받침 아님 (휴대폰 든 손 위치)
+    expect(inSupportZone([cheek[0] + 0.4, cheek[1]], z, th)).toBe(false);
+    // 광대선보다 위 → 옆선에 가까워도 받침 아님
+    const top = local(FACE.widthRight);
+    expect(inSupportZone([top[0], z.cheekLineY - band * 0.5], z, th)).toBe(false);
+    // 입 가운데는 옆선 띠가 아님
+    expect(inSideBand(z.mouthCenter, z, th)).toBe(false);
+    // 기존 chinZone은 그대로 받침 구역
+    expect(inSupportZone([0, 0.5 * th.zones.chinBelow], z, th)).toBe(true);
   });
 
   it('머리가 기울어도 얼굴 좌표계의 구역은 같다', () => {

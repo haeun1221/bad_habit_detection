@@ -51,7 +51,7 @@ export function RecorderApp() {
   const pipelineRef = useRef<HabitPipeline | null>(null);
   const habitKeyRef = useRef('');
   const [habitStates, setHabitStates] = useState<HabitState[]>(initialHabitStates);
-  const [chinDebug, setChinDebug] = useState({ score: 0, dwellSec: 0 });
+  const [chinDebug, setChinDebug] = useState<{ score: number; supported: boolean | null; dwellSec: number }>({ score: 0, supported: null, dwellSec: 0 });
 
   const onFrame = useCallback((frame: Frame) => {
     const canvas = canvasRef.current;
@@ -74,7 +74,9 @@ export function RecorderApp() {
       const dbg = chinRestDebug(pipeline);
       if (dbg) {
         const dwellSec = Math.floor(dbg.dwellMs / MS_PER_SECOND);
-        setChinDebug((c) => (c.score === dbg.score && c.dwellSec === dwellSec ? c : { score: dbg.score, dwellSec }));
+        setChinDebug((c) =>
+          c.score === dbg.score && c.supported === dbg.supported && c.dwellSec === dwellSec ? c : { score: dbg.score, supported: dbg.supported, dwellSec },
+        );
       }
     }
     if (!recordingRef.current) return;
@@ -221,10 +223,10 @@ export function RecorderApp() {
             </div>
             {running && <div>{t.detected(detected.face, detected.hands)}</div>}
             {running && (
-              <div data-testid="habit-debug">
+              <div data-testid="habit-debug" data-chin-support={chinDebug.supported === null ? 'none' : String(chinDebug.supported)}>
                 <div>{devText.habitStatesHeading}</div>
                 <HabitStateView states={habitStates} />
-                <div>{devText.chinRestDebug(chinDebug.score, chinDebug.dwellSec)}</div>
+                <div>{devText.chinRestDebug(chinDebug.score, chinDebug.supported, chinDebug.dwellSec)}</div>
               </div>
             )}
             {status.handsEveryOther && <div>{t.handsEveryOther}</div>}

@@ -168,7 +168,7 @@ interface LandmarkProvider {
 |---|---|
 | `geometry.ts` | 거리, 점-다각형 포함, 다각형 확장, 흩어짐(spread) 등 기초 함수 |
 | `smoothing.ts` | 랜드마크 떨림 보정, 좌표별 상태. **One Euro 필터로 확정**(`smoothing.oneEuro`: minCutoff 1Hz, beta 20, dCutoff 1Hz, DEC-003). EMA·없음은 비교용으로 `smoothing.kind`로 고를 수 있다. 얼굴 랜드마크와 손(handedness별) 랜드마크만 거르고 blendshape·행렬은 그대로. 얼굴·손이 사라지면 그 상태를 버린다 |
-| `faceZones.ts` | 얼굴 좌표계와 구역: `innerMouth`, `lipOuter`(lipOutline 띠의 기준), `chinZone` (아래 정의) |
+| `faceZones.ts` | 얼굴 좌표계와 구역: `innerMouth`, `lipOuter`(lipOutline 띠의 기준), `chinZone`, 얼굴 옆선 띠, 받침 구역(= chinZone 또는 옆선 띠) (아래 정의) |
 | `headPose.ts` | 변환 행렬(column-major)에서 roll/pitch/yaw(도). roll > 0 = 머리 위쪽이 얼굴 +x 쪽(454 쪽)으로 기울어짐. 행렬이 없으면 roll만 234→454 선 기울기로, pitch/yaw는 null |
 | `handShape.ts` | 손별(얼굴 좌표계): 손끝 5개, 손목, MCP 4개, 손바닥 중심(손목+MCP 4개 평균), 손가락 방향(손목→중지 MCP, 0° = 얼굴 위쪽), 엄지-검지 집기 거리, 손 크기 |
 | `motion.ts` | `MotionWindow`: 최근 `motion.windowMs` 동안 점의 흩어짐(표준편차), 방향 전환 횟수(작은 반복 움직임 판별). 표본이 `motion.minSamples`보다 적으면 null |
@@ -182,10 +182,13 @@ interface LandmarkProvider {
 구역 정의(모두 얼굴 좌표계):
 - `innerMouth`: 안쪽 입술 윤곽(78→308, `LIPS_INNER_*`) 다각형.
 - `lipOuter`: 바깥 입술 윤곽(61→291, `LIPS_OUTER_*`) 다각형. **lipOutline 띠** = 이 윤곽 안이거나 윤곽선에서 띠 너비 이내(`inLipArea`, 기본 띠 너비 `zones.lipBand`, 호출하는 쪽이 다른 값을 넘길 수 있음).
-- `chinZone`(받침 구역): 다음 두 부분을 이은 다각형.
+- `chinZone`(턱 구역): 다음 두 부분을 이은 다각형.
   - 위 경계 = 아랫입술 바깥 윤곽 61→17→291(`LIPS_OUTER_LOWER`). 가운데는 아랫입술 아래부터, 양옆은 입꼬리 높이부터.
   - 턱선 = `FACE_OVAL`에서 턱 끝(152)부터 양쪽으로 이어지는 점 중 입꼬리(61·291) 평균 높이보다 아래인 것. 이 턱선을 입꼬리 사이 중점(높이 = 입꼬리 평균 높이)에서 바깥으로 `zones.chinBelow`만큼 넓힌다(아래로는 턱 끝 아래, 옆으로는 볼 아래쪽).
-  - 입꼬리 높이보다 위(광대·볼 위쪽)는 들어가지 않는다. **변경 예정**: DEC-036(광대·볼 위쪽 받침도 턱 괴기로 셈)에 따라 받침 구역을 광대 아래까지의 얼굴 옆선으로 넓힌다. 아직 구현되지 않았다(아래 4.3 "알려진 문제").
+  - chinZone만으로는 입꼬리 높이보다 위(광대·볼 위쪽)가 들어가지 않는다. 그래서 아래 옆선 띠를 더한다.
+- **얼굴 옆선 띠** (DEC-036, lesson 001): 옆선은 `FACE_OVAL`의 454 → 152 → 234 구간 **전체**(턱 끝을 지나는 아래쪽 윤곽, 끝점 포함)다. 손목·MCP 점이 **광대선(234·454 높이)보다 아래**에 있고, 옆선까지 거리가 `zones.sideBand` 이하이면 띠 안이다. 광대선 조건은 선이 아니라 **손 점**에 적용한다(`faceZones.ts`의 `inSideBand`). 윤곽 **안과 밖을 모두** 포함한다(손이 볼 위에 겹쳐 보여도, 윤곽 바깥에서 받쳐도 같음).
+- **받침 구역** = chinZone **또는** 얼굴 옆선 띠. 턱 괴기의 받침 판정(4.3)은 이 구역을 쓴다.
+- **접촉은 손끝이 아니라 손목·MCP로 잰다**: 받침 구역에 들어갔는지는 손목(0)과 MCP(5, 9, 13, 17)만 본다. 휴대폰을 든 손은 손끝이 얼굴 옆선에 닿기도 해서(neg-phone-tilt-02 손끝-윤곽 거리 p50 0.045) 손끝으로 재면 받침과 구분되지 않는다(lesson 001).
 
 랜드마크 번호(task-02에서 tasks-vision 1.3.0의 FACE_OVAL·LIPS·HAND_CONNECTIONS 연결 상수와 대조, 상수는 `src/shared/mediapipe.ts`):
 - 얼굴 너비 234/454, 턱 끝 152, 입꼬리 61/291.
@@ -221,25 +224,28 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 - candidate·confirmed의 `since`는 **candidate 시작 시각**이다(이벤트 `startedAt`, 지속 시간에 머무름 포함). none 단계의 `since`는 같은 표시(none/uncertain)가 이어지는 동안 유지되고 바뀌면 그 프레임 시각이다.
 - `HabitState.confidence`는 **그 프레임의 signal 값**이다. 발생 동안의 최대값(`HabitEvent.confidence`)은 `eventAssembler`(task-05)가 계산한다.
 
-**턱 괴기 (`chinRest.ts`)** — 손별 점수 합산, 가장 높은 손 사용:
+**턱 괴기 (`chinRest.ts`)** — 손별 점수 합산. **받침(baseInZone)은 필수 조건**이고(DEC-037), 나머지 신호는 점수에 더한다:
 | 신호 | 정의 (얼굴 좌표계) | 가중치 키 |
 |---|---|---|
-| baseInZone | 손목 또는 MCP 4개 중 하나가 chinZone 안 | `chinRest.w.baseInZone` (+) |
+| baseInZone (받침, 필수) | 손목(0) 또는 MCP 4개(5, 9, 13, 17) 중 하나가 **받침 구역**(chinZone 또는 얼굴 옆선 띠, 4.2) 안. 손끝은 보지 않는다 | `chinRest.w.baseInZone` (+) |
 | wristBelowChin | 손목이 턱 끝(원점)보다 아래 | `chinRest.w.wristBelowChin` (+) |
 | fingersUp | 손목→중지 MCP 방향이 얼굴 위쪽에서 `chinRest.fingersUpMaxDeg` 이내 | `chinRest.w.fingersUp` (+) |
 | headTilt | roll × 손 쪽(`side`) ≥ `chinRest.minTiltDeg` (머리가 손 쪽으로 기울어짐) | `chinRest.w.headTilt` (+) |
 | moveTogether | 머리-손 상대 이동(`relMotion`) ≤ `chinRest.maxRelMotion` (표본 부족이면 거짓) | `chinRest.w.moveTogether` (+) |
 | tipOnly | 손끝 하나 이상이 innerMouth 안이거나 바깥 입술 윤곽에서 `chinRest.tipMouthBand` 이내, **그리고** 손목·MCP는 모두 그 띠(윤곽에서 `tipMouthBand`) 밖 | `chinRest.w.tipOnly` (−) |
 - tipOnly의 띠는 `zones.lipBand`가 아니라 `chinRest.tipMouthBand`(0.13)다. 손끝만 턱·입에 대고 생각하는 자세의 손끝-입술 거리(녹화 0.075~0.098)를 덮도록 정했다.
-- headTilt는 현재 **절대 roll** 기준이다(사용자의 평소 기울기를 빼지 않음).
-- match: 점수 ≥ `chinRest.scoreMatch` 그리고 머리 이동(`headMotion`) ≤ `chinRest.maxHeadMotion`(표본 부족이면 match 아님).
-- ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`. 점수가 `scoreMatch` 이상이어도 머리가 움직이면 match도 ambiguous도 아니다.
+- headTilt는 **절대 roll** 기준이다(사용자의 평소 기울기를 빼지 않음). lesson 001에서 평소 기울기는 오탐 원인이 아니었다(기준선을 빼도 neg-phone-tilt-02는 그대로 확정). 개인 캘리브레이션은 여유 시 기능으로 둔다(DEC-037).
+- **받침 필수**: 받침이 없는 손은 점수를 `min(점수, scoreMatch − 1)`로 제한한다. 그래서 받침 없는 손은 판단 보류(ambiguous)까지만 가고 match가 되지 않는다. 보조 신호(wristBelowChin, fingersUp, headTilt, moveTogether)만으로 확정되면 안 된다(DEC-006의 핵심 조건은 가산점이 아니라 필수 조건).
+- 손 고르기: 손마다 받침 제한을 적용한 점수(받침 없으면 `min(점수, scoreMatch − 1)`)를 구하고, **그 점수가 가장 높은 손**을 쓴다. 동점이면 받침 있는 손을 쓴다(`chinRest.ts`). 받침 없는 손은 확정될 수 없으므로 정밀도는 같고, 받침 손이 2점 이하이고 받침 없는 손이 3점이면 판단 보류로 표시된다.
+- match: 받침 있음 **그리고** 점수 ≥ `chinRest.scoreMatch` **그리고** 머리 이동(`headMotion`) ≤ `chinRest.maxHeadMotion`(정지, 표본 부족이면 match 아님).
+- ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`(제한된 점수 포함). 점수가 `scoreMatch` 이상이어도 머리가 움직이면 match도 ambiguous도 아니다.
 - confidence: (점수 − scoreUncertain) / (양의 가중치 합 − scoreUncertain), 0~1로 자름.
-- 손이 둘이면 점수가 높은 손을 쓴다. 판정기는 마지막 판단 근거(`last`: 이유 noFace/noHand/score, 점수, 신호)와 누적 머무름(`dwellMs`)을 개발 표시·테스트용으로 내놓는다.
+- 판정기는 마지막 판단 근거(`last`: 이유 noFace/noHand/score, 점수, 신호)와 누적 머무름(`dwellMs`)을 개발 표시·테스트용으로 내놓는다.
 
-> **알려진 문제 (task-03 검수, 수정 예정)**
-> - 머리를 기울인 채 휴대폰을 10초 넘게 보면 턱 괴기로 확정되는 오탐(검수 3번). 원인 분석과 수정은 오답 노트 절차(`docs/lessons/`)로 진행한다. 해결 방식은 사용자 결정 대기.
-> - DEC-036: 광대·볼 위쪽을 받치는 자세도 턱 괴기로 센다 → chinZone(받침 구역) 확장 예정. 아직 구현되지 않았다. 확장 방식은 사용자 결정 대기.
+> **알려진 문제**
+> - 해결됨(lesson 001, DEC-036/037): 머리를 기울인 채 휴대폰을 10초 넘게 보면 턱 괴기로 확정되던 오탐(task-03 검수 3번). 받침 필수 조건으로 해결.
+> - 해결됨(lesson 001, DEC-036/037): 광대·볼 위쪽을 받치는 자세(chinrest-04, chinrest-03 각도 B)가 확정되지 않던 문제. 받침 구역에 얼굴 옆선 띠를 더해 해결.
+> - **남은 위험**: 휴대폰을 턱 바로 아래(손목이 chinZone 안)에 대고 보는 자세는 녹화가 없다. 이 자세는 받침으로 읽힐 수 있다.
 
 **손톱 물어뜯기 (`nailBiting.ts`)**
 - 손끝 하나(5개 중)가 innerMouth 안, 다른 손끝은 밖 또는 입에서 먼 곳.
@@ -286,7 +292,7 @@ export const thresholds = {
   camera: { width: 640, height: 480, brightnessSample: { width: 64, height: 36 }, brightnessIntervalMs: 1_000, framePollMs: 30 },
   model: { numFaces: 1, numHands: 2 },
   recorder: { countdownMs: 3_000, maxMs: 30_000, coordDecimals: 4, blendshapeDecimals: 3 },
-  zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02 },
+  zones: { lipBand: 0.06, chinBelow: 0.25, sideBand: 0.15 /* 통과 범위 0.05~0.25 */, boundaryMargin: 0.02 },
   motion: { windowMs: 1_000, minSamples: 3 },
   smoothing: { kind: 'oneEuro', oneEuro: { minCutoffHz: 1, beta: 20, dCutoffHz: 1 }, ema: { alpha: 0.5 } },
   chinRest: { w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
@@ -313,6 +319,8 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
   - `chinRest.maxRelMotion` 0.02(새 키): "머리와 손이 함께 움직임"의 상대 이동 상한.
   - `motion.minSamples` 3(새 키): 움직임 통계(흩어짐·방향 전환)를 내는 최소 표본 수.
   - `smoothing.*`(새 키): 보정 필터 종류와 파라미터(4.2, DEC-003). `ema`는 비교용.
+- lesson 001에서 추가된 값:
+  - `zones.sideBand` 0.15(새 키): 얼굴 옆선 띠 너비(4.2, DEC-036/037). 녹화 11개가 모두 맞는 범위는 0.05~0.25다. 양성 받침 거리 최대 0.107보다 0.04 넉넉하고, 0.25면 neg-scratching 머무름이 2.0s → 2.8s로 늘어난다.
 - `motion.windowMs`, `talking.windowMs`, `gapMs`, `dev.snapshotMs`는 판정 결과를 바꾸므로 `?fast=1`로 줄이지 않는다.
 
 ---
@@ -415,10 +423,12 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | 이름 | 기대 |
 |---|---|
 | chinrest-01~03 (왼손/오른손/주먹) | chinRest positive |
+| chinrest-04 (광대·볼 위쪽 받침, DEC-036) | chinRest positive |
 | nail-01~03 (검지/엄지/다른 손가락) | nailBiting positive |
 | lip-01 (손 없이 입술 말아 넣기), lip-02 (윗니로 아랫입술 물기), lip-03 (엄지·검지로 뜯기) | lipBiting positive |
 | neg-fingertip (손끝만 턱·입에 대고 생각하기) | negative |
 | neg-phone (휴대폰 보기) | negative |
+| neg-phone-tilt, neg-phone-tilt-02 (머리를 기울인 채 휴대폰 보기, lesson 001) | negative |
 | neg-talking (말하기) | negative |
 | neg-drinking (물 마시기) | negative |
 | neg-scratching (얼굴 긁기) | negative |
@@ -427,6 +437,10 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 `tests/unit/detectors.fixtures.test.ts`가 모든 픽스처(합성 + 녹화 + 오탐 스냅샷)를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + `uncertainOnly`)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율(픽스처 단위)과 부정 픽스처를 습관으로 판정한 횟수를 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
 - 예측: 픽스처에서 confirmed가 1번이라도 나온 습관(여러 개면 각각 셈). 없으면 `uncertainOnly` 또는 negative.
 - `uncertainOnly`: **점수가 애매해서(ambiguous) 판단 보류한 프레임**이 있었던 픽스처. 얼굴·손이 없어서 보류한 프레임만 있으면 `uncertainOnly`가 아니라 negative로 센다.
+- 검증 규칙(lesson 001에서 추가, 녹화 픽스처 대상):
+  - 부정 픽스처를 습관으로 판정한 횟수 0(부정 → chinRest confirmed 0 포함).
+  - **margin 단언**: 부정 녹화마다 턱 괴기 최대 머무름 < `dwellMs.chinRest`의 절반(현재 5s). 확정만 안 되면 통과가 아니라, 확정까지 여유가 있어야 한다.
+  - **신호 margin**: 양성 턱 괴기 녹화(chinrest-01~04)의 받침 거리(손목·MCP 5점과 얼굴 옆선 띠의 기준선 = `FACE_OVAL` 454→152→234 구간 사이의 최소 거리, 프레임별) p90 < `zones.sideBand`, 휴대폰 부정 녹화(neg-phone, neg-phone-tilt, neg-phone-tilt-02)의 받침 거리 최소 > 2 × `zones.sideBand`.
 - 실행: vitest 5는 통과한 테스트의 콘솔 출력을 숨기므로 표를 보려면 `--silent=false`가 필요하다.
   `npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false`
 

@@ -6,7 +6,10 @@
 // 기준값을 조정할 때만 실행한다(WORKFLOW 1장). 표를 보려면 --silent=false (vitest 5는 통과한 테스트의 콘솔 출력을 숨긴다):
 //   npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false
 import { describe, expect, it } from 'vitest';
+import { timing, type Thresholds } from '../../src/config/thresholds';
 import { HABITS } from '../../src/detectors/index';
+import { distanceToSideOutline } from '../../src/features/faceZones';
+import { computeFeatures, createFeatureHistory } from '../../src/features/index';
 import type { Fixture, Habit } from '../../src/shared/types';
 import { loadAllRecorded } from '../fixtures/load';
 import { replayFixture, type ReplayResult } from '../fixtures/replay';
@@ -138,5 +141,86 @@ describe('혼동 행렬: 합성 + 녹화 픽스처', () => {
       expect(p.recall!, `${h} 재현율`).toBeGreaterThanOrEqual(MIN_RECALL);
       expect(p.precision ?? 0, `${h} 정밀도`).toBeGreaterThanOrEqual(MIN_PRECISION);
     }
+  });
+});
+
+// ---- lesson 001 (휴대폰 오탐, DEC-036/037) 재발 방지 ----
+
+/** lesson 001에서 추가한 녹화: 혼동 행렬에 반드시 들어 있어야 한다 */
+const LESSON_001_RECORDINGS: Record<string, Row> = {
+  'recorded/neg-phone-tilt': 'negative',
+  'recorded/neg-phone-tilt-02': 'negative',
+  'recorded/chinrest-04': 'chinRest',
+};
+/** 휴대폰 부정 녹화 (받침 거리 여유를 재는 대상) */
+const PHONE_PREFIX = 'recorded/neg-phone';
+/** 부정 녹화의 최대 머무름은 확정 머무름의 이 비율 미만이어야 한다 (여유 확인) */
+const NEGATIVE_DWELL_MAX_RATIO = 0.5;
+/** 양성 녹화 받침 거리의 이 분위수가 sideBand 안 */
+const POSITIVE_QUANTILE = 0.9;
+/** 휴대폰 부정 녹화 받침 거리 최소값은 sideBand의 이 배수 넘게 */
+const PHONE_MIN_BAND_RATIO = 2;
+
+function quantile(values: number[], p: number): number {
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))]!;
+}
+
+/**
+ * 프레임별 받침 거리: 손목·MCP 중 광대선 아래 점에서 얼굴 옆선까지의 최소 거리(손이 여럿이면 가장 가까운 손).
+ * 손이 없거나 광대선 아래 점이 없으면 프레임을 건너뛴다.
+ */
+function supportDistances(f: Fixture, th: Thresholds): number[] {
+  const history = createFeatureHistory(th);
+  const out: number[] = [];
+  for (const frame of f.frames) {
+    const feat = computeFeatures(frame, history);
+    if (!feat || feat.hands.length === 0) continue;
+    let best = Infinity;
+    for (const h of feat.hands) {
+      for (const p of [h.wrist, ...h.mcps]) if (p[1] >= feat.zones.cheekLineY) best = Math.min(best, distanceToSideOutline(p, feat.zones));
+    }
+    if (Number.isFinite(best)) out.push(best);
+  }
+  return out;
+}
+
+describe('lesson 001 재발 방지: 휴대폰 오탐과 광대 받침 (녹화)', () => {
+  const recorded = loadAllRecorded();
+  const results = recorded.map((f) => replayFixture(f));
+  const th = timing(false);
+
+  it('새 녹화 3개(neg-phone-tilt, neg-phone-tilt-02, chinrest-04)가 혼동 행렬에 들어 있고 기대대로 판정된다', () => {
+    for (const [name, row] of Object.entries(LESSON_001_RECORDINGS)) {
+      const r = results.find((x) => x.fixture.name === name);
+      expect(r, `${name} 녹화가 없음`).toBeDefined();
+      expect(expectedRow(r!.fixture), `${name} 라벨`).toBe(row);
+      expect(predicted(r!).includes('chinRest'), name).toBe(row === 'chinRest');
+    }
+  });
+
+  it(`부정 녹화의 최대 머무름 < 확정 머무름 × ${NEGATIVE_DWELL_MAX_RATIO} (확정 기준과의 여유)`, () => {
+    const limit = th.dwellMs.chinRest * NEGATIVE_DWELL_MAX_RATIO;
+    for (const r of results.filter((x) => expectedRow(x.fixture) === 'negative')) {
+      expect(r.byHabit.chinRest.maxDwellMs, r.fixture.name).toBeLessThan(limit);
+    }
+  });
+
+  it('받침 거리 여유: 양성 p90 < sideBand, 휴대폰 부정 최소 > 2 × sideBand', () => {
+    const band = th.zones.sideBand;
+    const lines: string[] = [];
+    for (const f of recorded) {
+      const row = expectedRow(f);
+      const isPhone = f.name.startsWith(PHONE_PREFIX);
+      if (row !== 'chinRest' && !isPhone) continue;
+      const d = supportDistances(f, th);
+      expect(d.length, `${f.name} 받침 거리 표본`).toBeGreaterThan(0);
+      const p90 = quantile(d, POSITIVE_QUANTILE);
+      const min = Math.min(...d);
+      lines.push(`${f.name.padEnd(30)} 받침 거리 최소 ${min.toFixed(3)} p90 ${p90.toFixed(3)} (sideBand ${band})`);
+      if (row === 'chinRest') expect(p90, f.name).toBeLessThan(band);
+      if (isPhone) expect(min, f.name).toBeGreaterThan(PHONE_MIN_BAND_RATIO * band);
+    }
+    console.log(lines.join('\n'));
   });
 });

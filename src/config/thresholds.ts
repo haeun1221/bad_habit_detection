@@ -17,7 +17,11 @@ export const thresholds = {
   model: { numFaces: 1, numHands: 2 },
   /** 좌표 녹화 도구 (task-02): 카운트다운, 최대 길이, 저장 시 반올림 자릿수 */
   recorder: { countdownMs: 3_000, maxMs: 30_000, coordDecimals: 4, blendshapeDecimals: 3 },
-  zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02 },
+  /**
+   * sideBand: 얼굴 옆선 띠 너비 (DEC-036, lesson 001). 광대선 아래 얼굴 옆선(FACE_OVAL 454→152→234)에서 이 거리 이내면 받침 구역.
+   * 녹화 실측: 양성 손목·MCP 거리 최대 0.107, 휴대폰 부정 최소 0.543. 0.05~0.25 모두 같은 결과
+   */
+  zones: { lipBand: 0.06, chinBelow: 0.25, boundaryMargin: 0.02, sideBand: 0.15 },
   /** minSamples: 움직임 통계를 내는 최소 표본 수 (창 안 프레임 수) */
   motion: { windowMs: 1_000, minSamples: 3 },
   /**

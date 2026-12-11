@@ -10,6 +10,8 @@
 // - lipOuter: 바깥 입술 윤곽(61→291, LIPS_OUTER_*) 다각형. lipOutline 띠 = 이 윤곽선 ± zones.lipBand
 // - chinZone: 아랫입술 바깥 윤곽 아래 ~ 턱 끝 아래 zones.chinBelow, 좌우로는 입꼬리 높이 아래의 볼 아래쪽(턱선을 zones.chinBelow만큼
 //   바깥으로 넓힘)까지의 다각형
+// - sideOutline(얼굴 옆선, DEC-036): FACE_OVAL의 454 → 턱 끝(152) → 234 구간. 얼굴 옆선 띠 = 광대선(234·454 높이)보다
+//   아래에 있으면서 이 선에서 zones.sideBand 이내인 영역(윤곽 안팎 모두). 받침 구역(supportZone) = chinZone 또는 얼굴 옆선 띠
 import type { Thresholds } from '../config/thresholds';
 import { FACE, FACE_OVAL, LIPS_INNER_LOWER, LIPS_INNER_UPPER, LIPS_OUTER_LOWER, LIPS_OUTER_UPPER } from '../shared/mediapipe';
 import type { Vec3 } from '../shared/types';
@@ -64,6 +66,10 @@ export interface FaceZones {
   mouthCenter: Vec2;
   /** 턱 끝 = 원점 */
   chin: Vec2;
+  /** 얼굴 옆선: FACE_OVAL 454 → 152 → 234 (DEC-036) */
+  sideOutline: Vec2[];
+  /** 광대선 높이 = 234·454의 y (얼굴 좌표계에서 두 점의 y는 같다). 얼굴 옆선 띠는 이 높이 아래만 */
+  cheekLineY: number;
 }
 
 /** 윗 윤곽(왼→오) + 아랫 윤곽(오→왼, 양 끝 제외)으로 닫힌 다각형 */
@@ -98,7 +104,21 @@ export function buildZones(local: (index: number) => Vec2, th: Thresholds): Face
   // 위쪽 경계는 아랫입술 바깥 윤곽(61 → 17 → 291)이다: 가운데는 아랫입술 아래부터, 양옆은 입꼬리 높이부터.
   const anchor: Vec2 = [(cornerLeft[0] + cornerRight[0]) / 2, top];
   const chinZone = [...expandPolygon(arc, th.zones.chinBelow, anchor), ...LIPS_OUTER_LOWER.map(local)];
-  return { innerMouth, lipOuter, chinZone, mouthCenter, chin: [0, 0] };
+
+  // 얼굴 옆선: 턱 끝에서 양쪽으로 234·454까지 (순서는 454 쪽 → 턱 끝 → 234 쪽)
+  const sideOutline: Vec2[] = [local(FACE.chin)];
+  for (let k = 1; k < n; k++) {
+    const idx = FACE_OVAL[(chinAt + k) % n]!;
+    sideOutline.push(local(idx));
+    if (idx === FACE.widthLeft) break;
+  }
+  for (let k = 1; k < n; k++) {
+    const idx = FACE_OVAL[(chinAt - k + n) % n]!;
+    sideOutline.unshift(local(idx));
+    if (idx === FACE.widthRight) break;
+  }
+  const cheekLineY = (local(FACE.widthLeft)[1] + local(FACE.widthRight)[1]) / 2;
+  return { innerMouth, lipOuter, chinZone, mouthCenter, chin: [0, 0], sideOutline, cheekLineY };
 }
 
 export function inInnerMouth(p: Vec2, z: FaceZones): boolean {
@@ -117,4 +137,19 @@ export function inLipArea(p: Vec2, z: FaceZones, th: Thresholds, band: number = 
 
 export function inChinZone(p: Vec2, z: FaceZones): boolean {
   return pointInPolygon(p, z.chinZone);
+}
+
+/** 얼굴 옆선까지의 거리 (윤곽 안팎 구분 없음) */
+export function distanceToSideOutline(p: Vec2, z: FaceZones): number {
+  return distanceToPolyline(p, z.sideOutline);
+}
+
+/** 얼굴 옆선 띠 (DEC-036): 광대선 높이 아래이고 얼굴 옆선에서 zones.sideBand 이내 */
+export function inSideBand(p: Vec2, z: FaceZones, th: Thresholds): boolean {
+  return p[1] >= z.cheekLineY && distanceToSideOutline(p, z) <= th.zones.sideBand;
+}
+
+/** 받침 구역 (DEC-036, DEC-037): chinZone 또는 얼굴 옆선 띠 */
+export function inSupportZone(p: Vec2, z: FaceZones, th: Thresholds): boolean {
+  return inChinZone(p, z) || inSideBand(p, z, th);
 }

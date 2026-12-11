@@ -73,7 +73,8 @@ export const verdictText: Record<Verdict, string> = {
 export const devText = {
   habitStatesHeading: '판정 상태 (개발)',
   habitState: (habit: string, verdict: string, confidence: number) => `${habit}: ${verdict} · 확신도 ${confidence.toFixed(2)}`,
-  chinRestDebug: (score: number, dwellSec: number) => `턱 괴기 점수 ${score} · 머무름 ${dwellSec.toFixed(1)}초`,
+  chinRestDebug: (score: number, supported: boolean | null, dwellSec: number) =>
+    `턱 괴기 점수 ${score} · ${supported === null ? '받침 -' : supported ? '받침 있음' : '받침 없음'} · 머무름 ${dwellSec.toFixed(1)}초`,
   openRecorder: '좌표 녹화 도구 열기 (개발)',
   harnessStart: '감지 시작',
   harnessStop: '감지 정지',

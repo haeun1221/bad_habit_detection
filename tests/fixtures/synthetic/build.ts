@@ -297,6 +297,28 @@ export function fingertipScene(t: number): Scene {
   };
 }
 
+/** 휴대폰 보기 장면의 머리 기울기: 휴대폰 든 손(+x) 쪽으로 (lesson 001) */
+const PHONE_TILT_ROLL_DEG = 15;
+/** 휴대폰 든 손: 얼굴 +x 쪽 바깥, 손목은 턱 끝보다 아래, 손가락은 위로. 손목·MCP는 받침 구역 밖 (lesson 001 녹화 실측 위치) */
+const PHONE_HAND = { wrist: [1.3, 0.3] as [number, number], angleDeg: 0 };
+
+/**
+ * 머리를 기울인 채 휴대폰 보기 (lesson 001): 손목 아래·손가락 위·머리가 손 쪽으로 기움·머리와 손이 함께 정지로
+ * 받침 외 신호가 모두 켜져 점수가 scoreMatch에 닿지만, 손목·MCP는 얼굴에 닿지 않는다
+ */
+export function phoneTiltScene(t: number): Scene {
+  const face: FaceOptions = { center: sway(t), rollDeg: PHONE_TILT_ROLL_DEG };
+  return { face: frontalFace(face), hands: [placeHandOnFace(face, { handedness: 'Left', ...PHONE_HAND })] };
+}
+
+/** 턱 괴기 손(왼손, +x 쪽) + 반대쪽(−x)에서 휴대폰을 든 오른손 (lesson 001: 받침 있는 손으로 판정) */
+export function chinRestWithPhoneScene(t: number): Scene {
+  const face: FaceOptions = { center: sway(t), rollDeg: CHIN_REST_ROLL_DEG };
+  const chin = chinRestScene(t);
+  const phone = placeHandOnFace(face, { handedness: 'Right', wrist: [-PHONE_HAND.wrist[0], PHONE_HAND.wrist[1]], angleDeg: PHONE_HAND.angleDeg });
+  return { face: chin.face, hands: [...chin.hands, phone] };
+}
+
 /** 손 없이 정면 얼굴 */
 export function faceOnlyScene(t: number): Scene {
   return { face: frontalFace({ center: sway(t) }), hands: [] };
@@ -379,6 +401,18 @@ export const SYNTHETIC: Record<string, () => Fixture> = {
   /** 손끝만 입술에 12초 → none/uncertain */
   'synthetic/fingertip': () =>
     buildFixture({ name: 'synthetic/fingertip', label: NEG, note: '손끝만 아랫입술에 12초', seconds: 12, scene: fingertipScene }),
+  /** 머리를 기울인 채 휴대폰 보기 15초 → 받침이 없어 확정 아님 (lesson 001) */
+  'synthetic/phone-tilt': () =>
+    buildFixture({ name: 'synthetic/phone-tilt', label: NEG, note: '머리를 손 쪽으로 15° 기울인 채 휴대폰 보기 15초 (받침 없음)', seconds: 15, scene: phoneTiltScene }),
+  /** 턱 괴기 손 + 반대쪽 휴대폰 손 12초 → 받침 있는 손으로 확정 (lesson 001) */
+  'synthetic/chinrest-with-phone': () =>
+    buildFixture({
+      name: 'synthetic/chinrest-with-phone',
+      label: CHIN,
+      note: '왼손 턱 괴기 + 오른손 휴대폰 12초',
+      seconds: 12,
+      scene: chinRestWithPhoneScene,
+    }),
   /** 손이 얼굴 옆을 지나감 → 확정 아님 */
   'synthetic/hand-pass': () =>
     buildFixture({ name: 'synthetic/hand-pass', label: NEG, note: '손이 얼굴 옆을 3초 동안 아래에서 위로 지나감', seconds: 8, scene: handPassScene(2_000, 3_000) }),
