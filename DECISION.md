@@ -138,11 +138,11 @@
 ## DEC-014 Vite 기반 Electron 템플릿
 
 - **Context**: Vite와 Electron을 묶는 템플릿 선택이 프로젝트 구조와 빌드 명령을 정한다.
-- **Decision**: task-01에서 후보(electron-vite 우선)를 설치해 확인하고 확정한다. 확정 결과를 이 기록에 갱신한다.
-- **Reason**: 라이브러리 API를 추측하지 않는다(WORKFLOW 27).
-- **Alternatives**: electron-vite, vite-plugin-electron, Electron Forge + Vite 플러그인.
-- **Consequences**: CLAUDE.md의 명령어는 task-01 이후 확정한다.
-- **Status**: Proposed
+- **Decision**: **electron-vite 6.0.0**을 쓴다 (electron 45.7.0, vite 8.4.2). 진입점은 기본 폴더 대신 직접 지정한다: main `electron/main/index.ts`, preload `electron/preload/index.ts`, renderer root `src`(입력 `src/windows/{detector,pet,dashboard}/index.html`). 출력은 `out/`이다. package.json은 `"type": "commonjs"`로 두어 main·preload가 CJS로 나오게 한다(sandbox preload 동작 조건). 브라우저 하네스는 별도 `vite.harness.config.mts`로 띄운다. TypeScript는 7.x가 아닌 **6.0.3**으로 고정한다. typescript-eslint 8.75.0의 peer 범위가 `<6.1.0`이기 때문이다. 모든 의존성은 정확한 버전으로 고정한다.
+- **Reason**: electron-vite 6.0.0의 peer 범위(vite ^6~^8)와 engines(node >=22.12)가 Node v26.14.0과 맞고, Electron 45에서 build·dev가 바로 동작했다(task-01). main/preload/renderer 빌드를 설정 파일 하나로 관리하고, dev에서 렌더러 URL을 넣어 준다. 라이브러리 API를 추측하지 않고 설치해서 확인했다(WORKFLOW 27).
+- **Alternatives**: vite-plugin-electron(대체안으로 승인받았으나 필요 없었음), Electron Forge + Vite 플러그인.
+- **Consequences**: 명령어는 CLAUDE.md에 확정했다. TypeScript 7로 올리려면 typescript-eslint가 지원한 뒤에 올린다.
+- **Status**: Accepted (2026-12-11, task-01)
 
 ---
 
@@ -339,3 +339,21 @@
 - **Alternatives**: task-01에 모델 다운로드·로딩만 당겨 와서 측정.
 - **Consequences**: task-02 예상 시간은 task-01의 Mock 측정값만 근거로 말한다.
 - **Status**: Accepted (2026-12-11 사용자 확정)
+
+## DEC-033 `?fast=1`이 줄이는 시간 값의 범위
+
+- **Context**: task-01 문서에는 "…Ms 값만 1/10"이라고 적었지만, SPEC 1.2는 머무름·쿨다운·말풍선 표시·얼굴 미인식 안내 네 가지만 적었다. 분석 창(`talking.windowMs`, `motion.windowMs`)을 1/10로 줄이면 100ms가 되어, 15fps 픽스처에서는 움직임·말하기 판정이 깨진다.
+- **Decision**: `timing(fast)`는 `dwellMs.*`, `alert.cooldownMs`, `alert.balloonMs`, `faceNotice.afterMs`만 줄인다. `gapMs`, `talking.windowMs`, `motion.windowMs`, `dev.snapshotMs`는 그대로 둔다. 줄이는 경로 목록은 thresholds.ts의 `FAST_SCALED_PATHS`에 둔다.
+- **Reason**: e2e를 빠르게 돌리면서도 판정 결과가 fast 여부와 상관없이 같게 유지된다.
+- **Alternatives**: 모든 …Ms 값을 줄임, gapMs도 함께 줄임.
+- **Consequences**: fast 모드에서도 발생 종료 판단에 2초가 걸린다. e2e는 이 시간을 `data-*` 속성으로 기다린다.
+- **Status**: Accepted (2026-12-11, task-01 리뷰에서 정리)
+
+## DEC-034 렌더러 CSP는 task-06에서 정한다
+
+- **Context**: task-01에는 Content-Security-Policy 메타 태그가 없다. dev 모드에서 React refresh 인라인 스크립트와 충돌할 수 있고, dev 실행 때 Electron 보안 경고가 뜰 수 있다.
+- **Decision**: 지금은 sandbox, contextIsolation, nodeIntegration false로 위험을 낮춘 상태로 둔다. 빌드본에만 적용할 CSP는 화면이 완성되는 task-06에서 추가할지 정한다.
+- **Reason**: 외부 리소스를 쓰지 않는 로컬 앱이라 당장 위험이 낮다. 화면 구성이 정해진 뒤에 정책을 정해야 다시 고칠 일이 적다.
+- **Alternatives**: task-01에서 바로 추가.
+- **Consequences**: dev 실행 시 보안 경고가 콘솔에 보일 수 있다.
+- **Status**: Proposed

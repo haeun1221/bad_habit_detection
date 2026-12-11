@@ -22,7 +22,7 @@
 8. `src/config/thresholds.ts`(SPEC 5장 값 그대로)와 `timing(fast)` + unit 테스트.
 9. `src/content/advice.ts` 뼈대(PRD의 말풍선·얼굴 미인식 문구).
 10. 테스트
-    - unit: `tests/unit/thresholds.test.ts` (fast 적용 시 …Ms만 1/10).
+    - unit: `tests/unit/thresholds.test.ts` (fast 적용 시 머무름·쿨다운·말풍선·얼굴 미인식 안내만 1/10, DEC-033).
     - e2e Mock 자리: `tests/e2e/harness.spec.ts` — 하네스 페이지가 `data-session-state="idle"`을 표시.
     - e2e Electron smoke: `tests/e2e/electron.smoke.spec.ts` — 펫 창 표시 → 펫 클릭 → 대시보드 창 열림.
     - 실제 모델 smoke는 task-02에서 추가(모델이 아직 없음). 측정은 task-02에서.

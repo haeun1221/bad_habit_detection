@@ -1,0 +1,120 @@
+// IPC 채널 이름과 payload 타입 (SPEC 6장)
+// 핸들러는 task마다 추가한다. task-01에서는 pet:click만 구현되어 있다.
+import type {
+  FaceNoticeReason,
+  Habit,
+  HabitEvent,
+  ProviderStatus,
+  Session,
+  SessionStateName,
+  Settings,
+  Frame,
+} from './types';
+
+/** 메인이 개발 모드를 preload에 알리는 명령줄 인자 (SPEC 1.1, webPreferences.additionalArguments) */
+export const DEV_ARG = '--bhd-dev';
+
+export const IPC = {
+  settingsGet: 'settings:get',
+  settingsSet: 'settings:set',
+  settingsChanged: 'settings:changed',
+  sessionStart: 'session:start',
+  sessionStop: 'session:stop',
+  sessionState: 'session:state',
+  detectorControl: 'detector:control',
+  detectorStatus: 'detector:status',
+  detectorEvent: 'detector:event',
+  detectorAlert: 'detector:alert',
+  detectorFaceNotice: 'detector:faceNotice',
+  petAlert: 'pet:alert',
+  petDrag: 'pet:drag',
+  petClick: 'pet:click',
+  petMouseRegion: 'pet:mouseRegion',
+  devFalsePositive: 'dev:falsePositive',
+  devSnapshot: 'dev:snapshot',
+  reportGet: 'report:get',
+  recordsClear: 'records:clear',
+} as const;
+
+export type IpcChannel = (typeof IPC)[keyof typeof IPC];
+
+// ---- payload 타입 ----
+
+export interface SessionStatePayload {
+  state: SessionStateName;
+  providerStatus: ProviderStatus | null;
+  fps: number;
+}
+
+export interface DetectorControlPayload {
+  cmd: 'start' | 'stop';
+  habits: Habit[];
+}
+
+export interface DetectorStatusPayload {
+  providerStatus: ProviderStatus;
+  fps: number;
+}
+
+export interface AlertPayload {
+  eventId: string;
+  habit: Habit;
+  confidence: number;
+}
+
+export interface PetDragPayload {
+  phase: 'start' | 'move' | 'end';
+  screenX: number;
+  screenY: number;
+}
+
+export interface PetMouseRegionPayload {
+  interactive: boolean;
+}
+
+export interface FalsePositivePayload {
+  eventId: string;
+  habit: Habit;
+}
+
+export interface ReportGetPayload {
+  range: 'today' | '7d';
+}
+
+// ---- 방향별 채널 맵 ----
+
+/** 렌더러 → 메인, ipcRenderer.invoke / ipcMain.handle */
+export interface InvokeChannels {
+  'settings:get': { req: void; res: Settings };
+  'settings:set': { req: Partial<Settings>; res: Settings };
+  'session:start': { req: void; res: void };
+  'session:stop': { req: void; res: void };
+  'dev:falsePositive': { req: FalsePositivePayload; res: void };
+  'report:get': { req: ReportGetPayload; res: Session[] };
+  'records:clear': { req: void; res: void };
+}
+
+/** 렌더러 → 메인, ipcRenderer.send / ipcMain.on */
+export interface SendChannels {
+  'detector:status': DetectorStatusPayload;
+  'detector:event': HabitEvent;
+  'detector:alert': AlertPayload;
+  'detector:faceNotice': FaceNoticeReason | null;
+  'pet:drag': PetDragPayload;
+  'pet:click': void;
+  'pet:mouseRegion': PetMouseRegionPayload;
+}
+
+/** 메인 → 렌더러, webContents.send / ipcRenderer.on */
+export interface PushChannels {
+  'settings:changed': Settings;
+  'session:state': SessionStatePayload;
+  'detector:control': DetectorControlPayload;
+  'detector:faceNotice': FaceNoticeReason | null;
+  'pet:alert': AlertPayload;
+}
+
+/** 메인 ↔ 감지 창 요청/응답 (링 버퍼 3초) */
+export interface MainRequestChannels {
+  'dev:snapshot': { req: void; res: Frame[] };
+}

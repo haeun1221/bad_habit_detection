@@ -49,16 +49,22 @@ docs/
   commands/
 ```
 
-## 명령어 (task-01에서 확정, 확정 전까지 예정)
+## 명령어 (task-01에서 확정, electron-vite)
 ```bash
-npm run dev                         # 개발 실행
-npm run build                       # 빌드
-npm run typecheck                   # tsc --noEmit
-npm run lint                        # eslint
-npm run test:unit                   # vitest 전체
+npm run dev                         # 개발 실행 (electron-vite dev: 렌더러 dev 서버 + Electron)
+npm run build                       # 빌드 (electron-vite build → out/main, out/preload, out/renderer)
+npm run preview                     # 빌드 결과로 실행
+npm run typecheck                   # tsc --noEmit -p tsconfig.json
+npm run lint                        # eslint . (순수 영역 import 금지 규칙 포함)
+npm run test:unit                   # vitest run (tests/unit 전체)
 npx vitest run tests/unit/<file>    # 파일 하나만
-npm run test:e2e                    # playwright (workers 고정)
+npm run test:e2e                    # electron-vite build 후 playwright test (workers: 1)
+                                    #   결과: test-results/e2e-results.json
+npx playwright test --project=harness    # 브라우저 하네스 e2e만 (실패 재실행용)
+npx playwright test --project=electron   # Electron smoke만 (먼저 npm run build)
 ```
+- 하네스 개발 서버: `npx vite --config vite.harness.config.mts --port 5199` → `http://localhost:5199/dev/harness/index.html?mock=<픽스처>&fast=1&dev=1`
+- Playwright 브라우저 설치(처음 한 번): `npx playwright install chromium`
 
 ## 핵심 규칙
 1. `src/features`, `src/detectors`, `src/report`는 Electron·브라우저 API·MediaPipe를 import하지 않는다.

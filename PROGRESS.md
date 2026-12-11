@@ -4,22 +4,22 @@
 
 ## 현재 상태
 
-- **단계**: 기획 완료, SPEC·task 문서 작성 완료 (planning)
-- **완료**: PRD.md, DECISION.md(DEC-001~032, DEC-032 확정), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
-- **미결정**: Vite 기반 Electron 템플릿 (DEC-014, task-01에서 확정)
-- **코드**: 없음
+- **단계**: task-01 완료, **사용자 검수 대기**
+- **완료**: PRD.md, DECISION.md(DEC-001~034), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
+- **미결정**: 렌더러 CSP (DEC-034, task-06에서 결정)
+- **코드**: 골격(electron-vite 6.0.0, 창 3개, IPC 타입, 하네스), 테스트 unit 5 / e2e 2
 
 ## 다음 작업
 
-1. 사용자 검수: `.claude/agents/`(planner, generator, reviewer), `.claude/commands/`(/task, /quick-fix, /lesson)
-2. task-01 시작: 의존성 설치 승인 → 골격, 템플릿 확정, 창 3개, IPC, Mock e2e·Electron smoke e2e 소요 시간 측정
+1. 사용자 검수: task-01 (`docs/reports/task-01.md`의 검수 포인트)
+2. task-02 시작: @mediapipe/tasks-vision 설치·모델 다운로드 승인 → 카메라, 공급자, 녹화 도구, 실제 모델 smoke 시간 측정
 3. task-02 이후 사용자 작업: 녹화 픽스처 14개(예상 30~40분, 17시간 구현 시간과 별도)
 
 ## task 계획 (DEC-028)
 
 | task | 내용 | 예상 | 실제 | 상태 |
 |---|---|---|---|---|
-| 01 | 골격, 템플릿 확정, 창 3개, IPC, e2e 시간 측정 | 2h | - | 대기 |
+| 01 | 골격, 템플릿 확정, 창 3개, IPC, e2e 시간 측정 | 2h | 약 18분 (generator 13분, reviewer 1.5분) | 검수 대기 |
 | 02 | 카메라, MediaPipe·Mock 공급자, 좌표 녹화 도구 | 2.5h | - | 대기 |
 | 03 | 특징 계산 + 턱 괴기 판정 | 2.5h | - | 대기 |
 | 04 | 손톱 + 입술 판정, 말하는 중·보류 처리 | 3h | - | 대기 |
@@ -34,8 +34,10 @@
 | 날짜 | 작업 | 종류 | 시작 | 끝 | 소요 | 비고 |
 |---|---|---|---|---|---|---|
 | 2026-12-11 | 기획: 질문 목록 → 답변 → 문서 5개 작성 | planning(문서) | 11:02 | 11:36 | 34분 | 사용자 답변 대기 포함. 문서 작성 자체는 약 5분 |
-| - | Mock e2e 1회 | e2e | - | - | - | task-01에서 측정 |
+| 2026-12-11 | Mock(하네스) e2e 1회 | e2e | - | - | 약 7s | 테스트 1.2s + 하네스 서버 시작 5.6s. 전체 `test:e2e`(2개) 웜 14s(build 5s 포함), 콜드 48s |
+| 2026-12-11 | Electron smoke e2e 1회 | e2e | - | - | 약 2s | 테스트 본문 0.38s, 앱 실행~종료 포함 |
 | - | 실제 모델 smoke e2e 1회 | e2e | - | - | - | task-02에서 측정 (DEC-032) |
 | 2026-12-11 | 기획 수정: 개발 모드 말풍선 분리·쌓기(DEC-030), main 직접 커밋(DEC-031) | 가벼운 수정(문서) | 11:43 | 11:44 | 약 1분 | PRD, DECISION, CLAUDE, README, PROGRESS 수정 |
 | 2026-12-11 | SPEC.md + task 문서 7개 작성 | planning(문서) | 11:47 | 11:50 | 3분 | 예상 15~30분 |
 | 2026-12-11 | DEC-032 확정 + 에이전트 3개·명령 3개 정의 | planning(문서) | 12:12 | 12:13 | 1분 | 예상 5~15분 |
+| 2026-12-11 | task-01 전체 (승인 → generator → reviewer → 기록·커밋) | 코드 task | 12:16 | 12:34 | 약 18분 | generator 12:18~12:31, reviewer 12:31~12:33, e2e 2회(1회 실패 후 재실행) |

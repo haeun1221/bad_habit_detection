@@ -229,7 +229,7 @@ export const thresholds = {
   dev: { snapshotMs: 3_000 },
   fastFactor: 0.1,
 } as const;
-export function timing(fast: boolean) { /* 시간 값(…Ms)에만 fastFactor 적용한 사본 반환 */ }
+export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.cooldownMs, alert.balloonMs, faceNotice.afterMs)에만 fastFactor 적용한 사본 반환 (DEC-033) */ }
 ```
 초기값이다. 숫자는 이 파일에만 둔다. 조정은 가벼운 수정 절차(WORKFLOW 16).
 

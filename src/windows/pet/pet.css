@@ -1,0 +1,41 @@
+/* 펫 창: 160x320 DIP 투명 창. 아래쪽에 펫(약 120x120 DIP), 위쪽은 말풍선 영역(task-06). */
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+.pet-layout {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.pet {
+  width: 120px;
+  height: 120px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pet-body {
+  fill: #ffd27a;
+  stroke: #e0a83c;
+  stroke-width: 3;
+}
