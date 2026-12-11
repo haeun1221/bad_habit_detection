@@ -225,6 +225,7 @@ export function RecorderApp() {
           {t.noteLabel}
           <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t.notePlaceholder} rows={2} disabled={busy} />
         </label>
+        <div className="hint" data-testid="record-duration-hint">{t.durationHint(maxSec)}</div>
 
         {recState === 'recording' ? (
           <button type="button" onClick={() => void finish()} data-testid="record-stop">

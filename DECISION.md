@@ -360,9 +360,9 @@
 
 ## DEC-035 앱의 외부 네트워크 요청을 모두 차단
 
-- **Context**: task-02에서 `@mediapipe/tasks-vision` 1.3.0이 사용 지표(입력 영상 아님)를 `odml.pa.googleapis.com`으로 보내려 하는 것을 발견했다. landmarker를 닫을 때와 실행 중 60초마다 보낸다. 패키지 README의 Privacy Notice에 적혀 있고, 끄는 공개 옵션은 없다. PRD 제약은 "기기 안에서만 분석, 서버 없음"이다.
-- **Decision**: 메인 프로세스가 모든 세션의 http/https/ws/wss 요청 중 허용 목록 밖의 요청을 취소한다. 허용 목록은 `file:`, `devtools:`, `data:`, `blob:`, 개발 서버(localhost)다. 판단은 순수 함수 `isAllowedUrl`(electron/main/netGuard.ts)로 하고 unit 테스트로 검증한다. 막은 요청은 개발 모드에서만 로그로 남긴다. 실제 모델 smoke e2e도 외부 요청을 차단한 채로 돈다.
-- **Reason**: 이미 확정한 제약(서버 없음, 오프라인 동작)을 코드로 보장한다. 영상이 아니어도 사용자 동의 없이 외부로 데이터를 보내지 않는다.
-- **Alternatives**: 지표 전송 허용 후 사용자 고지·동의(서버 없음 원칙과 충돌), MediaPipe 내부 옵션 수정(공개 API 아님, 업데이트 시 깨짐).
-- **Consequences**: 여유 시 기능인 AI 습관 코치(Claude API)를 만들 때는 그 API 주소만 허용 목록에 추가하는 결정을 새로 기록해야 한다.
-- **Status**: Accepted (2026-12-11, PRD 제약에 따른 메인 세션 결정. 사용자 검수 때 확인)
+- **Context**: `@mediapipe/tasks-vision`(1.3.0)은 사용 지표(텔레메트리)를 Google 서버(`odml.pa.googleapis.com`)로 보낸다. MediaPipe 관리자 답변에 따르면 입력 데이터(영상, 랜드마크)는 보내지 않고, 공식적으로 끄는 옵션은 없으며, 대안으로 소스 빌드 또는 해당 주소 차단을 제시했다. (출처: github.com/google-ai-edge/mediapipe/issues/6291)
+- **Decision**: 앱의 외부 네트워크 요청을 허용 목록 방식으로 모두 막는다. 텔레메트리도 막힌다. 메인 프로세스가 모든 세션의 http/https/ws/wss 요청 중 허용 목록(`file:`, `devtools:`, `data:`, `blob:`, 개발 모드의 Vite 개발 서버 localhost) 밖의 요청을 취소한다. 판단은 순수 함수 `isAllowedUrl`(electron/main/netGuard.ts)이 한다.
+- **Reason**: 영상 유출 때문이 아니라 "이 앱은 외부로 아무것도 보내지 않는다"는 PRD 원칙을 예외 없이 지키기 위해서다. 모델은 앱 안에 포함되어 있어 기능 영향이 없다.
+- **Alternatives**: 텔레메트리를 허용하고 README에 공개 / MediaPipe 소스 빌드(시간 부족으로 제외).
+- **Consequences**: AI 습관 코치를 만들면 Claude API 주소만 허용 목록에 추가하는 별도 DEC를 남긴다. 개발 모드에서 필요한 localhost 연결(Vite 개발 서버, HMR websocket 등)이 막히지 않는지 확인한다(`tests/unit/netGuard.test.ts`에서 확인했고, 사용자 검수 때 `npm run dev`로도 정상 동작함).
+- **Status**: Accepted (2026-12-11, 사용자 확정)
