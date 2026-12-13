@@ -34,7 +34,7 @@ describe('맞춤 제안 최소 조건 (NFR-15: 감지 10분 그리고 3회)', ()
   const min = R.minDetectMinutes;
   const cnt = R.minCount;
 
-  it(`감지 ${min - 1}분 · ${cnt}회 → 일반 제안 + "기록이 더 쌓이면"`, () => {
+  it(`감지 ${min - 1}분 · ${cnt}회 → 일반 제안 + "기록이 조금 더 쌓이면"`, () => {
     const [item] = buildAdvice([session(at(9), min - 1, many('nailBiting', at(9), cnt))], 'today', NOW);
     expect(item).toMatchObject({ habit: 'nailBiting', personalized: false, custom: [], moreData: adviceText.moreData, facts: null });
     expect(item!.general).toEqual(adviceText.generalTips.nailBiting);
@@ -66,12 +66,12 @@ describe('맞춤 제안 최소 조건 (NFR-15: 감지 10분 그리고 3회)', ()
     expect(buildAdvice([s], 'today', NOW)[0]!.personalized).toBe(false);
   });
 
-  it('일반 해결 방법은 습관마다 2개 (손톱·입술: 습관 반전 훈련 / 턱 괴기: 모니터·휴식)', () => {
+  it('일반 해결 방법은 습관마다 2개 (손톱·입술: 알아차리고 주먹 쥐기 / 턱 괴기: 모니터·휴식)', () => {
     for (const h of ALL) expect(adviceText.generalTips[h]).toHaveLength(2);
     expect(adviceText.generalTips.nailBiting[0]).toContain('주먹');
     expect(adviceText.generalTips.lipBiting[0]).toContain('무릎');
     expect(adviceText.generalTips.chinRest[0]).toContain('모니터');
-    expect(adviceText.generalTips.chinRest[1]).toContain('휴식');
+    expect(adviceText.generalTips.chinRest[1]).toContain('30~50분');
   });
 });
 
@@ -96,9 +96,9 @@ describe('맞춤 문장 (최대 3개: 시간대, 1회 평균, 직전 세션 대�
     expect(item!.custom[2]).toContain('50% 줄었어요');
   });
 
-  it('증감 문장: 늘었어요 / 비슷해요', () => {
+  it('증감 문장: 늘었어요 / 비슷한 편이에요', () => {
     expect(adviceText.trend(0.25)).toContain('25% 늘었어요');
-    expect(adviceText.trend(0.001)).toContain('비슷해요');
+    expect(adviceText.trend(0.001)).toContain('비슷한 편이에요');
   });
 
   it('falsePositive 이벤트는 횟수·시간대에서 빠진다', () => {
@@ -117,7 +117,7 @@ describe('시간대 문장 (hourRangeLabel)', () => {
     expect(hourRangeLabel(23)).toBe('오후 11~12시');
   });
   it('peakHour 문장에 시간대와 습관 이름이 들어간다', () => {
-    expect(adviceText.peakHour('nailBiting', 15)).toBe('오후 3~4시에 손톱 물어뜯기가 가장 많아요. 이 시간에는 펫 말풍선을 더 신경 써서 봐 주세요.');
+    expect(adviceText.peakHour('nailBiting', 15)).toBe('오후 3~4시에 손톱 물어뜯기가 가장 자주 나타나요. 이 시간대를 알고 있으면 말풍선이 떴을 때 알아차리기 쉬워요.');
   });
 });
 
@@ -148,6 +148,18 @@ describe('trend (직전 세션 대비, NFR-16)', () => {
     const prev = session(at(9), 60, []);
     const cur = session(at(10), 60, many('nailBiting', at(10), 3));
     expect(trend(prev, cur, 'nailBiting', NOW)).toBeNull();
+  });
+  it('지금 세션 감지 2분 · 1회면 null (cur도 같은 조건, DEC-052)', () => {
+    const prev = session(at(9), 10, [ev('nailBiting', at(9))]);
+    const cur = session(at(10), 2, [ev('nailBiting', at(10))]);
+    expect(trend(prev, cur, 'nailBiting', NOW)).toBeNull();
+  });
+  it(`지금 세션 감지 ${p - 1}분이면 null, ${p}분이면 증감률 (DEC-052 경계)`, () => {
+    // 직전: 10분 1회 → 시간당 6. 지금: p분 1회 → 시간당 60/p
+    const prev = session(at(9), 10, [ev('nailBiting', at(9))]);
+    expect(trend(prev, session(at(10), p - 1, [ev('nailBiting', at(10))]), 'nailBiting', NOW)).toBeNull();
+    const curRate = 60 / p;
+    expect(trend(prev, session(at(11), p, [ev('nailBiting', at(11))]), 'nailBiting', NOW)).toBeCloseTo((curRate - 6) / 6);
   });
   it('진행 중 세션은 now까지 감지 시간을 센다', () => {
     const prev = session(at(9), 60, many('nailBiting', at(9), 2));

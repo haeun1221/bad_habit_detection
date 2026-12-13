@@ -725,14 +725,15 @@ task-06에서 정한 세부(`src/report/index.ts`, `electron/main/ipc.ts`의 `se
 - 조건 충족 → **맞춤 제안** 문장 최대 3개(이 순서) + 일반 해결 방법 2개:
   1. 가장 많은 시간대: `peakHour(기간 안 세션, habit)`가 null이 아니면 `adviceText.peakHour(habit, hour)`
   2. 1회 평균 지속 시간: `adviceText.avgDuration(habit, avgMs)` (항상)
-  3. 직전 세션 대비: `trend`가 null이 아니면 `adviceText.trend(change)`. 반올림한 퍼센트가 0이면 "비슷해요", 음수면 "줄었어요", 양수면 "늘었어요"
-- 조건 미충족 → 일반 해결 방법 2개 + `adviceText.moreData`("기록이 더 쌓이면 맞춤 제안을 보여드려요").
+  3. 직전 세션 대비: `trend`가 null이 아니면 `adviceText.trend(change)`. 반올림한 퍼센트가 0이면 "비슷한 편이에요", 음수면 "줄었어요", 양수면 "늘었어요"
+- 조건 미충족 → 일반 해결 방법 2개 + `adviceText.moreData`("기록이 조금 더 쌓이면 내 패턴에 맞춘 제안이 여기에 나와요").
 - 모든 습관 0회(빈 배열) → `adviceText.noHabits`("아직 감지된 습관이 없어요")만.
 - **직전·지금 세션**: 기간 안에 시작한 세션을 시작 시각 순으로 정렬한 마지막 두 개(마지막 = 지금, 그 앞 = 직전). 세션이 1개면 비교 문장 없음.
-- **`trend`가 null인 경우**: 직전 세션에서 그 습관의 감지 시간 < `report.prevSessionMinMinutes`(5분), 직전 세션에서 그 습관 0회(시간당 0 → 비율 불가), 지금 세션에서 그 습관의 감지 시간 0. 세션별 시간당 횟수는 그 세션의 오탐 제외 이벤트 수 × 1시간 / 그 습관 감지 시간이다.
+- **`trend`가 null인 경우**: 직전 세션에서 그 습관의 감지 시간 < `report.prevSessionMinMinutes`(5분), 직전 세션에서 그 습관 0회(시간당 0 → 비율 불가), 지금 세션에서 그 습관의 감지 시간 0.
+  - 지금 세션도 그 습관의 감지 시간이 `report.prevSessionMinMinutes`(5분) 이상이어야 한다. 미만이면 null (짧은 세션의 과장된 증감률 방지, DEC-052). 세션별 시간당 횟수는 그 세션의 오탐 제외 이벤트 수 × 1시간 / 그 습관 감지 시간이다.
 - **`AdviceItem`**: `{ habit, personalized, facts: { peakHour, avgMs, trend } | null, custom: string[], general: readonly string[], moreData: string | null }`. 맞춤이 아니면 `facts = null`, `custom = []`, `moreData = adviceText.moreData`. 맞춤이면 `moreData = null`.
-- **일반 해결 방법**: `adviceText.generalTips[habit]`, 습관마다 정확히 2개(타입 `readonly [string, string]`). 손톱·입술: ① 습관 반전 훈련(알아차리기 → 1분 경쟁 반응) ② 손을 바쁘게 하는 도구 + 손톱 다듬기/립밤 관리를 한 문장으로(DEC-013). 턱 괴기: ① 모니터·의자 높이 ② 정기 휴식.
-- 문장은 모두 `src/content/advice.ts`의 `adviceText` 템플릿으로 만든다: `heading`, `noHabits`, `moreData`, `customHeading`("내 기록으로 본 패턴"), `generalHeading`("이렇게 해 보세요"), `generalTips`, `peakHour(habit, hour)`, `avgDuration(habit, avgMs)`(`formatDuration` 사용), `trend(change)`.
+- **일반 해결 방법**: `adviceText.generalTips[habit]`, 습관마다 정확히 2개(타입 `readonly [string, string]`). 손톱·입술: ① 습관 반전 훈련(알아차리기 → 1분 경쟁 반응, 사용자 문구에는 이 용어를 쓰지 않고 행동으로 풀어 쓴다) ② 손을 바쁘게 하는 도구 + 손톱 다듬기/립밤 관리(DEC-013). 말투는 `advice.ts` 맨 위 "말투 기준" 주석을 따른다(질문형·명령형 금지). 턱 괴기: ① 모니터·의자 높이 ② 정기 휴식.
+- 문장은 모두 `src/content/advice.ts`의 `adviceText` 템플릿으로 만든다: `heading`, `noHabits`, `moreData`, `customHeading`("내 기록으로 본 패턴"), `generalHeading`("시도해 볼 방법"), `generalTips`, `peakHour(habit, hour)`, `avgDuration(habit, avgMs)`(`formatDuration` 사용), `trend(change)`.
 - 시간대 표시 `hourRangeLabel(hour)`(`advice.ts`): 12시간제 "오전/오후 h~h+1시". 예: 15 → "오후 3~4시", 0 → "오전 12~1시", 11 → "오전 11~12시", 23 → "오후 11~12시".
 - 면책 문구(`advice.ts`의 `disclaimer`, FR-18)는 제안 영역 아래에 항상 표시(0회·로딩 중 포함).
 
@@ -796,9 +797,9 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 | 근거 | 종류 | 확인 내용 |
 |---|---|---|
 | NFR-15, DEC-025 | unit (`tests/unit/advice.test.ts`) | 최소 조건 경계: 감지 9분·3회 → 일반 + "기록이 더 쌓이면", 10분·3회 → 맞춤, 10분·2회 → 일반. 감지 시간은 그 습관을 감지한 시간(선택 감지에서 빠진 시간 제외). 일반 해결 방법은 습관마다 2개 |
-| FR-17 | unit | 맞춤 문장: 세션 1개면 시간대·평균 2개, 직전 세션과 비교 가능하면 증감 문장이 셋째. 증감 문장 "줄었어요/늘었어요/비슷해요". falsePositive 제외 |
+| FR-17 | unit | 맞춤 문장: 세션 1개면 시간대·평균 2개, 직전 세션과 비교 가능하면 증감 문장이 셋째. 증감 문장 "줄었어요/늘었어요/비슷한 편이에요". falsePositive 제외 |
 | FR-17 | unit | `hourRangeLabel` 형식("오후 3~4시" 등), `peakHour` 문장에 시간대·습관 이름 포함. `peakHour`: 최다 구간, 동점이면 이른 시각, 0회 null |
-| NFR-16 | unit | `trend`: 직전 세션 감지 4분 → null, 5분 → 증감률, 직전 0회 → null, 진행 중 세션은 now까지 감지 시간. `buildAdvice`: 직전 4분이면 증감 문장 없음 |
+| NFR-16 | unit | `trend`: 직전 세션 감지 4분 → null, 5분 → 증감률, 지금 세션 감지 2분·4분 → null, 5분 → 증감률(DEC-052), 직전 0회 → null, 진행 중 세션은 now까지 감지 시간. `buildAdvice`: 직전 4분이면 증감 문장 없음 |
 | NFR-17 | unit | `topHabits`: 2위 = 1위×0.3 → 2개, 미만 → 1개, 최대 2개·횟수 순, 0회 제외 |
 | NFR-18 | unit | 모든 습관 0회 → 빈 배열. 어제 세션은 "오늘" 제안에 없고 "최근 7일"에 들어간다 |
 | FR-17, FR-18 | e2e 하네스 (`synthetic/chinrest`) | 시작 전 `advice` `data-state="empty"` + `noHabits` + 면책 표시 → 턱 괴기 확정 1회 → `ready`, `data-count="1"`, `advice-chinRest` `data-personalized="false"`, 일반 2개 + `advice-more`, `advice-custom` 없음. 배치: 리포트 아래 → 제안 → 면책. 7일 탭으로 바꾸면 `data-range="7d"` |

@@ -57,3 +57,4 @@
 | 2026-12-13 | task-06 검수 반영 1회차 (lesson 003 + DEC-050·051: 분석 → planner → generator → reviewer → SPEC 동기화 → 기록) | 기능 오류 + 기능 변경 | 22:44 | 23:09 | 약 25분 | generator 11분, 전체 e2e 1회 18/18 44.3s, reviewer FAIL은 사용자 확인용 오탐 파일 때문(삭제) |
 | 2026-12-13 | lesson 004 (오답 노트 → generator → reviewer·planner 병렬 → 기록) | 기능 오류 수정 | 23:44 | 23:55 | 약 11분 | generator 6분, 전체 e2e 1회 18/18 44.4s, reviewer 2분 |
 | 2026-12-13~14 | task-07 전체 (generator → reviewer·planner 병렬 → 기록·커밋) | 코드 task | 23:57 | 00:06 | 약 9분 | 전체 e2e 1회 19/19 45.6s, reviewer PASS 1회 |
+| 2026-12-14 | task-07 검수 반영: 제안 문구 말투 재작성(말투 기준 주석), DEC-052 확정, 과장 증감 문장 방지(지금 세션도 5분 이상) | 가벼운 수정 | 01:02 | 01:07 | 약 5분 | generator 1.5분, advice unit 25/25·typecheck·lint만 (e2e 없음). 사용자가 직접 고친 말풍선·얼굴 안내 문구도 함께 커밋 |

@@ -187,13 +187,16 @@ function sessionRate(session: Session, habit: Habit, now: number): { detectMs: n
 
 /**
  * 직전 세션 대비 시간당 횟수 증감률 ((cur − prev) / prev, 예: −0.3 = 30% 줄어듦, NFR-16).
- * prev의 그 습관 감지 시간 < report.prevSessionMinMinutes이면 null. 비교할 수 없으면(prev 0회, cur 감지 시간 0) null.
+ * prev의 그 습관 감지 시간 < report.prevSessionMinMinutes이면 null. cur도 같은 조건(DEC-052): 지금 세션 감지 시간이 짧으면 과장된 증감률이 나오므로 null.
+ * 비교할 수 없으면(prev 0회) null.
  * now: 진행 중 구간의 끝(SPEC 시그니처에 더함).
  */
 export function trend(prev: Session, cur: Session, habit: Habit, now: number): number | null {
   const p = sessionRate(prev, habit, now);
-  if (p.detectMs < thresholds.report.prevSessionMinMinutes * MS_PER_MINUTE) return null;
+  const minMs = thresholds.report.prevSessionMinMinutes * MS_PER_MINUTE;
+  if (p.detectMs < minMs) return null;
   const c = sessionRate(cur, habit, now);
+  if (c.detectMs < minMs) return null;
   if (p.perHour === null || p.perHour === 0 || c.perHour === null) return null;
   return (c.perHour - p.perHour) / p.perHour;
 }
