@@ -22,22 +22,35 @@
 - 판정은 감지 창 안에서 끝낸다. 메인으로는 프레임이 아니라 **이벤트와 상태**만 보낸다.
 - 순수 영역: `src/features`, `src/detectors`, `src/report`, `src/session/*.pure.ts`. Electron·DOM·MediaPipe import 금지(ESLint `no-restricted-imports`로 강제).
 
-### 1.1 개발 모드
-- `isDev = !app.isPackaged || process.argv.includes('--dev')`. 메인이 판단해 preload API(`api.isDev`)로 알린다.
-- 개발 모드에서만: "아니에요" 버튼, 말풍선 분리 배치(DEC-030), 3초 링 버퍼, 좌표 녹화 도구, `ambiguous_mouth` 로그.
+### 1.1 개발 실행과 개발 모드 (DEC-051)
+두 가지를 나눈다. 이 문서에서 **"개발 실행"은 devBuild, "개발 모드"는 devMode**를 뜻한다.
+
+| 이름 | 정의 | 바뀌는 때 | 노출 |
+|---|---|---|---|
+| **개발 실행** (`devBuild`) | `!app.isPackaged \|\| process.argv.includes('--dev')` (지금까지의 isDev) | 앱 실행 동안 고정 | preload `api.devBuild` (지금의 `api.isDev`를 이름만 바꿈), 메인 `isDevBuild()` |
+| **개발 모드** (`devMode`) | 개발 실행 **그리고** 대시보드 스위치 켬 | 스위치로 켜고 끔. 기본 꺼짐, **저장하지 않음**(앱을 켤 때마다 꺼짐) | `devMode:get` / `devMode:changed`(6장), 메인 `isDevModeOn()` |
+
+- 상태는 메인이 들고 있다(`electron/main/devMode.ts`, 순수 상태 객체 `createDevModeState(devBuild)`). 개발 실행이 아니면 `set(true)`를 해도 꺼짐 그대로다(설치본에서는 켤 수 없다).
+- **개발 모드에서만**(스위치 켬): 습관별 말풍선 쌓기·확신도 표시·"아니에요" 버튼(DEC-021, DEC-030), 3초 링 버퍼, 좌표 녹화 도구 버튼, `ambiguous_mouth` 로그, 펫 "DEV" 표시(8.2). 끄면 개발 실행이어도 일반 실행과 똑같이 보이고 동작한다.
+- **개발 실행 기준 그대로**(스위치와 무관): 네트워크 설정(dev 서버 origin 허용, netGuard 차단 로그, 1.3), CSP 미적용(DEC-034), preload `api.dev` 노출, dev IPC 핸들러 등록(6장), `BHD_USER_DATA_DIR`(7장), 대시보드 스위치 표시 여부. 이것들은 인프라라서 스위치로 바꾸지 않는다.
+- preload는 개발 실행이면 `api.dev`·`api.devMode.set`을 노출하지만, 실제 기능(저장·스냅샷·녹화 창)은 메인이 devMode로 막는다(6장). 렌더러는 `devMode:get`/`devMode:changed`로 받은 값으로 화면을 바꾼다.
 
 ### 1.2 테스트용 쿼리
 | 쿼리 | 동작 |
 |---|---|
 | `?mock=<픽스처 이름>` | MediaPipe 대신 `MockProvider`가 픽스처 프레임을 픽스처 fps로 재생 |
 | `?fast=1` | `thresholds.ts`의 시간 값(머무름, 쿨다운, 말풍선 표시, 얼굴 미인식 안내)에 0.1을 곱함 |
-| `?dev=1` | 브라우저 하네스에서 개발 모드 흉내 |
+| `?dev=1` | 브라우저 하네스에서 **개발 실행 + 스위치 켬**과 같다(devBuild = true, devMode 시작값 = 켬). 스위치로 끌 수 있다 |
+| `?devBuild=1` | 브라우저 하네스에서 **개발 실행 + 스위치 꺼짐**(Electron `npm run dev` 시작 상태와 같음). 스위치가 보이고 기본 꺼짐. DEC-051 e2e용 |
+| `?placement=below` | 브라우저 하네스에서 메인의 `pet:layout { placement: 'below' }`를 흉내(DEC-050 e2e용). 없으면 `above`. 하네스에는 창 이동이 없으므로 방향만 정한다 |
+
+- 둘 다 없으면 하네스는 설치본과 같다(devBuild = false, 스위치 없음, devMode 꺼짐). 하네스 메모리 api(`src/shared/api.ts`)도 `devMode:get|set|changed`와 같은 동작을 구현한다.
 
 - 하네스 전용 픽스처(task-06): `?mock=harness/<이름>`은 `src/dev/harness/fixtures.ts`의 `HARNESS_ONLY`에서 만든다. 현재 `harness/chinrest-and-nail`(턱 괴기 + 손톱이 함께 확정, 개발 모드 말풍선 2개 쌓기 e2e용, 장면은 `tests/fixtures/synthetic/build.ts`의 `chinRestAndNailScene`). 습관 두 개가 함께 확정되어 라벨 하나로 표현할 수 없으므로 `SYNTHETIC`에 넣지 않고 **혼동 행렬(9.2)에서 빠진다**.
 
 ### 1.3 외부 네트워크 차단 (DEC-035)
 - 메인 프로세스가 모든 세션의 http/https/ws/wss 요청 중 허용 목록 밖의 요청을 취소한다. 허용 목록: `file:`, `devtools:`, `data:`, `blob:`, 개발 서버(localhost).
-- 판단은 순수 함수 `isAllowedUrl`(`electron/main/netGuard.ts`)로 하고 unit 테스트로 검증한다. 막은 요청은 개발 모드에서만 로그로 남긴다.
+- 판단은 순수 함수 `isAllowedUrl`(`electron/main/netGuard.ts`)로 하고 unit 테스트로 검증한다. 막은 요청은 개발 실행에서만 로그로 남긴다(devBuild 기준, 스위치와 무관, DEC-051).
 - 이유: `@mediapipe/tasks-vision` 1.3.0이 사용 지표(영상 아님)를 `odml.pa.googleapis.com`으로 보내려 하고, 이를 끄는 공개 옵션이 없다. PRD 제약(기기 안에서만 분석, 서버 없음)을 코드로 보장한다.
 - 실제 모델 smoke e2e도 외부 요청을 차단한 채로 돈다.
 - Electron smoke의 차단 확인(task-06): 빌드본 렌더러에서는 CSP(DEC-034)가 netGuard보다 먼저 막으므로, 렌더러 쪽은 `odml.pa.googleapis.com`이 들어간 **CSP 위반 콘솔 메시지**로 확인한다. CSP가 없는 경로는 메인에서 `session.defaultSession.fetch('https://odml.pa.googleapis.com/v1/log')`가 `ERR_BLOCKED_BY_CLIENT`로 실패하는지로 netGuard를 확인한다.
@@ -49,6 +62,8 @@
 ```
 electron/main/index.ts            앱 시작, 창 3개 생성, 첫 실행 시 대시보드 열기
 electron/main/windows.ts          창 옵션(DEC-002), 펫 위치 복원·제한
+electron/main/petPlacement.ts     펫 위치·말풍선 방향 계산 (순수, Electron import 없음, 8.2)
+electron/main/devMode.ts          개발 모드 상태 createDevModeState(devBuild) (순수, 1.1)
 electron/main/ipc.ts              IPC 핸들러 등록
 electron/main/store.ts            settings/sessions 파일 읽기·쓰기(임시 파일 → rename), 30일 정리
 electron/main/fixtureStore.ts     녹화 픽스처 저장(개발 모드, 9장)
@@ -127,10 +142,13 @@ interface Settings {
   version: 1;
   detectionMode: 'all' | 'selected';
   selectedHabits: Habit[];
-  petPosition: { x: number; y: number; displayId: number } | null;   // DIP
+  petPosition: { x: number; y: number; displayId: number } | null;   // DIP. DEC-050부터 **펫 영역의 왼쪽 위**(창 왼쪽 위가 아님, 8.2)
   firstRunDone: boolean;
 }
+
+type PetPlacement = 'above' | 'below';   // 말풍선이 펫 위(normal) / 아래(flipped). DEC-050, 8.2
 ```
+- `petPosition`의 뜻 변경(DEC-050): 창 위치만 저장하면 "창이 workArea 맨 위 + 말풍선 위"와 "창이 맨 위 + 말풍선 아래(펫이 맨 위)"를 구분할 수 없어서 펫 영역 위치를 저장한다. `Settings.version`은 1 그대로다. 이전에 저장된 값(창 왼쪽 위)은 그대로 펫 위치로 읽는다. 펫이 최대 200 DIP 위로 옮겨질 수 있지만 workArea 제한(8.2)으로 화면 안에 남는다(마이그레이션 없음).
 - 세션 중 설정 변경(task-05, DEC-023·DEC-044): 모드나 감지 습관이 바뀔 때만 같은 세션에 새 구간을 연다(펫 위치 등 다른 필드는 구간과 무관). 결과가 감지 습관 0개가 되는 변경은 모드·선택만 이전 값으로 되돌리고 나머지 필드는 반영한다. 대시보드는 세션 중 남은 마지막 체크박스와, 선택 0개일 때 "선택" 라디오를 비활성화한다.
 
 ---
@@ -314,7 +332,7 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
   - 처음 SPEC 규칙("둘 다 match이거나, 손끝이 경계 근처면")을 문자 그대로 쓰면 손톱을 물 때 손끝이 늘 경계 근처라 손톱이 보류되어 손톱 재현율이 67%로 떨어졌다. 그래서 **입술 (b) match를 전제 조건**으로 좁혔다(task-04).
   - task-04의 "손끝이 경계에서 `zones.boundaryMargin` 이내(`tipNearInnerMouth`)" 조건은 **삭제했다**(lesson 002). 입술을 집는 손끝은 거의 언제나 안쪽 입술선 위에 있어서, 이 조건이 lip-05 집기 match 197프레임 중 100프레임을 보류시켰다. 선 위의 손끝은 보류 근거가 아니다(경계선 공유 규칙).
   - 입술 (a)는 입 근처에 손이 없을 때만 나오므로 손톱과 겹치지 않는다.
-- ambiguous_mouth 카운터(메모리): 프레임 수(`frames`)와 구간 수(`episodes`, 아님 → 애매함으로 바뀐 횟수). 구간이 시작될 때 `onAmbiguousMouth` 콜백을 부른다(개발 모드 로그: 감지 창 console). 손톱·입술 둘 다 대상일 때만 센다.
+- ambiguous_mouth 카운터(메모리): 프레임 수(`frames`)와 구간 수(`episodes`, 아님 → 애매함으로 바뀐 횟수). 구간이 시작될 때 `onAmbiguousMouth` 콜백을 부른다(개발 모드 로그: 감지 창 console, devMode가 켜져 있을 때만 출력. 카운터는 늘 센다). 손톱·입술 둘 다 대상일 때만 센다.
 
 > **알려진 위험 (task-04)**
 > - 과자 먹기(neg-snack)의 **집기 자세 중점 움직임 여유가 거의 없다**: 최소 0.029 vs `lip.motionMax` 0.03. 입 안 손끝 하나의 움직임은 여유가 크다(> 2 × `nail.motionMax`, 9.2).
@@ -375,7 +393,7 @@ export const thresholds = {
          pinchMax: 0.12 /* 통과 범위 0.10~0.18 */, motionMin: 0.003, motionMax: 0.03, minReversals: 2 },
   confidence: { atThreshold: 0.5 },
   faceNotice: { afterMs: 10_000, blockedBrightness: 0.03, darkBrightness: 0.15, edgeMargin: 0.05, minFaceWidth: 0.12 },
-  pet: { windowDip: { width: 160, height: 320 }, clickMaxMoveDip: 5 },
+  pet: { windowDip: { width: 160, height: 320 }, petAreaDip: 120 /* DEC-050 */, clickMaxMoveDip: 5 },
   report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30,
             weekDays: 7, sessionBucketMinutes: 5 /* task-06 */ },
   dev: { snapshotMs: 3_000 },
@@ -411,6 +429,8 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 - task-06에서 추가된 값(동작값, `?fast=1`로 줄이지 않는다):
   - `report.weekDays` 7(새 키): "최근 7일" 탭이 포함하는 날짜 수(오늘 포함). 기간 = (오늘 − (weekDays − 1)일)의 자정 ~ now(10장 `rangeBounds`).
   - `report.sessionBucketMinutes` 5(새 키): 세션 상세 타임라인 한 칸의 길이(분, 10장 `sessionTimeline`).
+- task-06 검수 반영(DEC-050)에서 추가된 값(동작값):
+  - `pet.petAreaDip` 120(새 키): 펫 창 안에서 펫이 차지하는 띠의 높이(DIP, 창 너비 전체). 말풍선 자리 = `pet.windowDip.height − pet.petAreaDip`(200). 펫 CSS 크기(`.pet` 120×120)와 같아야 한다. CSS에는 이 숫자를 직접 쓰지 말고 React에서 style로 넘기거나, CSS를 바꾸면 이 값도 같이 바꾼다.
 - `motion.windowMs`, `talking.windowMs`, `gapMs`, `dev.snapshotMs`는 판정 결과를 바꾸므로 `?fast=1`로 줄이지 않는다.
 
 ---
@@ -430,10 +450,14 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 | `detector:alert` | detector → main | `{ eventId, habit, confidence }` | 알림 |
 | `detector:faceNotice` | detector → main (send) → dashboard (push) | `FaceNoticeReason | null` | 얼굴 미인식 안내. 메인이 마지막 값을 보관하고 대시보드에 전달한다. 대시보드 페이지가 로드될 때마다(`did-finish-load`, `onDashboardLoaded`) 마지막 값을 한 번 보낸다(나중에 연 대시보드도 지금 안내를 받는다) |
 | `pet:alert` | main → pet | `{ eventId, habit, confidence }` | 말풍선 |
-| `pet:drag` | pet → main (send) | `{ phase: 'start'|'move'|'end', screenX, screenY }` | 창 이동. start에 창 위치·포인터를 기억하고, move·end마다 메인이 `setContentBounds`(위치 + 160×320 크기)로 옮긴다. 포인터에 가장 가까운 디스플레이의 workArea로 제한(8.2) |
+| `pet:drag` | pet → main (send) | `{ phase: 'start'|'move'|'end', screenX, screenY }` | 창 이동. start에 **펫 위치**(펫 영역 왼쪽 위)·포인터를 기억하고, move·end마다 메인이 `placePet`(8.2)으로 창 위치와 말풍선 방향을 정해 `setContentBounds`(위치 + 160×320 크기)로 옮긴다. 포인터에 가장 가까운 디스플레이의 workArea로 제한(8.2). 방향이 바뀌면 `pet:layout`을 보낸다 |
+| `pet:layout` | main → pet (push) | `{ placement: PetPlacement }` (`'above'|'below'`) | 말풍선 방향(DEC-050, 8.2). 메인이 펫 창 로드 때마다(`did-finish-load`) 지금 값을 한 번 보내고, 드래그·복원으로 **바뀔 때만** 다시 보낸다. 펫 창은 받기 전에는 `'above'`로 그린다 |
 | `pet:click` | pet → main | – | 대시보드 열기/포커스 |
 | `pet:mouseRegion` | pet → main | `{ interactive: boolean }` | 클릭 통과 전환 |
-| `dev:falsePositive` | pet → main (invoke) | `{ eventId, habit }` → `SaveFixtureResult` | 오탐 처리 + 스냅샷 저장(개발 모드 전용). 순서: `markFalsePositive`(4.4) → `dev:snapshot`으로 링 버퍼 받기 → `buildFalsePositiveFixture`(`src/dev/falsePositive.ts`) → `saveFalsePositiveFixture`(`fixtureStore.ts`, 같은 이름이면 덮어쓰지 않고 `exists`). 결과는 스냅샷 저장 결과다(펫이 아닌 창이면 `{ ok: false, error: 'notDev' }`) |
+| `devMode:get` | 모든 앱 창 → main (invoke) | – → `boolean` | 개발 모드(devMode, 1.1) 지금 값. 창을 연 직후 한 번 읽는다. 설치본은 늘 false |
+| `devMode:set` | dashboard → main (invoke) | `boolean` → `boolean` | 스위치 켜기/끄기. 결과는 바뀐 뒤 devMode 값. 대시보드가 아닌 창이거나 개발 실행이 아니면 바꾸지 않고 지금 값(false)을 돌려준다. 값이 실제로 바뀌었을 때만 `devMode:changed`를 보낸다 |
+| `devMode:changed` | main → 모든 창 (push) | `boolean` | 개발 모드 변경 알림(감지·펫·대시보드·녹화 창) |
+| `dev:falsePositive` | pet → main (invoke) | `{ eventId, habit }` → `SaveFixtureResult` | 오탐 처리 + 스냅샷 저장(개발 모드 전용). 순서: `markFalsePositive`(4.4) → `dev:snapshot`으로 링 버퍼 받기 → `buildFalsePositiveFixture`(`src/dev/falsePositive.ts`) → `saveFalsePositiveFixture`(`fixtureStore.ts`, 같은 이름이면 덮어쓰지 않고 `exists`). 결과는 스냅샷 저장 결과다(펫이 아닌 창이거나 **devMode가 꺼져 있으면** `{ ok: false, error: 'notDev' }`, 이때 오탐 표시도 하지 않는다) |
 | `dev:snapshot` | main → detector (push) / detector → main (send), **같은 채널 이름** | 요청 `{ requestId }` / 응답 `{ requestId, frames: Frame[] }` | 링 버퍼 3초(개발 모드 전용). Electron에는 메인 → 렌더러 invoke가 없어서 requestId로 요청과 응답을 짝짓는다(`SnapshotRequestPayload`/`SnapshotReplyPayload`). 감지 창이 없거나 응답 전에 destroyed되면 `[]`. **타임아웃은 없다**(알려진 한계 8.2). 응답은 감지 창에서 온 것만 받는다 |
 | `dev:openRecorder` | dashboard → main (send) | – | 좌표 녹화 도구 창 열기 (개발 모드 전용) |
 | `dev:saveFixture` | recorder → main (invoke) | `Fixture` → `SaveFixtureResult` | 녹화 픽스처 저장 (개발 모드 전용, 9장). 결과 `{ ok: true, path, frames }` 또는 `{ ok: false, error: 'invalid'|'invalidName'|'exists'|'io'|'notDev', detail? }` |
@@ -441,9 +465,13 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 | `records:clear` | dashboard → main (invoke) | – | 전체 삭제: 세션 파일 전부 삭제(설정은 남김), 진행 중 세션의 이벤트를 비움(구간은 남김), lastSession도 비움 (DEC-047) |
 
 preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.get()` 등). 임의 채널 send 함수를 노출하지 않는다.
-- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click·pet:drag·pet:mouseRegion·dev:falsePositive는 펫, detector:status·event·alert·faceNotice와 dev:snapshot 응답은 감지 창, session:start·stop·records:clear·report:get은 대시보드, settings:set은 대시보드·펫, dev:openRecorder는 대시보드, dev:saveFixture는 녹화 창). settings:get·session:get은 제한 없음.
-- 개발 모드가 아니면 `dev:openRecorder`, `dev:saveFixture`, `dev:falsePositive`, `dev:snapshot`(응답) 핸들러를 등록하지 않는다. preload의 `api.dev`(`falsePositive`, `onSnapshotRequest` 포함)도 개발 모드에서만 노출한다.
-- `pet:drag`의 end에서 메인이 돌려받은 위치(`{ x, y, displayId }`)를 `setSettings({ petPosition })`으로 저장한다(8.2).
+- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click·pet:drag·pet:mouseRegion·dev:falsePositive는 펫, detector:status·event·alert·faceNotice와 dev:snapshot 응답은 감지 창, session:start·stop·records:clear·report:get은 대시보드, settings:set은 대시보드·펫, dev:openRecorder·devMode:set은 대시보드, dev:saveFixture는 녹화 창). settings:get·session:get·devMode:get은 제한 없음.
+- 개발 모드 관련 두 단계(DEC-051, 1.1):
+  - **등록·노출은 개발 실행 기준**: 개발 실행이 아니면(설치본) `dev:openRecorder`, `dev:saveFixture`, `dev:falsePositive`, `dev:snapshot`(응답) 핸들러를 등록하지 않는다. preload의 `api.dev`(`falsePositive`, `onSnapshotRequest` 포함)와 `api.devMode.set`도 개발 실행에서만 노출한다. `api.devMode.get`·`api.devMode.onChanged`는 늘 노출한다(설치본에서는 false만 온다).
+  - **실제 동작은 devMode 기준**: 개발 실행이어도 devMode가 꺼져 있으면 메인은 `dev:falsePositive`·`dev:saveFixture`에 `{ ok: false, error: 'notDev' }`를 돌려주고(오탐 표시·파일 쓰기 없음), `dev:openRecorder`는 무시하며, `dev:snapshot` 요청을 보내지 않는다.
+  - devMode가 꺼지면 메인은 열린 녹화 도구 창을 닫는다.
+- 메인 IPC 핸들러의 devMode 검사는 `isDevModeOn()` 하나로 한다(창마다 따로 판단하지 않는다).
+- `pet:drag`의 end에서 메인이 제한까지 적용한 **실제 펫 위치**(`{ x, y, displayId }`, 펫 영역 왼쪽 위)를 `setSettings({ petPosition })`으로 저장한다(8.2, DEC-050).
 
 ---
 
@@ -468,19 +496,49 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 - DOM 속성: `<body data-session-state="idle|loading|running|error">`, 습관별 `data-habit-state="<habit>:<verdict>"`(항목마다 `data-habit`, `data-confidence`도, `HabitStateView.tsx`).
 - 개발 모드 판정 표시(task-03): 녹화 도구와 브라우저 하네스가 `habitPipeline`으로 판정을 돌려 **"판정 상태 (개발)"**와 습관별 `data-habit-state`를 보여 준다. 녹화 도구는 턱 괴기 점수·누적 머무름도 보여 준다. 알림·기록은 하지 않는다.
 - 감지 창은 task-03에서 `data-habit-state` 자리(모두 none)만 있다. 세션 시작 명령으로 감지 루프 + 판정을 돌리는 실제 연결은 task-05.
+- 링 버퍼(DEC-051): 감지 창은 `devMode:get`으로 시작값을 읽고 `devMode:changed`를 구독한다. devMode가 켜져 있을 때만 3초 링 버퍼를 만들어 프레임을 넣는다. 꺼지면 링 버퍼를 비우고 버린다(좌표가 메모리에 남지 않게). 켜진 뒤의 프레임부터 다시 쌓는다. `dev:snapshot` 요청이 devMode 꺼짐 상태에서 오면(경합) `frames: []`로 답한다.
 
 ### 8.2 펫 창
-- 160×320 DIP, transparent, frame 없음, alwaysOnTop, skipTaskbar, resizable false, focusable false.
-- 레이아웃: 아래쪽 펫 SVG(약 120×120 DIP), 그 위 말풍선 영역.
-- 클릭 통과: 기본 `setIgnoreMouseEvents(true, { forward: true })`. 펫·말풍선 위로 포인터가 들어오면 `interactive: true`로 전환.
+- 160×320 DIP, transparent, frame 없음, alwaysOnTop, skipTaskbar, resizable false, focusable false. 창 크기는 말풍선 방향과 상관없이 늘 같다(DEC-050).
+- 레이아웃(DEC-050): 창 안은 **펫 영역**(창 너비 × `pet.petAreaDip` 120 DIP, 펫 SVG 약 120×120 DIP가 가운데)과 **말풍선 자리**(나머지 `pet.windowDip.height − pet.petAreaDip` = 200 DIP) 두 띠다.
+  - `above`(normal): 말풍선 자리가 위, 펫 영역이 창 맨 아래. 지금까지의 레이아웃.
+  - `below`(flipped): 펫 영역이 창 맨 위, 말풍선 자리가 그 아래.
+  - 펫 창 루트(`data-testid="pet-view"`)에 `data-placement="above|below"`를 노출한다. 방향은 메인이 정해 `pet:layout`(6장)으로 알린다. 펫 창은 스스로 판단하지 않는다.
+
+**클릭 통과 (lesson 003)**
+- 기본 `setIgnoreMouseEvents(true, { forward: true })`. 포인터 아래 요소가 `[data-interactive]` 안이면 `pet:mouseRegion { interactive: true }`, 아니면 false. 판정은 `document.elementFromPoint`/이벤트 target의 `closest('[data-interactive]')`다.
+- **hit 영역은 칠해진 도형 기준이고 요소 박스가 아니다.**
+  - 펫: 버튼(`.pet`)과 바깥 `<svg>`(`.pet-svg`)는 `pointer-events: none`. 캐릭터 도형(몸통·귀·배·눈 등)만 `pointer-events: visiblePainted`. 이벤트는 도형에서 버튼으로 버블링되므로 `onPointerDown`/`onClick`/`setPointerCapture`(버튼 `currentTarget`)는 그대로 쓴다.
+  - **그림자(`.pet-shadow`)는 hit 대상이 아니다**(`pointer-events: none`). 그림자는 캐릭터가 아니다.
+  - "DEV" 표시(아래)도 hit 대상이 아니다(`pointer-events: none`).
+  - 말풍선(`.balloon`, 둥근 사각형)은 박스와 보이는 모양이 거의 같으므로 박스가 hit 영역이다. 말풍선 사이 간격, 말풍선 자리의 빈 곳, 말풍선 컨테이너(`.balloons`) 자체는 통과한다(컨테이너는 `pointer-events: none`, 말풍선만 `auto`).
+  - 펫 영역의 빈 곳(버튼 박스의 네 모서리, 귀 사이, 몸통 양옆)은 통과한다.
+- 드래그 중(포인터 캡처)에는 interactive를 유지한다.
+- OS 수준 통과(뒤 창이 실제로 눌리는지)는 Playwright로 확인할 수 없어 사용자 검수 항목이다. 브라우저 hit test는 하네스 e2e로 확인한다(11장).
+
+**드래그·클릭·위치**
 - 드래그/클릭: pointerdown 위치 기록 → 이동 거리 < `clickMaxMoveDip`로 pointerup이면 클릭, 아니면 드래그. 드래그 중 메인이 창을 옮기고 end에 위치를 저장한다(6장 `pet:drag`).
-  - 드래그 위치(task-06, `electron/main/petPlacement.ts`의 `dragPosition`): 시작 창 위치 + (지금 포인터 − 시작 포인터). 제한 기준은 **포인터에 가장 가까운 디스플레이**(`screen.getDisplayNearestPoint`)의 workArea이고, 창 전체가 그 안에 들어가게 자른다(`clampToWorkArea`, 창이 workArea보다 크면 왼쪽·위를 맞춤). 저장 값은 `{ x, y, displayId }`(DIP).
-- 위치 복원(`restorePosition`): 저장 위치의 창 사각형이 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 workArea 오른쪽 아래, 여백 16 DIP). **겹치면 가장 많이 겹치는 디스플레이의 workArea 안으로 잘라서** 쓴다(일부가 화면 밖에 걸리지 않게, task-06).
-- 말풍선 (순수 로직 `src/windows/pet/balloonModel.ts`):
-  - 일반 실행(DEC-016): 말풍선 1개. 표시 중 새 알림 → 줄 추가, 표시 시간 재시작. 줄 순서는 도착 순. **같은 습관이 다시 오면 줄을 늘리지 않고 그 줄만 갱신**한다(이벤트 id·확신도, 자리는 그대로, task-06).
-  - 개발 모드(DEC-030): 습관마다 1개, 최대 3개. 펫 바로 위부터 위로 쌓고 간격 8 DIP. 위에서 아래로 confidence 내림차순(같으면 먼저 온 것이 위). 같은 습관이 다시 오면 그 말풍선 갱신(확신도·이벤트·표시 시간) 후 다시 정렬. 새 습관이 와서 `maxStacked`(3)를 넘으면 **가장 먼저 온 말풍선(order가 가장 작은 것)을 뺀다**(새로 온 것은 남긴다, task-06). 말풍선마다 타이머·hover 유지. "아니에요" 버튼 → 그 말풍선을 바로 닫고(`dismiss`) `dev:falsePositive`(응답을 기다리지 않음, 결과는 콘솔 로그).
+- 위치 계산은 순수 함수(`electron/main/petPlacement.ts`, Electron import 없음)로 한다. 기준은 **펫 위치**(펫 영역 왼쪽 위, DIP)다. 창 위치는 펫 위치와 방향에서 나온다.
+  - `placementFor(petY, workArea)`: 펫 위 말풍선 자리(`windowDip.height − petAreaDip`)가 workArea 위쪽 안에 들어가면 `'above'`, 아니면 `'below'`. 식: `petY − (windowDip.height − petAreaDip) ≥ workArea.y` 이면 `'above'`.
+  - `windowFromPet(pet, placement)`: `above`면 창 = (pet.x, pet.y − (windowDip.height − petAreaDip)), `below`면 창 = (pet.x, pet.y)(펫이 창 맨 위).
+  - `placePet(pet, workArea) → { window: Point; placement: PetPlacement; pet: Point }`: 방향을 정하고 → 창 위치를 만들고 → **창 전체를 workArea 안으로 자른다**(`clampToWorkArea`, 지금 규칙 그대로, 창이 workArea보다 크면 왼쪽·위를 맞춤) → 자른 창에서 실제 펫 위치를 다시 계산해 돌려준다.
+  - 그래서 `above`면 창 위쪽이 workArea 위쪽 끝에 닿을 때 펫은 그보다 200 DIP 아래가 한계지만, `below`면 펫이 창 맨 위에 있으므로 **펫도 workArea 맨 위까지** 갈 수 있다. 아래쪽 끝은 두 방향 모두 창 아래가 workArea 아래에 닿을 때까지다.
+  - 펫 위치가 경계를 지날 때 펫 자체는 포인터를 그대로 따라가고(펫 위치는 연속), 창만 200 DIP 옮겨지며 말풍선이 반대편으로 간다.
+- 드래그 위치(`dragPosition`): 시작 **펫 위치** + (지금 포인터 − 시작 포인터)를 `placePet`에 넣는다. workArea는 **포인터에 가장 가까운 디스플레이**(`screen.getDisplayNearestPoint`)의 것. move·end마다 다시 계산하고, 방향이 바뀌면 그 자리에서 `pet:layout`을 보낸다(창 이동과 같은 처리 안에서. 한 프레임 깜박임은 받아들인다). 저장 값은 `placePet`이 돌려준 실제 펫 위치 `{ x, y, displayId }`(DIP).
+- 위치 복원(`restorePosition`): 저장된 펫 위치의 **펫 영역 사각형**(창 너비 × `petAreaDip`)이 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 workArea 오른쪽 아래에 **창**이 여백 16 DIP로 붙는 자리, 방향 `above`). 겹치면 가장 많이 겹치는 디스플레이의 workArea로 `placePet`을 적용한다(방향 결정과 제한이 드래그와 같다). 복원 결과의 방향은 펫 창 로드 때 `pet:layout`으로 보낸다.
+
+**말풍선** (순수 로직 `src/windows/pet/balloonModel.ts`)
+  - 일반 실행(DEC-016): 말풍선 1개. 표시 중 새 알림 → 줄 추가, 표시 시간 재시작. 줄 순서는 도착 순. **같은 습관이 다시 오면 줄을 늘리지 않고 그 줄만 갱신**한다(이벤트 id·확신도, 자리는 그대로, task-06). "일반 실행"은 devMode 꺼짐을 뜻한다(개발 실행 + 스위치 꺼짐 포함, DEC-051).
+  - 개발 모드(DEC-030, devMode 켬): 습관마다 1개, 최대 3개, 간격 8 DIP. `balloonModel`이 돌려주는 목록 순서는 confidence 내림차순(같으면 먼저 온 것이 앞)이고 방향과 상관없이 같다. 같은 습관이 다시 오면 그 말풍선 갱신(확신도·이벤트·표시 시간) 후 다시 정렬. 새 습관이 와서 `maxStacked`(3)를 넘으면 **가장 먼저 온 말풍선(order가 가장 작은 것)을 뺀다**(새로 온 것은 남긴다, task-06). 말풍선마다 타이머·hover 유지. "아니에요" 버튼 → 그 말풍선을 바로 닫고(`dismiss`) `dev:falsePositive`(응답을 기다리지 않음, 결과는 콘솔 로그).
+  - 방향별 배치(DEC-050):
+    - `above`: 말풍선을 펫 바로 위부터 위로 쌓는다. 화면 위에서 아래로 목록 순서(확신도 높은 것이 맨 위, DEC-030 그대로). 꼬리는 **펫에 가장 가까운 말풍선**(맨 아래)에 붙고 아래(펫 쪽)를 향한다.
+    - `below`: 말풍선을 펫 바로 아래부터 아래로 쌓는다. **확신도가 높은 말풍선이 펫에 가장 가깝게**(펫 쪽부터 내림차순) 온다. 펫이 위에 있으므로 화면 위에서 아래로도 목록 순서와 같다. 꼬리는 펫에 가장 가까운 말풍선(맨 위)에 붙고 **위**(펫 쪽)를 향한다.
+    - 일반 실행의 말풍선 1개도 같은 규칙(위/아래, 꼬리 방향)을 따른다.
+    - 말풍선이 떠 있는 동안 방향이 바뀌면 말풍선 상태(목록·타이머·hover)는 그대로 두고 배치만 바꾼다.
+  - devMode가 바뀌면(`devMode:changed`) 떠 있는 말풍선을 모두 지우고(`emptyBalloons`) 새 모드로 시작한다(일반 ↔ 개발 모양이 섞이지 않게).
   - hover(DEC-020): 마우스를 올린 말풍선은 사라지지 않는다. **마우스를 떼면 그때부터 표시 시간(`balloonMs`)을 다시 센다**(`setHover`, task-06).
-  - DOM: `data-balloon-count`, 말풍선마다 `data-habit`, `data-confidence`.
+  - DOM: 루트 `data-balloon-count`, `data-placement`, `data-dev="true|false"`(**devMode** 값, 개발 실행 여부가 아님), 말풍선마다 `data-habit`, `data-confidence`. 꼬리가 붙은 말풍선은 `data-tail="down|up"`.
+- **"DEV" 표시**(DEC-051): devMode가 켜져 있으면 펫 영역에 작은 "DEV" 글자 표시(`data-testid="dev-badge"`)를 붙인다. 꺼져 있으면 요소를 그리지 않는다. 문구 "DEV"는 `advice.ts`에 둔다. hit 대상이 아니다. 펫 창은 `devMode:get`으로 시작값을 읽고 `devMode:changed`를 구독한다.
 
 > **알려진 한계 (task-06, 그대로 둠)**
 > - "아니에요"의 `dev:snapshot` 요청에는 타임아웃이 없다. 감지 창이 살아 있는데 응답하지 않으면 `dev:falsePositive`가 끝나지 않는다(감지 창이 없거나 destroyed되면 빈 프레임으로 끝난다).
@@ -493,7 +551,12 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 일반 창(약 960×720 DIP). 펫 클릭 시 열기, 이미 열려 있으면 `show()` + `focus()`. 첫 실행이면 자동으로 열고 `firstRunDone=true`.
 
 위에서 아래 순서:
-1. **상태 바**: 모델 상태(로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중), fps, 시작·정지 버튼, 얼굴 미인식 안내 1줄.
+1. **상태 바**: 모델 상태(로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중), fps, 시작·정지 버튼, 얼굴 미인식 안내 1줄, **개발 모드 스위치**(DEC-051).
+   - 스위치는 개발 실행(`api.devBuild`)일 때만 그린다. 설치본에는 요소 자체가 없다.
+   - DOM: `data-testid="dev-mode-switch"`(체크박스 또는 `role="switch"`, 접근 가능한 이름은 `advice.ts`의 문구 "개발 모드"), 상태는 `data-dev-mode="on|off"`. 기본 `off`(앱을 켤 때마다, 저장 안 함).
+   - 바꾸면 `devMode:set`을 부르고, 화면 값은 응답과 `devMode:changed`로 받은 값으로 정한다(낙관적 갱신 안 함).
+   - 좌표 녹화 도구 버튼(`dev:openRecorder`)은 devMode가 켜져 있을 때만 보인다.
+   - 세션 중에도 바꿀 수 있다. 세션·판정·기록에는 영향이 없다(말풍선 모양, 링 버퍼, "아니에요"만 바뀐다).
 2. **감지 모드**: 전체/선택 라디오, 선택 시 습관 체크박스 3개. 선택 0개면 시작 버튼 비활성 + 안내. 세션 중 변경 즉시 반영(새 구간).
 3. **오늘 현황**: 습관별 오늘 횟수 카드 3개(감지하지 않은 습관은 "감지 안 함" 표시). "감지 안 함"은 그날 기록이 아니라 **현재 설정**(`effectiveHabits(detectionMode, selectedHabits)`, 설정을 읽기 전에는 3개 모두 감지)으로 정한다(`TodayCards.tsx`, task-06). DOM: `data-testid="today-<habit>"`, `data-count`, `data-detecting`.
 4. **리포트**: 기간 탭(오늘/최근 7일). 습관별 횟수·총 지속 시간·1회 평균 막대 차트와 표(시간당 횟수 포함, 감지 시간 0이면 "감지 안 함"), 시간대 타임라인(0~23시 1시간 막대, 습관별 색). 오늘 세션 목록(최근 것 먼저) → 선택하면 `report.sessionBucketMinutes`(5분) 단위 타임라인. **시간대 타임라인과 세션 목록은 탭과 상관없이 오늘 기준**이고(`todayData`), 탭은 표·막대 차트의 기간만 바꾼다(`ReportPanel.tsx`, task-06).
@@ -623,6 +686,21 @@ task-06에서 정한 세부(`src/report/index.ts`, `electron/main/ipc.ts`의 `se
 - 하네스 전용 픽스처 `harness/chinrest-and-nail`(1.2)은 e2e에서만 쓰고 혼동 행렬(9.2)에는 넣지 않는다.
 - Electron smoke의 외부 요청 차단 확인 방법은 1.3(DEC-035)을 본다.
 - 브라우저 하네스는 감지·펫·대시보드 컴포넌트를 한 페이지에 띄우고 `src/shared/api.ts`의 메모리 구현으로 연결한다.
+
+### 11.1 task-06 검수 반영 테스트 (lesson 003, DEC-050, DEC-051)
+e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로, task 끝 전체 e2e 1회 안에서 돈다. Electron smoke는 늘리지 않는다(WORKFLOW 7).
+
+| 근거 | 종류 | 확인 내용 |
+|---|---|---|
+| lesson 003 Prevention | e2e 하네스 | 펫 버튼(`.pet`) 박스의 **네 모서리 근처 점**(각 모서리에서 안쪽으로 몇 DIP)에서 `document.elementFromPoint(x, y)?.closest('[data-interactive]')`가 `null`. **몸통 중심**은 `[data-interactive]` 안. **그림자 위 점**은 `null`. 말풍선이 떠 있을 때 **말풍선 자리의 빈 영역**(`above`면 말풍선 위쪽, 쌓인 말풍선 사이 간격)은 `null`, 말풍선 안 점은 `[data-interactive]` 안 |
+| DEC-050 | unit (`tests/unit/petPlacement.test.ts`) | `placementFor`: 경계 바로 위·정확히 경계·바로 아래(`petY − 200`이 workArea.y보다 1 작음/같음/1 큼). `placePet`: `above`/`below` 창 위치, 창 전체가 workArea 안(clamp), `below`에서 펫 y = workArea.y 가능, `above`에서 펫 최소 y = workArea.y + 200, 아래쪽 끝 clamp, workArea가 창보다 작을 때 왼쪽·위 맞춤, 경계를 넘을 때 펫 위치 연속. `dragPosition`: 위로 끌어 경계를 지나면 방향이 `below`로 바뀜. `restorePosition`: 겹침 없음 → 기본 위치(`above`), 저장 위치가 화면 맨 위 → `below`, 다중 디스플레이에서 가장 많이 겹치는 디스플레이 선택. 숫자는 `thresholds`에서 읽는다 |
+| DEC-050 | unit (`tests/unit/balloonModel.test.ts`) | 개발 모드 목록 순서가 confidence 내림차순(같으면 먼저 온 것)이고 방향과 무관함. 펫에 가장 가까운 말풍선 = `above`면 목록 마지막, `below`면 목록 첫째(배치 헬퍼를 순수 함수로 두면 그것을 테스트, 예: `nearestToPet(list, placement)`) |
+| DEC-050 | e2e 하네스 | 하네스에서 펫 방향을 `below`로 바꾸는 방법(하네스 메모리 api가 `pet:layout`을 흉내, 예: `?placement=below` 쿼리)으로 `data-placement="below"` → 알림 뒤 말풍선이 펫 아래에 있고(말풍선 top ≥ 펫 bottom) 꼬리 말풍선의 `data-tail="up"` |
+| DEC-051 | unit (`tests/unit/devMode.test.ts`) | `createDevModeState(false)`(설치본): 시작 false, `set(true)` 뒤에도 false, 변경 알림 없음. `createDevModeState(true)`: 시작 false, `set(true)` → true·알림 1회, 같은 값 다시 set → 알림 없음 |
+| DEC-051 | e2e 하네스 | `?devBuild=1&mock=<손톱 양성>&fast=1`: 스위치 `data-dev-mode="off"`, `dev-badge` 없음, 펫 `data-dev="false"` → 알림 뒤 일반 말풍선이고 `false-positive` 버튼 없음 → 스위치 켬 → `data-dev-mode="on"`, `dev-badge` 보임, 다음 알림은 개발 말풍선(확신도 표시 + "아니에요"). `?dev=1`은 시작부터 켜짐, 쿼리가 없으면 스위치 없음 |
+| DEC-051 | static/unit | 설치본 조건: preload가 `api.dev`·`api.devMode.set`을 devBuild일 때만 노출하는지(코드 읽기, reviewer), 메인 dev 핸들러가 devMode 꺼짐이면 `notDev`를 돌려주는지(핸들러 판단을 순수 함수로 빼면 unit, 아니면 reviewer 코드 확인) |
+
+- 펫 창의 OS 수준 클릭 통과와 실제 드래그로 화면 맨 위까지 가는지는 사용자 검수 항목이다(Playwright로 확인 불가).
 
 ---
 
