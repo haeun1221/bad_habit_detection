@@ -3,6 +3,7 @@
 // task-01: pet.click. task-02: detector.status, 개발 모드 전용 dev(녹화 도구).
 // task-05: settings, session, detector.onControl|event|alert, records.clear. 메모리 구현은 메인과 같은 세션 흐름(sessionController)을 쓴다.
 // task-06: pet.drag|mouseRegion|onAlert, detector.faceNotice, faceNotice.onChanged, report.get, dev.falsePositive|onSnapshotRequest.
+// task-06 검수 반영: pet.onLayout(DEC-050), devBuild(이전 isDev)·devMode.get|set|onChanged(DEC-051).
 import { buildFalsePositiveFixture } from '../dev/falsePositive';
 import { rangeBounds } from '../report/index';
 import { createSessionController } from '../session/sessionController.pure';
@@ -15,12 +16,13 @@ import type {
   DetectorStatusPayload,
   FalsePositivePayload,
   PetDragPayload,
+  PetLayoutPayload,
   PetMouseRegionPayload,
   ReportGetPayload,
   SaveFixtureResult,
   SessionStatePayload,
 } from './ipc';
-import type { FaceNoticeReason, Fixture, Frame, HabitEvent, Session, Settings } from './types';
+import type { FaceNoticeReason, Fixture, Frame, HabitEvent, PetPlacement, Session, Settings } from './types';
 
 export interface DevApi {
   /** dev:openRecorder — 좌표 녹화 도구 창 열기 */
@@ -39,8 +41,16 @@ export type Unsubscribe = () => void;
 export interface Api {
   /** 'electron' | 'memory' — 어떤 구현인지 */
   readonly kind: 'electron' | 'memory';
-  /** 개발 모드 여부 (SPEC 1.1) */
-  readonly isDev: boolean;
+  /** 개발 실행(devBuild) 여부. 앱 실행 동안 고정 (SPEC 1.1, DEC-051). 개발 모드(스위치)는 devMode */
+  readonly devBuild: boolean;
+  readonly devMode: {
+    /** devMode:get — 개발 모드 지금 값 (설치본은 늘 false) */
+    get(): Promise<boolean>;
+    /** devMode:changed */
+    onChanged(cb: (on: boolean) => void): Unsubscribe;
+    /** devMode:set — 대시보드 스위치. 결과는 바뀐 뒤 값. 개발 실행에서만 있다 */
+    set?(on: boolean): Promise<boolean>;
+  };
   readonly pet: {
     /** pet:click — 대시보드 열기/포커스 */
     click(): void;
@@ -50,6 +60,8 @@ export interface Api {
     mouseRegion(payload: PetMouseRegionPayload): void;
     /** pet:alert — 말풍선 알림 */
     onAlert(cb: (payload: AlertPayload) => void): Unsubscribe;
+    /** pet:layout — 말풍선 방향 (DEC-050). 이미 받은 값이 있으면 구독할 때 한 번 바로 알린다 */
+    onLayout(cb: (payload: PetLayoutPayload) => void): Unsubscribe;
   };
   readonly settings: {
     /** settings:get */
@@ -93,7 +105,7 @@ export interface Api {
     /** records:clear — 세션 기록 전체 삭제 */
     clear(): Promise<void>;
   };
-  /** 개발 모드에서만 있다 (preload가 개발 모드일 때만 노출) */
+  /** 개발 실행에서만 있다 (preload가 개발 실행일 때만 노출). 실제 동작은 메인이 devMode로 막는다 */
   readonly dev?: DevApi;
 }
 
@@ -104,7 +116,12 @@ declare global {
 }
 
 export interface MemoryApiOptions {
-  isDev?: boolean;
+  /** 개발 실행 흉내 (?dev=1 또는 ?devBuild=1) */
+  devBuild?: boolean;
+  /** 개발 모드 시작값 (?dev=1이면 켬). devBuild가 아니면 무시 */
+  devMode?: boolean;
+  /** 메인의 pet:layout 흉내 (?placement=below) */
+  placement?: PetPlacement;
   /** 하네스에서 펫 클릭에 반응할 때 */
   onPetClick?: () => void;
   /** 하네스에서 감지 상태를 받을 때 */
@@ -156,6 +173,19 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
   const control = listeners<DetectorControlPayload>();
   const petAlert = listeners<AlertPayload>();
   const faceNotice = listeners<FaceNoticeReason | null>();
+  const devModeChanged = listeners<boolean>();
+  const devBuild = options.devBuild ?? false;
+  // 메인의 devMode 상태와 같은 동작 (electron/main/devMode.ts): 개발 실행이 아니면 켤 수 없고, 바뀔 때만 알린다
+  let devModeOn = devBuild && options.devMode === true;
+  const setDevMode = (next: boolean): boolean => {
+    const value = devBuild && next === true;
+    if (value !== devModeOn) {
+      devModeOn = value;
+      async(() => devModeChanged.emit(value));
+    }
+    return devModeOn;
+  };
+  const placement: PetPlacement = options.placement ?? 'above';
   const changed = listeners<void>();
   const sessions = new Map<string, Session>();
   const alerts: AlertPayload[] = [];
@@ -166,11 +196,14 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
   const dev: DevApi = {
     openRecorder() {},
     saveFixture(fixture) {
+      if (!devModeOn) return Promise.resolve({ ok: false, error: 'notDev' });
       if (saved.has(fixture.name)) return Promise.resolve({ ok: false, error: 'exists', detail: fixture.name });
       saved.set(fixture.name, fixture);
       return Promise.resolve({ ok: true, path: `memory:${fixture.name}`, frames: fixture.frames.length });
     },
     falsePositive({ eventId, habit }) {
+      // 개발 모드가 꺼져 있으면 오탐 표시·저장 없이 거부 (SPEC 6장)
+      if (!devModeOn) return Promise.resolve({ ok: false, error: 'notDev' });
       // 메인과 같은 순서: 오탐 표시 → 감지 쪽 링 버퍼 스냅샷 → 픽스처 검증·저장(메모리)
       controller.markFalsePositive(eventId);
       changed.emit();
@@ -210,7 +243,12 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
 
   return {
     kind: 'memory',
-    isDev: options.isDev ?? false,
+    devBuild,
+    devMode: {
+      get: () => Promise.resolve(devModeOn),
+      onChanged: (cb) => devModeChanged.add(cb),
+      ...(devBuild ? { set: (on: boolean) => Promise.resolve(setDevMode(on)) } : {}),
+    },
     pet: {
       click() {
         options.onPetClick?.();
@@ -218,6 +256,14 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       drag() {},
       mouseRegion() {},
       onAlert: (cb) => petAlert.add(cb),
+      // 하네스에는 창 이동이 없으므로 방향은 시작값 하나 (메인이 펫 창 로드 때 한 번 보내는 것과 같다)
+      onLayout: (cb) => {
+        let alive = true;
+        async(() => alive && cb({ placement }));
+        return () => {
+          alive = false;
+        };
+      },
     },
     settings: {
       get: () => Promise.resolve(controller.getSettings()),
@@ -265,7 +311,7 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       falsePositives: () => [...falsePositives],
       onChange: (cb) => changed.add(cb),
     },
-    ...(options.isDev ? { dev } : {}),
+    ...(devBuild ? { dev } : {}),
   };
 }
 

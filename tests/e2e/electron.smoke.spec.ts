@@ -2,6 +2,8 @@
 // task-05: userData를 임시 폴더로 격리(BHD_USER_DATA_DIR), 가짜 카메라. 1차 실행(첫 실행 대시보드 자동 열림, 선택 모드 → 시작 →
 // 체크 변경 → 정지 → 구간 2개·endedAt·카메라 꺼짐 → 다시 시작한 채 종료 → endedAt) → 2차 실행(대시보드 자동으로 안 열림, 설정 유지, 펫 클릭).
 // task-06: 빌드본 CSP(DEC-034) 메타 태그가 있고, CSP 아래에서 실제 모델이 로드된다(위반 콘솔 0). 펫 드래그 → workArea 제한 → 위치 저장 → 재실행 시 같은 위치.
+// task-06 검수 반영: 개발 실행(빌드본을 electron .으로 띄움 = 미패키지)에서 개발 모드 스위치는 기본 꺼짐 → 켜면 펫 DEV 표시·녹화 도구 버튼,
+//   끄면 열려 있던 녹화 도구 창이 닫힌다(DEC-051). 드래그로 펫을 맨 위로 끌면 말풍선 방향이 below(DEC-050).
 // 실행 전에 electron-vite build가 필요하다 (npm run test:e2e가 먼저 빌드한다).
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { thresholds } from '../../src/config/thresholds';
@@ -16,11 +18,18 @@ import { join } from 'node:path';
 
 let app: ElectronApplication;
 
-function findPage(name: 'detector' | 'pet' | 'dashboard'): Page | undefined {
+type PageName = 'detector' | 'pet' | 'dashboard';
+
+function findPage(name: PageName): Page | undefined {
   return app.windows().find((p) => p.url().includes(`/windows/${name}/`));
 }
 
-async function waitPage(name: 'detector' | 'pet' | 'dashboard'): Promise<Page> {
+/** 녹화 도구 창 수 (src/dev/recorder) */
+function recorderCount(): Promise<number> {
+  return app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().includes('/dev/recorder/')).length);
+}
+
+async function waitPage(name: PageName): Promise<Page> {
   await expect.poll(() => findPage(name)?.url() ?? null).not.toBeNull();
   return findPage(name)!;
 }
@@ -204,9 +213,9 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
     require: typeof (globalThis as { require?: unknown }).require,
     process: typeof (globalThis as { process?: unknown }).process,
     apiKind: window.api?.kind,
-    isDev: window.api?.isDev,
+    devBuild: window.api?.devBuild,
   }));
-  expect(renderer).toEqual({ require: 'undefined', process: 'undefined', apiKind: 'electron', isDev: true });
+  expect(renderer).toEqual({ require: 'undefined', process: 'undefined', apiKind: 'electron', devBuild: true });
 
   // 대시보드는 처음에 없다 → 펫 클릭으로 열린다
   expect(findPage('dashboard')).toBeUndefined();
@@ -227,6 +236,30 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
   expect(again.visible).toBe(true);
   // OS 포커스는 Windows 전경 잠금 정책에 따라 달라질 수 있어 기록만 한다
   test.info().annotations.push({ type: 'dashboard-focused-after-second-click', description: String(again.focused) });
+
+  // 개발 모드 스위치 (DEC-051): 개발 실행이라 보이고 기본 꺼짐. 펫 DEV 표시·녹화 도구 버튼 없음
+  const sw = dashboard.getByTestId('dev-mode-switch');
+  await expect(sw).toHaveAttribute('data-dev-mode', 'off');
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-dev', 'false');
+  await expect(pet.getByTestId('dev-badge')).toHaveCount(0);
+  await expect(dashboard.getByTestId('open-recorder')).toHaveCount(0);
+  await expect(detector.locator('body')).toHaveAttribute('data-dev-mode', 'off');
+  // 켬 → 모든 창에 알림: 펫 DEV 표시, 감지 창 개발 모드, 녹화 도구 버튼
+  await sw.click();
+  await expect(sw).toHaveAttribute('data-dev-mode', 'on');
+  await expect(pet.getByTestId('dev-badge')).toBeVisible();
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-dev', 'true');
+  await expect(detector.locator('body')).toHaveAttribute('data-dev-mode', 'on');
+  await dashboard.getByTestId('open-recorder').click();
+  await expect.poll(recorderCount).toBe(1);
+  // 끔 → 녹화 도구 창이 닫히고 일반 실행과 같아진다
+  await sw.click();
+  await expect(sw).toHaveAttribute('data-dev-mode', 'off');
+  await expect.poll(recorderCount).toBe(0);
+  await expect(pet.getByTestId('dev-badge')).toHaveCount(0);
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-dev', 'false');
+  await expect(detector.locator('body')).toHaveAttribute('data-dev-mode', 'off');
+  await expect(dashboard.getByTestId('open-recorder')).toHaveCount(0);
 });
 
 test('외부 네트워크 요청은 메인 프로세스가 cancel한다 (DEC-035)', async () => {
@@ -257,9 +290,12 @@ test('외부 네트워크 요청은 메인 프로세스가 cancel한다 (DEC-035
 test('펫 드래그 (task-06): 창 전체가 workArea 안으로 제한되고, 끝에 위치 저장 → 재실행 시 같은 위치', async () => {
   const pet = await waitPage('pet');
   await expect(pet.getByTestId('pet')).toBeVisible();
+  // 기본 위치(오른쪽 아래)는 말풍선이 펫 위 (DEC-050)
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-placement', 'above');
   const before = (await windowInfo('pet'))!;
   const size = thresholds.pet.windowDip;
-  // 펫 가운데에서 잡아 위·왼쪽으로 아주 멀리 끈다 → 포인터에 가장 가까운 디스플레이 workArea의 왼쪽 위에 붙는다
+  // 펫 가운데에서 잡아 위·왼쪽으로 아주 멀리 끈다 → 포인터에 가장 가까운 디스플레이 workArea의 왼쪽 위에 붙는다.
+  // 펫이 화면 맨 위라 말풍선 자리가 모자라므로 below: 펫이 창 맨 위이고 창 위치 = 펫 위치 (DEC-050)
   const start = { x: before.bounds.x + size.width / 2, y: before.bounds.y + size.height - 60 };
   const far = { x: start.x - 100_000, y: start.y - 100_000 };
   const workArea = await app.evaluate(({ screen }, p) => screen.getDisplayNearestPoint(p).workArea, far);
@@ -274,6 +310,7 @@ test('펫 드래그 (task-06): 창 전체가 workArea 안으로 제한되고, �
   await expect.poll(() => readSettings()?.petPosition ?? null).toMatchObject({ x: workArea.x, y: workArea.y });
   const moved = (await windowInfo('pet'))!;
   expect({ x: moved.bounds.x, y: moved.bounds.y }).toEqual({ x: workArea.x, y: workArea.y });
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-placement', 'below');
   expect({ width: moved.content.width, height: moved.content.height }).toEqual({ width: size.width, height: size.height });
 
   // 조금만 끌면(오른쪽 아래로 40 DIP) 그만큼 움직인다
@@ -288,10 +325,12 @@ test('펫 드래그 (task-06): 창 전체가 workArea 안으로 제한되고, �
   const saved = { x: workArea.x + 40, y: workArea.y + 40 };
   await expect.poll(() => readSettings()?.petPosition ?? null).toMatchObject(saved);
 
-  // 재실행: 저장한 위치에 펫 창
+  // 재실행: 저장한 위치에 펫 창, 방향도 같은 규칙(below)으로 복원. 개발 모드는 저장하지 않으므로 다시 꺼짐
   await app.close();
   app = await launch();
   const again = await waitPage('pet');
   await expect(again.getByTestId('pet')).toBeVisible();
   await expect.poll(async () => (await windowInfo('pet'))?.bounds ?? null).toMatchObject(saved);
+  await expect(again.getByTestId('pet-view')).toHaveAttribute('data-placement', 'below');
+  await expect(again.getByTestId('pet-view')).toHaveAttribute('data-dev', 'false');
 });

@@ -2,6 +2,7 @@
 // 핸들러는 task마다 추가한다. 구현: pet:click(task-01), detector:status, dev:openRecorder, dev:saveFixture(task-02),
 // settings:*, session:*, detector:control|event|alert, pet:alert(보내기만), records:clear(task-05).
 // task-06: pet:alert(펫 구독), pet:drag, pet:mouseRegion, detector:faceNotice, report:get, dev:falsePositive, dev:snapshot.
+// task-06 검수 반영: pet:layout(DEC-050), devMode:get|set|changed(DEC-051).
 import type {
   FaceNoticeReason,
   Habit,
@@ -12,9 +13,10 @@ import type {
   Settings,
   Fixture,
   Frame,
+  PetPlacement,
 } from './types';
 
-/** 메인이 개발 모드를 preload에 알리는 명령줄 인자 (SPEC 1.1, webPreferences.additionalArguments) */
+/** 메인이 개발 실행(devBuild)을 preload에 알리는 명령줄 인자 (SPEC 1.1, webPreferences.additionalArguments) */
 export const DEV_ARG = '--bhd-dev';
 
 export const IPC = {
@@ -35,6 +37,10 @@ export const IPC = {
   petDrag: 'pet:drag',
   petClick: 'pet:click',
   petMouseRegion: 'pet:mouseRegion',
+  petLayout: 'pet:layout',
+  devModeGet: 'devMode:get',
+  devModeSet: 'devMode:set',
+  devModeChanged: 'devMode:changed',
   devFalsePositive: 'dev:falsePositive',
   devSnapshot: 'dev:snapshot',
   devOpenRecorder: 'dev:openRecorder',
@@ -81,6 +87,11 @@ export interface PetMouseRegionPayload {
   interactive: boolean;
 }
 
+/** pet:layout — 말풍선 방향 (DEC-050) */
+export interface PetLayoutPayload {
+  placement: PetPlacement;
+}
+
 export interface FalsePositivePayload {
   eventId: string;
   habit: Habit;
@@ -105,6 +116,10 @@ export interface InvokeChannels {
   'session:start': { req: void; res: boolean };
   'session:stop': { req: void; res: void };
   'session:get': { req: void; res: SessionStatePayload };
+  /** 개발 모드(devMode) 지금 값. 설치본은 늘 false (DEC-051) */
+  'devMode:get': { req: void; res: boolean };
+  /** 대시보드 스위치. 결과는 바뀐 뒤 값 (개발 실행이 아니거나 대시보드가 아니면 바꾸지 않음) */
+  'devMode:set': { req: boolean; res: boolean };
   /** 개발 모드 "아니에요": 이벤트 오탐 표시 + 링 버퍼 스냅샷 저장. 결과는 스냅샷 저장 결과 (task-06) */
   'dev:falsePositive': { req: FalsePositivePayload; res: SaveFixtureResult };
   /** 녹화 도구 → 메인: tests/fixtures/recorded/에 저장 (개발 모드 전용, task-02) */
@@ -135,6 +150,10 @@ export interface PushChannels {
   'detector:control': DetectorControlPayload;
   'detector:faceNotice': FaceNoticeReason | null;
   'pet:alert': AlertPayload;
+  /** 메인 → 펫: 말풍선 방향 (펫 창 로드 때 한 번, 바뀔 때만 다시, DEC-050) */
+  'pet:layout': PetLayoutPayload;
+  /** 메인 → 모든 창: 개발 모드 변경 (DEC-051) */
+  'devMode:changed': boolean;
   /** 메인 → 감지 창: 링 버퍼 스냅샷 요청 (개발 모드 전용, task-06) */
   'dev:snapshot': SnapshotRequestPayload;
 }

@@ -4,8 +4,10 @@
 // - 개발 모드(DEC-030): 습관마다 말풍선 1개, 최대 maxStacked개. 배열 순서 = 위에서 아래(확신도 내림차순, 같으면 먼저 온 것이 위).
 //   같은 습관이 다시 오면 그 말풍선을 갱신(확신도·이벤트·타이머)하고 다시 정렬한다. 말풍선마다 타이머가 따로 돈다.
 // - 마우스를 올린 말풍선은 사라지지 않는다(DEC-020). 마우스가 떠나면 그때부터 표시 시간을 다시 센다.
+// - 방향(DEC-050): 목록 순서는 방향과 상관없이 같고, 화면 위에서 아래로 그린다(확신도 높은 것이 화면 위쪽).
+//   above면 목록 마지막이, below면 목록 첫째가 펫에 가장 가깝고 꼬리가 붙는다(nearestToPet).
 import type { AlertPayload } from '../../shared/ipc';
-import type { Habit } from '../../shared/types';
+import type { Habit, PetPlacement } from '../../shared/types';
 
 export interface BalloonLine {
   habit: Habit;
@@ -126,4 +128,9 @@ export function dismiss(state: BalloonState, key: string): BalloonState {
 export function nextExpiry(state: BalloonState): number | null {
   const times = state.balloons.filter((b) => !b.hovered).map((b) => b.expiresAt);
   return times.length > 0 ? Math.min(...times) : null;
+}
+
+/** 펫에 가장 가까운 말풍선(꼬리가 붙는 것): above면 목록 마지막(펫 바로 위), below면 목록 첫째(펫 바로 아래). 없으면 null */
+export function nearestToPet<T>(list: readonly T[], placement: PetPlacement): T | null {
+  return (placement === 'above' ? list.at(-1) : list[0]) ?? null;
 }

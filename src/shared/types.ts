@@ -84,10 +84,13 @@ export interface Settings {
   version: 1;
   detectionMode: 'all' | 'selected';
   selectedHabits: Habit[];
-  /** DIP */
+  /** DIP. DEC-050부터 펫 영역의 왼쪽 위(창 왼쪽 위가 아님, SPEC 8.2) */
   petPosition: { x: number; y: number; displayId: number } | null;
   firstRunDone: boolean;
 }
+
+/** 말풍선이 펫 위(normal) / 아래(flipped). 메인이 정해 pet:layout으로 알린다 (DEC-050, SPEC 8.2) */
+export type PetPlacement = 'above' | 'below';
 
 /** 공급자 상태 (SPEC 4.1). gpu-failed-cpu = GPU 생성 실패 후 CPU로 준비됨(사용 가능) */
 export type ProviderStatus = 'loading' | 'ready' | 'gpu-failed-cpu' | 'error';

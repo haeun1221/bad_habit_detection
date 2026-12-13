@@ -2,16 +2,29 @@
 // task-01: pet:click. task-02: detector:status(마지막 값 보관), 개발 모드 전용 dev:openRecorder, dev:saveFixture(녹화 도구).
 // task-05: settings:get|set, session:start|stop|get, detector:status|event|alert → 세션 흐름(sessionHost), records:clear.
 // task-06: pet:drag|mouseRegion, detector:faceNotice(→ 대시보드), report:get, 개발 모드 dev:falsePositive(+ dev:snapshot 요청·응답).
+// task-06 검수 반영(DEC-051): devMode:get|set|changed. dev 핸들러 등록은 개발 실행(isDevBuild) 기준, 실제 동작은 개발 모드(isDevModeOn) 기준.
+//   개발 모드가 꺼지면 녹화 도구 창을 닫는다.
 import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { buildFalsePositiveFixture } from '../../src/dev/falsePositive';
 import { addLocalDays, rangeBounds, startOfLocalDay } from '../../src/report/index';
 import { withCurrentSession } from '../../src/session/sessionRecord.pure';
 import { IPC, type DetectorStatusPayload, type InvokeChannels, type PushChannels, type SendChannels } from '../../src/shared/ipc';
 import type { FaceNoticeReason, Frame, Session } from '../../src/shared/types';
+import { getDevModeState, isDevBuild, isDevModeOn, rejectUnlessDevMode } from './devMode';
 import { saveFalsePositiveFixture, saveRecordedFixture } from './fixtureStore';
 import { getSessionController, getStore } from './sessionHost';
 import { localDateKey } from './store';
-import { getWindow, isDevMode, movePet, onDashboardLoaded, openDashboard, openRecorder, setPetInteractive, type WindowName } from './windows';
+import {
+  allWindows,
+  closeRecorder,
+  getWindow,
+  movePet,
+  onDashboardLoaded,
+  openDashboard,
+  openRecorder,
+  setPetInteractive,
+  type WindowName,
+} from './windows';
 
 function onSend<C extends keyof SendChannels>(
   channel: C,
@@ -52,6 +65,8 @@ let snapshotSeq = 0;
 const snapshotWaiters = new Map<number, (frames: Frame[]) => void>();
 
 function requestSnapshot(): Promise<Frame[]> {
+  // 개발 모드가 꺼져 있으면 요청하지 않는다 (SPEC 6장)
+  if (!isDevModeOn()) return Promise.resolve([]);
   const detector = getWindow('detector');
   if (!detector || detector.webContents.isDestroyed()) return Promise.resolve([]);
   const requestId = ++snapshotSeq;
@@ -146,12 +161,26 @@ export function registerIpc(): void {
     return sessionsFor(payload?.range === '7d' ? '7d' : 'today');
   });
 
-  // 개발 모드가 아니면 개발 채널(녹화 도구, "아니에요")을 아예 등록하지 않는다
-  if (!isDevMode()) return;
+  // ---- 개발 모드 스위치 (DEC-051): 상태는 메인이 들고 모든 창에 알린다 ----
+  const devMode = getDevModeState();
+  onInvoke(IPC.devModeGet, async () => devMode.get());
+  onInvoke(IPC.devModeSet, async (event, on) => (isFrom(event, 'dashboard') ? devMode.set(on === true) : devMode.get()));
+  devMode.onChange((on) => {
+    if (!on) closeRecorder();
+    for (const win of allWindows()) {
+      if (!win.webContents.isDestroyed()) win.webContents.send(IPC.devModeChanged, on);
+    }
+  });
 
-  // 개발 모드 "아니에요" (DEC-021, DEC-030): 오탐 표시 → 감지 창 링 버퍼 3초 → tests/fixtures/false-positives/에 저장
+  // 개발 실행이 아니면(설치본) 개발 채널(녹화 도구, "아니에요")을 아예 등록하지 않는다
+  if (!isDevBuild()) return;
+
+  // 개발 모드 "아니에요" (DEC-021, DEC-030): 오탐 표시 → 감지 창 링 버퍼 3초 → tests/fixtures/false-positives/에 저장.
+  // 개발 모드가 꺼져 있으면 오탐 표시·저장 없이 notDev
   onInvoke(IPC.devFalsePositive, async (event, payload) => {
     if (!isFrom(event, 'pet')) return { ok: false, error: 'notDev' };
+    const rejected = rejectUnlessDevMode(isDevModeOn());
+    if (rejected) return rejected;
     getSessionController().markFalsePositive(payload.eventId);
     const frames = await requestSnapshot();
     const fixture = buildFalsePositiveFixture({ habit: payload.habit, eventId: payload.eventId, frames, now: Date.now() });
@@ -166,11 +195,15 @@ export function registerIpc(): void {
 
   onSend(IPC.devOpenRecorder, (event) => {
     if (event.sender !== getWindow('dashboard')?.webContents) return;
+    // 개발 모드가 꺼져 있으면 무시 (openRecorder 안에서도 확인한다)
+    if (!isDevModeOn()) return;
     openRecorder();
   });
 
   onInvoke(IPC.devSaveFixture, async (event, fixture) => {
     if (event.sender !== getWindow('recorder')?.webContents) return { ok: false, error: 'notDev' };
+    const rejected = rejectUnlessDevMode(isDevModeOn());
+    if (rejected) return rejected;
     // 개발 실행(electron-vite dev / electron .)에서 getAppPath()는 package.json이 있는 프로젝트 루트다
     return saveRecordedFixture(app.getAppPath(), fixture);
   });

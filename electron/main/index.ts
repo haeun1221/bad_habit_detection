@@ -5,11 +5,12 @@ import { app, session } from 'electron';
 import { registerIpc } from './ipc';
 import { installNetGuard } from './netGuard';
 import { initSessionHost, shutdownSessionHost } from './sessionHost';
-import { createDetectorWindow, createPetWindow, openDashboard, setDevMode } from './windows';
+import { initDevMode } from './devMode';
+import { createDetectorWindow, createPetWindow, openDashboard } from './windows';
 
-// SPEC 1.1
-const isDev = !app.isPackaged || process.argv.includes('--dev');
-setDevMode(isDev);
+// SPEC 1.1, DEC-051: 개발 실행(devBuild)은 실행 동안 고정. 개발 모드(스위치)는 기본 꺼짐이고 저장하지 않는다
+const devBuild = !app.isPackaged || process.argv.includes('--dev');
+initDevMode(devBuild);
 
 // e2e가 사용자의 실제 기록을 건드리지 않게 userData를 임시 폴더로 바꾼다(ready 전에 정해야 한다).
 // 설치본(app.isPackaged)에서는 환경변수를 무시한다: 외부에서 기록 위치를 바꾸지 못하게 한다.
@@ -18,10 +19,10 @@ if (userDataOverride) app.setPath('userData', userDataOverride);
 
 // 외부 네트워크 차단 (DEC-035): 새로 만들어지는 모든 세션과 기본 세션
 const devOrigin = process.env['ELECTRON_RENDERER_URL'] ?? null;
-app.on('session-created', (s) => installNetGuard(s, devOrigin, isDev));
+app.on('session-created', (s) => installNetGuard(s, devOrigin, devBuild));
 
 void app.whenReady().then(() => {
-  installNetGuard(session.defaultSession, devOrigin, isDev);
+  installNetGuard(session.defaultSession, devOrigin, devBuild);
   const controller = initSessionHost(app.getPath('userData'));
   registerIpc();
   createDetectorWindow();

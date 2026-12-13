@@ -15,13 +15,20 @@ export interface HabitPipeline {
   step(frame: Frame): HabitState[];
 }
 
-export function createHabitPipeline(options: { fast: boolean; habits?: readonly Habit[]; dev?: boolean }): HabitPipeline {
+/** dev: 개발 모드 여부. 함수면 로그를 남길 때마다 지금 값을 읽는다(감지 창: 세션 중 스위치를 바꿀 수 있다, DEC-051) */
+export function createHabitPipeline(options: { fast: boolean; habits?: readonly Habit[]; dev?: boolean | (() => boolean) }): HabitPipeline {
   const th = timing(options.fast);
   const history: FeatureHistory = createFeatureHistory(th);
+  const dev = options.dev;
+  const devOn = typeof dev === 'function' ? dev : () => dev === true;
   const detectors = createHabitDetectors({
     habits: options.habits,
     thresholds: th,
-    onAmbiguousMouth: options.dev ? (t, c) => console.info(devText.ambiguousMouthLog, { t, episodes: c.episodes, frames: c.frames }) : undefined,
+    onAmbiguousMouth: dev
+      ? (t, c) => {
+          if (devOn()) console.info(devText.ambiguousMouthLog, { t, episodes: c.episodes, frames: c.frames });
+        }
+      : undefined,
   });
   return {
     detectors,

@@ -1,5 +1,8 @@
-/* 펫 + 말풍선 (SPEC 8.2, task-06). 크기는 DIP(CSS px). 펫 창(160x320)과 하네스가 같이 쓴다.
-   아래쪽에 펫(120x120), 그 위가 말풍선 영역. 말풍선은 펫 바로 위부터 위로 쌓인다(간격은 thresholds.alert.stackGapDip, 인라인). */
+/* 펫 + 말풍선 (SPEC 8.2, task-06, DEC-050). 크기는 DIP(CSS px). 펫 창(160x320)과 하네스가 같이 쓴다.
+   펫 영역(창 너비 x thresholds.pet.petAreaDip, 인라인)과 말풍선 자리(나머지) 두 띠다.
+   above: 펫 영역이 맨 아래, 말풍선은 펫 바로 위부터 위로 쌓인다.
+   below: 펫 영역이 맨 위, 말풍선은 펫 바로 아래부터 아래로 쌓인다.
+   두 방향 모두 화면 위에서 아래로 목록 순서(확신도 높은 것이 위). 간격은 thresholds.alert.stackGapDip(인라인). */
 .pet-view {
   display: flex;
   flex-direction: column;
@@ -10,7 +13,39 @@
   font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
 }
 
+/* below: 펫 영역(DOM 마지막)을 맨 위로. column-reverse에서 flex-end는 위쪽이다 */
+.pet-view[data-placement='below'] {
+  flex-direction: column-reverse;
+}
+
+.pet-area {
+  position: relative;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+/* 개발 모드 표시 (DEC-051). hit 대상이 아니다 */
+.dev-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #b3412f;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+}
+
 .balloons {
+  /* 말풍선 사이 간격과 빈 자리는 클릭 통과 (말풍선만 hit 대상) */
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -18,6 +53,12 @@
   width: 100%;
   min-height: 0;
   padding-bottom: 6px;
+}
+
+.pet-view[data-placement='below'] .balloons {
+  justify-content: flex-start;
+  padding-top: 6px;
+  padding-bottom: 0;
 }
 
 .balloon {
@@ -32,21 +73,31 @@
   font-size: 12px;
   line-height: 1.35;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  pointer-events: auto;
 }
 
-/* 맨 아래(펫 바로 위) 말풍선에만 꼬리 */
-.balloon:last-child::after {
+/* 펫에 가장 가까운 말풍선에만 꼬리 (data-tail). above는 아래(펫 쪽), below는 위(펫 쪽)를 향한다 */
+.balloon[data-tail]::after {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: -7px;
   width: 10px;
   height: 10px;
   margin-left: -5px;
   background: #fffdf6;
+  transform: rotate(45deg);
+}
+
+.balloon[data-tail='down']::after {
+  bottom: -7px;
   border-right: 2px solid #e0a83c;
   border-bottom: 2px solid #e0a83c;
-  transform: rotate(45deg);
+}
+
+.balloon[data-tail='up']::after {
+  top: -7px;
+  border-left: 2px solid #e0a83c;
+  border-top: 2px solid #e0a83c;
 }
 
 .balloon-line {
@@ -80,13 +131,14 @@
 
 .pet {
   flex: none;
-  width: 120px;
-  height: 120px;
   padding: 0;
   border: none;
   background: transparent;
   cursor: grab;
   touch-action: none;
+  /* 클릭 통과 (lesson 003): hit 영역은 버튼 박스가 아니라 칠해진 캐릭터 도형이다.
+     버튼·바깥 svg는 hit 대상에서 빼고, 도형에서 시작한 이벤트가 버튼으로 버블링된다. */
+  pointer-events: none;
 }
 
 .pet:active {
@@ -97,6 +149,17 @@
   display: block;
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+
+/* 캐릭터 도형만 hit 대상 (SVG 기본값을 명시). 그림자는 캐릭터가 아니라서 뺀다 */
+.pet-body,
+.pet-belly,
+.pet-eye,
+.pet-eye-light,
+.pet-cheek,
+.pet-mouth {
+  pointer-events: visiblePainted;
 }
 
 .pet-body {
@@ -131,4 +194,5 @@
 
 .pet-shadow {
   fill: rgba(0, 0, 0, 0.12);
+  pointer-events: none;
 }

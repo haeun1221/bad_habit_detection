@@ -2,6 +2,7 @@
 // 대시보드 창과 브라우저 하네스가 같이 쓴다. 설정·세션 상태는 api(IPC 또는 메모리)로만 읽고 쓴다.
 // DOM: 상태 바 data-session-state·data-provider-status·data-fps, 시작/정지 버튼 data-testid=session-start|session-stop.
 // task-06: 상태 바 아래 얼굴 미인식 안내 1줄(DEC-018, detector:faceNotice). data-testid=face-notice, data-face-notice=<이유|''>.
+// task-06 검수 반영(DEC-051): 개발 실행(api.devBuild)일 때만 상태 바에 "개발 모드" 스위치. data-testid=dev-mode-switch, data-dev-mode=on|off.
 import { useEffect, useRef, useState } from 'react';
 import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
@@ -9,6 +10,7 @@ import { canStart } from '../../session/settings.pure';
 import type { Api } from '../../shared/api';
 import type { SessionStatePayload } from '../../shared/ipc';
 import type { FaceNoticeReason, Habit, Settings } from '../../shared/types';
+import { useDevMode } from '../useDevMode';
 
 const FPS_DIGITS = 1;
 const t = dashboardText;
@@ -22,6 +24,17 @@ export function modelStatusLabel(s: SessionStatePayload): string {
 }
 
 const INITIAL_STATE: SessionStatePayload = { state: 'idle', providerStatus: null, fps: 0 };
+
+/** 개발 모드 스위치 (DEC-051). 기본 꺼짐, 저장하지 않음. 화면 값은 응답과 devMode:changed로만 정한다 */
+function DevModeSwitch({ api }: { api: Api }) {
+  const [on, set] = useDevMode(api);
+  return (
+    <label className="dev-mode-switch">
+      <input type="checkbox" role="switch" data-testid="dev-mode-switch" data-dev-mode={on ? 'on' : 'off'} checked={on} onChange={(e) => set(e.target.checked)} />
+      {t.devModeSwitch}
+    </label>
+  );
+}
 
 export function SessionControls({ api }: { api: Api }) {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -109,6 +122,7 @@ export function SessionControls({ api }: { api: Api }) {
           </button>
         )}
         <span className="status-hint">{t.cameraHint}</span>
+        {api.devBuild && <DevModeSwitch api={api} />}
         <p className="face-notice" data-testid="face-notice" data-face-notice={active && notice ? notice : ''} role="status" hidden={!active || !notice}>
           {active && notice ? faceNoticeText[notice] : ''}
         </p>

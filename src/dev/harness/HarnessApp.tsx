@@ -6,6 +6,8 @@
 //          detector:control → 감지 쪽(detectorSession) → 이벤트·알림 → 메모리 기록. 기록은 body data-session-count 등으로 노출.
 // task-06: 펫(PetView: 말풍선, 개발 모드 "아니에요")과 대시보드 본문(DashboardContent: 얼굴 미인식 안내, 오늘 현황, 리포트, 기록 삭제).
 //          오탐 스냅샷 수는 body data-false-positive-count.
+// task-06 검수 반영: ?dev=1(개발 실행 + 개발 모드 켬), ?devBuild=1(개발 실행 + 꺼짐), ?placement=below(pet:layout 흉내).
+//          body data-dev-build, data-dev-mode(감지 쪽이 devMode:get/changed로 갱신).
 import { useEffect, useRef, useState } from 'react';
 import { createMediapipeProvider, mediapipeDeps } from '../../camera/mediapipeProvider';
 import { createMockProvider } from '../../camera/mockProvider';
@@ -27,7 +29,7 @@ import '../../windows/pet/petView.css';
 
 export function HarnessApp() {
   const [query] = useState(() => parseQuery(window.location.search));
-  const [api] = useState(() => getApi({ isDev: query.dev }));
+  const [api] = useState(() => getApi({ devBuild: query.devBuild, devMode: query.dev, placement: query.placement }));
   const videoRef = useRef<HTMLVideoElement>(null);
   const [habitStates, setHabitStates] = useState<HabitState[]>(initialHabitStates);
 
@@ -36,7 +38,7 @@ export function HarnessApp() {
     body.sessionState = 'idle';
     body.mock = query.mock ?? '';
     body.fast = String(query.fast);
-    body.dev = String(api.isDev);
+    body.devBuild = String(api.devBuild);
     body.api = api.kind;
     body.provider = query.mock ? 'mock' : 'mediapipe';
   }, [query, api]);
@@ -53,7 +55,6 @@ export function HarnessApp() {
         mock ? createMockProvider(() => loadHarnessFixture(mock)) : createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href))),
       video: videoRef.current,
       fast: query.fast,
-      dev: query.dev,
       target: body,
       onHabitStates: setHabitStates,
       onStarted: () => {

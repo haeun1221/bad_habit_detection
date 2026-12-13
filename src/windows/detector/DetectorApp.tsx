@@ -24,7 +24,6 @@ export function DetectorApp() {
       createProvider: () => createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href))),
       video: videoRef.current,
       fast: query.fast,
-      dev: api.isDev,
       target: body,
       onHabitStates: setHabitStates,
     });

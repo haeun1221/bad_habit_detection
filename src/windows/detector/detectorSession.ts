@@ -6,6 +6,8 @@
 // 상태는 body의 data-session-state, data-provider-status, data-fps, data-camera(on/off)로 노출한다.
 // task-06: 프레임마다 얼굴 미인식 이유(faceVisibility)를 계산해 바뀔 때만 detector:faceNotice로 보낸다(정지하면 null). data-face-notice.
 //   개발 모드면 최근 3초 프레임을 링 버퍼에 두고 dev:snapshot 요청에 답한다(파일로 저장하지 않음).
+// DEC-051: 개발 모드는 devMode:get/changed 값. 켜지면 링 버퍼를 새로 만들고, 꺼지면 비우고 버린다. 꺼진 상태의 스냅샷 요청에는 []로 답한다.
+//   개발 모드 여부는 target의 data-dev-mode(on|off)로도 노출한다.
 import { timing } from '../../config/thresholds';
 import type { LandmarkProvider } from '../../camera/provider';
 import { createFaceVisibility } from '../../detectors/faceVisibility';
@@ -20,11 +22,10 @@ import { habitStatesKey } from './HabitStateView';
 import { exposeStatus, startDetection, type Detection } from './loop';
 
 export interface DetectorSessionOptions {
-  api: Pick<Api, 'detector' | 'dev'>;
+  api: Pick<Api, 'detector' | 'dev' | 'devMode'>;
   createProvider(): LandmarkProvider;
   video: HTMLVideoElement | null;
   fast: boolean;
-  dev: boolean;
   /** data-* 속성을 쓸 곳 (document.body.dataset) */
   target: DOMStringMap;
   /** 습관별 판정 상태가 바뀔 때 (HabitStateView) */
@@ -66,9 +67,31 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
     api.detector.faceNotice(next);
   };
 
-  // 개발 모드 링 버퍼 (DEC-021): 일반 실행에서는 프레임을 남기지 않는다
-  const ring = options.dev ? new FrameRingBuffer(th.dev.snapshotMs) : null;
-  const offSnapshot = ring && api.dev ? api.dev.onSnapshotRequest(() => ring.snapshot()) : null;
+  // 개발 모드 링 버퍼 (DEC-021, DEC-051): 개발 모드가 켜져 있을 때만 있다. 꺼지면 비우고 버린다(좌표가 메모리에 남지 않게)
+  let devMode = false;
+  let ring: FrameRingBuffer | null = null;
+  let disposed = false;
+  let devModeChanged = false;
+  const setDevMode = (on: boolean) => {
+    if (disposed) return;
+    devMode = on;
+    target.devMode = on ? 'on' : 'off';
+    if (on) {
+      ring ??= new FrameRingBuffer(th.dev.snapshotMs);
+    } else {
+      ring?.clear();
+      ring = null;
+    }
+  };
+  setDevMode(false);
+  const offDevMode = api.devMode.onChanged((on) => {
+    devModeChanged = true;
+    setDevMode(on);
+  });
+  void api.devMode.get().then((on) => {
+    if (!devModeChanged) setDevMode(on);
+  });
+  const offSnapshot = api.dev ? api.dev.onSnapshotRequest(() => (devMode && ring ? ring.snapshot() : [])) : null;
 
   const send = (outputs: AssemblerOutput[]) => {
     for (const o of outputs) {
@@ -88,7 +111,7 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
 
   const buildJudge = (habits: readonly Habit[]) => {
     if (assembler) send(assembler.flush());
-    pipeline = createHabitPipeline({ fast: options.fast, habits, dev: options.dev });
+    pipeline = createHabitPipeline({ fast: options.fast, habits, dev: () => devMode });
     assembler = createEventAssembler({
       gapMs: th.gapMs,
       toEpoch,
@@ -151,6 +174,10 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
     dispose() {
       stop();
       offSnapshot?.();
+      offDevMode();
+      disposed = true;
+      ring?.clear();
+      ring = null;
     },
   };
 }

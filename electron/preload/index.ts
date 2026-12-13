@@ -1,5 +1,7 @@
 // contextBridge로 채널마다 타입이 있는 함수만 노출한다 (SPEC 6장). 임의 채널 send는 노출하지 않는다.
-// dev(녹화 도구)는 개발 모드일 때만 노출한다. 메인도 개발 모드가 아니면 해당 핸들러를 등록하지 않는다.
+// dev(녹화 도구, "아니에요")와 devMode.set은 개발 실행(devBuild)일 때만 노출한다. 메인도 개발 실행이 아니면 dev 핸들러를 등록하지 않고,
+// 개발 실행이어도 개발 모드(스위치)가 꺼져 있으면 실제 동작을 막는다 (SPEC 1.1, 6장, DEC-051).
+// task-06 검수 반영: pet.onLayout(DEC-050, 마지막 값을 기억해 늦게 구독해도 받는다), devBuild(이전 isDev), devMode.get|set|onChanged.
 // task-05: settings, session, detector.event|alert|onControl, records.clear.
 // task-06: pet.drag|mouseRegion|onAlert, detector.faceNotice, faceNotice.onChanged, report.get, dev.falsePositive|onSnapshotRequest.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
@@ -9,13 +11,14 @@ import {
   IPC,
   type DetectorStatusPayload,
   type FalsePositivePayload,
+  type PetLayoutPayload,
   type PushChannels,
   type SaveFixtureResult,
   type SnapshotReplyPayload,
 } from '../../src/shared/ipc';
 import type { Fixture } from '../../src/shared/types';
 
-const isDev = process.argv.includes(DEV_ARG);
+const devBuild = process.argv.includes(DEV_ARG);
 
 /** 메인 → 렌더러 채널 구독 (정해진 채널만) */
 function subscribe<C extends keyof PushChannels>(channel: C, cb: (payload: PushChannels[C]) => void): Unsubscribe {
@@ -25,6 +28,12 @@ function subscribe<C extends keyof PushChannels>(channel: C, cb: (payload: PushC
     ipcRenderer.removeListener(channel, listener);
   };
 }
+
+// pet:layout: 메인은 펫 창 로드 때(did-finish-load) 한 번 보낸다. React가 구독하기 전에 올 수 있어서 마지막 값을 기억한다
+let lastLayout: PetLayoutPayload | null = null;
+ipcRenderer.on(IPC.petLayout, (_event, payload: PetLayoutPayload) => {
+  lastLayout = payload;
+});
 
 const dev: DevApi = {
   openRecorder() {
@@ -46,7 +55,12 @@ const dev: DevApi = {
 
 const api: Api = {
   kind: 'electron',
-  isDev,
+  devBuild,
+  devMode: {
+    get: () => ipcRenderer.invoke(IPC.devModeGet) as Promise<boolean>,
+    onChanged: (cb) => subscribe(IPC.devModeChanged, cb),
+    ...(devBuild ? { set: (on: boolean) => ipcRenderer.invoke(IPC.devModeSet, on) as Promise<boolean> } : {}),
+  },
   pet: {
     click() {
       ipcRenderer.send(IPC.petClick);
@@ -58,6 +72,10 @@ const api: Api = {
       ipcRenderer.send(IPC.petMouseRegion, payload);
     },
     onAlert: (cb) => subscribe(IPC.petAlert, cb),
+    onLayout(cb) {
+      if (lastLayout) cb(lastLayout);
+      return subscribe(IPC.petLayout, cb);
+    },
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet) as ReturnType<Api['settings']['get']>,
@@ -94,7 +112,7 @@ const api: Api = {
   records: {
     clear: () => ipcRenderer.invoke(IPC.recordsClear) as ReturnType<Api['records']['clear']>,
   },
-  ...(isDev ? { dev } : {}),
+  ...(devBuild ? { dev } : {}),
 };
 
 contextBridge.exposeInMainWorld('api', api);

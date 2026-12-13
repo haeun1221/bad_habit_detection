@@ -86,6 +86,8 @@ export const dashboardText = {
   selectAtLeastOne: '습관을 1개 이상 골라 주세요',
   /** 세션 중 모드·선택을 바꾸면 바로 반영된다 (DEC-023) */
   modeChangeHint: '감지 중에 바꾸면 바로 반영돼요.',
+  /** 개발 모드 스위치 이름 (개발 실행에서만 보임, DEC-051) */
+  devModeSwitch: '개발 모드',
 };
 
 const MS_PER_SECOND = 1000;
@@ -185,6 +187,8 @@ export const devText = {
   ambiguousMouth: (episodes: number, frames: number) => `손톱·입술 구분 보류(ambiguous_mouth) ${episodes}회 · ${frames}프레임`,
   ambiguousMouthLog: 'ambiguous_mouth',
   openRecorder: '좌표 녹화 도구 열기 (개발)',
+  /** 개발 모드가 켜져 있을 때 펫에 붙는 표시 (DEC-051) */
+  devBadge: 'DEV',
   /** 개발 모드 "아니에요" 스냅샷 픽스처 메모 (task-06) */
   falsePositiveNote: (habit: Habit, eventId: string, seconds: number) => `개발 모드 "아니에요": ${habitName[habit]} 오탐 직전 ${seconds}초 (이벤트 ${eventId})`,
   /** 개발 모드 "아니에요" 저장 결과 로그 (펫 창 console) */

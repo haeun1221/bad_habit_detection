@@ -39,12 +39,12 @@ export function isAllowedUrl(url: string, devOrigin: string | null): boolean {
 const guarded = new WeakSet<Session>();
 
 /** 세션에 차단기를 건다. 같은 세션에 두 번 걸지 않는다. */
-export function installNetGuard(session: Session, devOrigin: string | null, isDev: boolean): void {
+export function installNetGuard(session: Session, devOrigin: string | null, devBuild: boolean): void {
   if (guarded.has(session)) return;
   guarded.add(session);
   session.webRequest.onBeforeRequest((details, callback) => {
     const allowed = isAllowedUrl(details.url, devOrigin);
-    if (!allowed && isDev) console.log(`[netGuard] blocked ${details.method} ${details.url}`);
+    if (!allowed && devBuild) console.log(`[netGuard] blocked ${details.method} ${details.url}`);
     callback({ cancel: !allowed });
   });
 }

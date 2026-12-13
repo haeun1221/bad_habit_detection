@@ -1,11 +1,14 @@
 // 창 3개 생성과 관리 (DEC-002, SPEC 8장)
 // task-06: 펫 창 위치 복원(화면 밖이면 기본 위치), 클릭 통과(setIgnoreMouseEvents forward), 드래그 이동(workArea 제한).
+// task-06 검수 반영: 펫 위치는 펫 영역 왼쪽 위 기준, 말풍선 방향(above/below)을 정해 pet:layout으로 알린다(DEC-050).
+//   개발 실행 여부는 devMode.ts의 isDevBuild(), 녹화 도구는 개발 모드(isDevModeOn)일 때만 연다(DEC-051).
 import { join } from 'node:path';
 import { BrowserWindow, screen } from 'electron';
 import { thresholds } from '../../src/config/thresholds';
-import type { PetDragPayload } from '../../src/shared/ipc';
-import type { Settings } from '../../src/shared/types';
-import { dragPosition, restorePosition, type Point } from './petPlacement';
+import { IPC, type PetDragPayload } from '../../src/shared/ipc';
+import type { PetPlacement, Settings } from '../../src/shared/types';
+import { isDevBuild, isDevModeOn } from './devMode';
+import { dragPosition, petFromWindow, restorePosition, type Point } from './petPlacement';
 import {
   dashboardWindowOptions,
   detectorWindowOptions,
@@ -25,16 +28,6 @@ const PAGE: Record<WindowName, string> = {
   dashboard: 'windows/dashboard/index.html',
   recorder: 'dev/recorder/index.html',
 };
-
-let isDev = false;
-
-export function setDevMode(value: boolean): void {
-  isDev = value;
-}
-
-export function isDevMode(): boolean {
-  return isDev;
-}
 
 function preloadPath(): string {
   return join(__dirname, '../preload/index.js');
@@ -64,15 +57,27 @@ export function getWindow(name: WindowName): BrowserWindow | null {
 }
 
 export function createDetectorWindow(): BrowserWindow {
-  return track('detector', new BrowserWindow(detectorWindowOptions(preloadPath(), isDev)));
+  return track('detector', new BrowserWindow(detectorWindowOptions(preloadPath(), isDevBuild())));
 }
 
-/** 펫 창 만들기. 저장 위치가 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 오른쪽 아래) */
+/** 지금 말풍선 방향 (메인이 정한다, DEC-050) */
+let petPlacement: PetPlacement = 'above';
+
+function sendPetLayout(win: BrowserWindow): void {
+  if (!win.webContents.isDestroyed()) win.webContents.send(IPC.petLayout, { placement: petPlacement });
+}
+
+/**
+ * 펫 창 만들기. 저장 위치(펫 영역 왼쪽 위)의 펫 영역이 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 오른쪽 아래, above).
+ * 겹치면 드래그와 같은 규칙으로 방향을 정하고 workArea 안으로 넣는다. 방향은 펫 창 로드 때마다 pet:layout으로 보낸다.
+ */
 export function createPetWindow(saved: Settings['petPosition'] = null): BrowserWindow {
   const size = thresholds.pet.windowDip;
   const displays = screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea }));
-  const position = restorePosition(saved, size, displays, petDefaultPosition(screen.getPrimaryDisplay().workArea));
-  const win = new BrowserWindow(petWindowOptions(preloadPath(), isDev, position));
+  const placed = restorePosition(saved, displays, petDefaultPosition(screen.getPrimaryDisplay().workArea));
+  petPlacement = placed.placement;
+  const win = new BrowserWindow(petWindowOptions(preloadPath(), isDevBuild(), placed.window));
+  win.webContents.on('did-finish-load', () => sendPetLayout(win));
   // Windows 배율(예: 150%)에서 투명·테두리 없음·resizable:false 창이 몇 DIP 크게 만들어진다(Electron 45에서 확인).
   // 만든 뒤 내용 영역 크기를 다시 지정해 160x320 DIP로 맞춘다.
   win.setContentSize(size.width, size.height);
@@ -86,11 +91,12 @@ export function setPetInteractive(interactive: boolean): void {
   getWindow('pet')?.setIgnoreMouseEvents(!interactive, { forward: true });
 }
 
-let petDrag: { startWindow: Point; startPointer: Point } | null = null;
+let petDrag: { startPet: Point; startPointer: Point } | null = null;
 
 /**
- * pet:drag — 시작 때 창 위치와 포인터를 기억하고, 이동·끝마다 포인터가 있는 디스플레이의 workArea 안으로 창 전체를 옮긴다.
- * end면 저장할 위치(DIP, 디스플레이 id)를 돌려준다.
+ * pet:drag — 시작 때 펫 위치(펫 영역 왼쪽 위)와 포인터를 기억하고, 이동·끝마다 placePet으로 방향과 창 위치를 정해
+ * 포인터에 가장 가까운 디스플레이의 workArea 안으로 창 전체를 옮긴다. 방향이 바뀌면 그 자리에서 pet:layout을 보낸다.
+ * end면 저장할 실제 펫 위치(DIP, 디스플레이 id)를 돌려준다.
  */
 export function movePet(payload: PetDragPayload): Settings['petPosition'] {
   const win = getWindow('pet');
@@ -98,18 +104,22 @@ export function movePet(payload: PetDragPayload): Settings['petPosition'] {
   const pointer = { x: payload.screenX, y: payload.screenY };
   if (payload.phase === 'start') {
     const [x = 0, y = 0] = win.getPosition();
-    petDrag = { startWindow: { x, y }, startPointer: pointer };
+    petDrag = { startPet: petFromWindow({ x, y }, petPlacement), startPointer: pointer };
     return null;
   }
   if (!petDrag) return null;
   const size = thresholds.pet.windowDip;
   const display = screen.getDisplayNearestPoint({ x: Math.round(pointer.x), y: Math.round(pointer.y) });
-  const pos = dragPosition(petDrag.startWindow, petDrag.startPointer, pointer, size, display.workArea);
+  const placed = dragPosition(petDrag.startPet, petDrag.startPointer, pointer, display.workArea);
   // 크기까지 함께 지정한다(배율이 있는 Windows에서 위치만 바꾸면 창 크기가 조금씩 달라질 수 있다)
-  win.setContentBounds({ ...pos, ...size });
+  win.setContentBounds({ ...placed.window, ...size });
+  if (placed.placement !== petPlacement) {
+    petPlacement = placed.placement;
+    sendPetLayout(win);
+  }
   if (payload.phase !== 'end') return null;
   petDrag = null;
-  return { ...pos, displayId: display.id };
+  return { ...placed.pet, displayId: display.id };
 }
 
 type DashboardLoaded = (win: BrowserWindow) => void;
@@ -129,16 +139,16 @@ export function openDashboard(): BrowserWindow {
     existing.focus();
     return existing;
   }
-  const win = new BrowserWindow(dashboardWindowOptions(preloadPath(), isDev));
+  const win = new BrowserWindow(dashboardWindowOptions(preloadPath(), isDevBuild()));
   win.webContents.on('did-finish-load', () => {
     for (const fn of dashboardLoaded) fn(win);
   });
   return track('dashboard', win);
 }
 
-/** 좌표 녹화 도구 창 (개발 모드 전용, task-02). 이미 열려 있으면 앞으로 가져온다 */
+/** 좌표 녹화 도구 창 (개발 모드 전용, task-02, DEC-051). 이미 열려 있으면 앞으로 가져온다 */
 export function openRecorder(): BrowserWindow | null {
-  if (!isDev) return null;
+  if (!isDevModeOn()) return null;
   const existing = getWindow('recorder');
   if (existing) {
     if (existing.isMinimized()) existing.restore();
@@ -146,5 +156,15 @@ export function openRecorder(): BrowserWindow | null {
     existing.focus();
     return existing;
   }
-  return track('recorder', new BrowserWindow(recorderWindowOptions(preloadPath(), isDev)));
+  return track('recorder', new BrowserWindow(recorderWindowOptions(preloadPath(), isDevBuild())));
+}
+
+/** 개발 모드가 꺼지면 열려 있던 녹화 도구 창을 닫는다 (DEC-051) */
+export function closeRecorder(): void {
+  getWindow('recorder')?.close();
+}
+
+/** 열려 있는 모든 앱 창 (devMode:changed 알림용) */
+export function allWindows(): BrowserWindow[] {
+  return (Object.keys(windows) as WindowName[]).map(getWindow).filter((w): w is BrowserWindow => w !== null);
 }

@@ -4,7 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { thresholds } from '../../src/config/thresholds';
 import type { AlertPayload } from '../../src/shared/ipc';
 import type { Habit } from '../../src/shared/types';
-import { addAlert, dismiss, emptyBalloons, expire, nextExpiry, setHover, type BalloonOptions, type BalloonState } from '../../src/windows/pet/balloonModel';
+import {
+  addAlert,
+  dismiss,
+  emptyBalloons,
+  expire,
+  nearestToPet,
+  nextExpiry,
+  setHover,
+  type BalloonOptions,
+  type BalloonState,
+} from '../../src/windows/pet/balloonModel';
 
 const MS = thresholds.alert.balloonMs;
 const normal: BalloonOptions = { dev: false, balloonMs: MS, maxStacked: thresholds.alert.maxStacked };
@@ -136,5 +146,32 @@ describe('balloonModel 개발 모드 (DEC-030)', () => {
       [alert('nailBiting', 0.5), 0],
     ]);
     expect(dismiss(s, 'chinRest').balloons.map((b) => b.key)).toEqual(['nailBiting']);
+  });
+});
+
+describe('balloonModel 방향 (DEC-050)', () => {
+  const stacked = () =>
+    apply(dev, [
+      [alert('nailBiting', 0.5), 0],
+      [alert('chinRest', 0.9), 1],
+      [alert('lipBiting', 0.7), 2],
+    ]);
+
+  it('목록 순서는 확신도 내림차순이고 방향과 상관없이 같다 (화면 위쪽이 확신도 높은 것)', () => {
+    expect(stacked().balloons.map((b) => b.key)).toEqual(['chinRest', 'lipBiting', 'nailBiting']);
+  });
+
+  it('펫에 가장 가까운 말풍선: above면 목록 마지막, below면 목록 첫째(확신도 가장 높은 것)', () => {
+    const list = stacked().balloons;
+    expect(nearestToPet(list, 'above')?.key).toBe('nailBiting');
+    expect(nearestToPet(list, 'below')?.key).toBe('chinRest');
+    expect(nearestToPet([], 'above')).toBeNull();
+    expect(nearestToPet([], 'below')).toBeNull();
+  });
+
+  it('일반 실행의 말풍선 1개는 두 방향 모두 그 말풍선', () => {
+    const one = apply(normal, [[alert('chinRest', 0.9), 0]]).balloons;
+    expect(nearestToPet(one, 'above')?.key).toBe('main');
+    expect(nearestToPet(one, 'below')?.key).toBe('main');
   });
 });

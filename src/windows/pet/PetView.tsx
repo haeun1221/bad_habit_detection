@@ -1,13 +1,19 @@
 // 펫 + 말풍선 (SPEC 8.2, DEC-011, DEC-016, DEC-020, DEC-022, DEC-030, task-06). 펫 창과 브라우저 하네스가 같이 쓴다.
-// - 말풍선 상태는 balloonModel(순수). 일반 실행은 한 말풍선에 줄 추가, 개발 모드는 습관마다 말풍선을 위로 쌓고 "아니에요" 버튼.
+// - 말풍선 상태는 balloonModel(순수). 일반 실행은 한 말풍선에 줄 추가, 개발 모드는 습관마다 말풍선을 쌓고 "아니에요" 버튼.
 // - 클릭 통과: 포인터가 펫·말풍선([data-interactive]) 위에 있으면 pet:mouseRegion interactive=true, 아니면 false.
+//   hit 영역은 칠해진 캐릭터 도형이다(버튼 박스가 아님, lesson 003, petView.css).
 // - 드래그/클릭: pointerdown 위치에서 clickMaxMoveDip(5 DIP) 미만으로 떼면 클릭(대시보드 열기), 넘으면 드래그(pet:drag).
-// DOM: data-balloon-count, 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence.
+// - 방향(DEC-050): 메인이 pet:layout으로 정한 placement. above는 말풍선이 펫 위, below는 펫 아래. 꼬리는 펫에 가장 가까운 말풍선에.
+// - 개발 모드(DEC-051): devMode:get/changed 값. 바뀌면 떠 있는 말풍선을 모두 지운다. 켜져 있으면 펫에 "DEV" 표시.
+// DOM: data-balloon-count, data-placement, data-dev(devMode), 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence,
+//      꼬리 말풍선의 data-tail="down|up". DEV 표시는 data-testid="dev-badge".
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { thresholds, timing } from '../../config/thresholds';
 import { balloonText, devText, falsePositiveButton, petAriaLabel } from '../../content/advice';
 import type { Api } from '../../shared/api';
-import { addAlert, dismiss, emptyBalloons, expire, nextExpiry, setHover, type Balloon, type BalloonOptions } from './balloonModel';
+import type { PetPlacement } from '../../shared/types';
+import { useDevMode } from '../useDevMode';
+import { addAlert, dismiss, emptyBalloons, expire, nearestToPet, nextExpiry, setHover, type Balloon, type BalloonOptions } from './balloonModel';
 import { PetSvg } from './PetSvg';
 
 const CONFIDENCE_DIGITS = 2;
@@ -18,12 +24,27 @@ interface DragState {
   dragging: boolean;
 }
 
+const PET_SIZE = { width: thresholds.pet.petAreaDip, height: thresholds.pet.petAreaDip };
+const PET_AREA = { height: thresholds.pet.petAreaDip };
+
 export function PetView({ api, fast }: { api: Api; fast: boolean }) {
+  const [devMode] = useDevMode(api);
   const opts = useMemo<BalloonOptions>(() => {
     const th = timing(fast);
-    return { dev: api.isDev, balloonMs: th.alert.balloonMs, maxStacked: th.alert.maxStacked };
-  }, [api, fast]);
+    return { dev: devMode, balloonMs: th.alert.balloonMs, maxStacked: th.alert.maxStacked };
+  }, [devMode, fast]);
   const [balloons, setBalloons] = useState(emptyBalloons);
+  const [placement, setPlacement] = useState<PetPlacement>('above');
+
+  // 개발 모드가 바뀌면 떠 있는 말풍선을 모두 지운다 (일반 ↔ 개발 모양이 섞이지 않게). 렌더 중 이전 값과 비교하는 React 권장 방식
+  const [balloonsDev, setBalloonsDev] = useState(devMode);
+  if (balloonsDev !== devMode) {
+    setBalloonsDev(devMode);
+    setBalloons(emptyBalloons());
+  }
+
+  // 말풍선 방향 (메인이 정한다)
+  useEffect(() => api.pet.onLayout((l) => setPlacement(l.placement === 'below' ? 'below' : 'above')), [api]);
 
   // 알림 → 말풍선
   useEffect(() => api.pet.onAlert((a) => setBalloons((s) => addAlert(s, a, performance.now(), opts))), [api, opts]);
@@ -105,15 +126,24 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
   const notMine = (b: Balloon) => {
     const line = b.lines[0];
     setBalloons((s) => dismiss(s, b.key));
-    if (!line || !api.dev) return;
+    if (!line || !api.dev || !devMode) return;
     void api.dev.falsePositive({ eventId: line.eventId, habit: line.habit }).then(
       (r) => console.info(devText.falsePositiveSaved, r),
       (error: unknown) => console.error(devText.falsePositiveFailed, error),
     );
   };
 
+  const tailKey = nearestToPet(balloons.balloons, placement)?.key ?? null;
+  const tail = placement === 'above' ? 'down' : 'up';
+
   return (
-    <div className="pet-view" data-testid="pet-view" data-balloon-count={balloons.balloons.length} data-dev={String(opts.dev)}>
+    <div
+      className="pet-view"
+      data-testid="pet-view"
+      data-balloon-count={balloons.balloons.length}
+      data-placement={placement}
+      data-dev={String(opts.dev)}
+    >
       <div className="balloons" data-testid="balloons" style={{ gap: thresholds.alert.stackGapDip }}>
         {balloons.balloons.map((b) => (
           <div
@@ -121,6 +151,7 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
             className="balloon"
             data-testid="balloon"
             data-interactive=""
+            data-tail={b.key === tailKey ? tail : undefined}
             data-habit={b.lines.map((l) => l.habit).join(',')}
             data-confidence={b.confidence.toFixed(CONFIDENCE_DIGITS)}
             data-hovered={String(b.hovered)}
@@ -144,20 +175,28 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        className="pet"
-        data-testid="pet"
-        data-interactive=""
-        aria-label={petAriaLabel}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={finishDrag}
-        onPointerCancel={finishDrag}
-        onClick={onClick}
-      >
-        <PetSvg />
-      </button>
+      <div className="pet-area" data-testid="pet-area" style={PET_AREA}>
+        <button
+          type="button"
+          className="pet"
+          data-testid="pet"
+          data-interactive=""
+          aria-label={petAriaLabel}
+          style={PET_SIZE}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+          onClick={onClick}
+        >
+          <PetSvg />
+        </button>
+        {devMode && (
+          <span className="dev-badge" data-testid="dev-badge" aria-hidden="true">
+            {devText.devBadge}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

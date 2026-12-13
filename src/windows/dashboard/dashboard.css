@@ -36,6 +36,17 @@ main[data-testid='harness'] {
   font-variant-numeric: tabular-nums;
 }
 
+/* 개발 모드 스위치 (개발 실행에서만, DEC-051) */
+.dev-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: #b3412f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .session-button {
   padding: 6px 18px;
   border: none;

@@ -11,25 +11,25 @@ export const DASHBOARD_SIZE_DIP = { width: 960, height: 720 } as const;
 /** 녹화 도구 창 크기 (개발 모드 전용) */
 export const RECORDER_SIZE_DIP = { width: 1040, height: 820 } as const;
 
-function secureWebPreferences(preload: string, isDev: boolean) {
+function secureWebPreferences(preload: string, devBuild: boolean) {
   return {
     preload,
     contextIsolation: true,
     nodeIntegration: false,
     sandbox: true,
-    additionalArguments: isDev ? [DEV_ARG] : [],
+    additionalArguments: devBuild ? [DEV_ARG] : [],
   };
 }
 
-export function detectorWindowOptions(preload: string, isDev: boolean): BrowserWindowConstructorOptions {
+export function detectorWindowOptions(preload: string, devBuild: boolean): BrowserWindowConstructorOptions {
   return {
     show: false,
     title: windowTitle.detector,
-    webPreferences: { ...secureWebPreferences(preload, isDev), backgroundThrottling: false },
+    webPreferences: { ...secureWebPreferences(preload, devBuild), backgroundThrottling: false },
   };
 }
 
-export function petWindowOptions(preload: string, isDev: boolean, position: { x: number; y: number }): BrowserWindowConstructorOptions {
+export function petWindowOptions(preload: string, devBuild: boolean, position: { x: number; y: number }): BrowserWindowConstructorOptions {
   return {
     ...position,
     width: thresholds.pet.windowDip.width,
@@ -46,26 +46,26 @@ export function petWindowOptions(preload: string, isDev: boolean, position: { x:
     minimizable: false,
     fullscreenable: false,
     focusable: false,
-    webPreferences: secureWebPreferences(preload, isDev),
+    webPreferences: secureWebPreferences(preload, devBuild),
   };
 }
 
-export function dashboardWindowOptions(preload: string, isDev: boolean): BrowserWindowConstructorOptions {
+export function dashboardWindowOptions(preload: string, devBuild: boolean): BrowserWindowConstructorOptions {
   return {
     width: DASHBOARD_SIZE_DIP.width,
     height: DASHBOARD_SIZE_DIP.height,
     title: windowTitle.dashboard,
-    webPreferences: secureWebPreferences(preload, isDev),
+    webPreferences: secureWebPreferences(preload, devBuild),
   };
 }
 
-export function recorderWindowOptions(preload: string, isDev: boolean): BrowserWindowConstructorOptions {
+export function recorderWindowOptions(preload: string, devBuild: boolean): BrowserWindowConstructorOptions {
   return {
     width: RECORDER_SIZE_DIP.width,
     height: RECORDER_SIZE_DIP.height,
     title: windowTitle.recorder,
     // 다른 창에 가려져도 녹화 중 감지 루프가 느려지지 않게
-    webPreferences: { ...secureWebPreferences(preload, isDev), backgroundThrottling: false },
+    webPreferences: { ...secureWebPreferences(preload, devBuild), backgroundThrottling: false },
   };
 }
 

@@ -35,4 +35,13 @@
 - SPEC 8.2에 "클릭 통과 판정은 칠해진 도형 기준(요소 박스가 아님)"을 적는다.
 
 ## Verification
-- (수정 후 기록)
+- 수정 (2026-12-13, generator): `src/windows/pet/petView.css`에서 `.pet`(버튼)·`.pet-svg`(바깥 svg)·`.pet-shadow`·`.balloons`(컨테이너)·`.dev-badge`는 `pointer-events: none`, 캐릭터 도형(`.pet-body`·`.pet-belly`·`.pet-eye`·`.pet-eye-light`·`.pet-cheek`·`.pet-mouth`)은 `visiblePainted`, `.balloon`은 `auto`. `PetView.tsx`의 판정(`closest('[data-interactive]')`)과 드래그·클릭 핸들러는 그대로다. 버튼 크기 120 DIP는 CSS 숫자 대신 `thresholds.pet.petAreaDip`를 style로 넘긴다.
+- 하네스 e2e `tests/e2e/harness.spec.ts` "클릭 통과 hit 영역 (lesson 003)" (PASS, 전체 e2e 1회 안에서 실행): `document.elementFromPoint(x, y)?.closest('[data-interactive]')`로 확인했다.
+  - 펫 버튼 박스의 네 모서리(안쪽 3 DIP) → 모두 `null`(통과).
+  - 몸통 중심(viewBox 50,55)과 귀(27,22) → `[data-interactive]` 안(펫).
+  - 귀 사이(50,10), 몸통 옆(5,55), 그림자만 있는 곳(25,93) → `null`(통과).
+  - 말풍선이 떠 있을 때: 말풍선 가운데 → 안, 말풍선 위쪽 빈 곳(맨 위 말풍선 top − 8 DIP) → `null`.
+  - 같은 방식으로 DEC-050 테스트에서 `below`의 말풍선 아래 빈 곳 → `null`, 개발 모드 말풍선 2개 사이 간격 → `null`을 확인했다.
+- 도형에서 시작한 포인터 이벤트가 버튼으로 버블링되고 `setPointerCapture`(버튼, `pointer-events: none`)가 동작하는지는 임시 하네스 테스트 1회로 확인했다(gotpointercapture 1회, 펫 밖으로 끌어도 pointermove를 버튼이 받음, 클릭 1회). 임시 파일은 지웠다.
+- Electron smoke(펫 클릭 → 대시보드 열림)도 PASS다(펫 몸통 중심 클릭).
+- **남은 사용자 확인 항목**: OS 수준 통과(펫 주변 투명 영역을 클릭하면 뒤 창이 실제로 눌리는지, `setIgnoreMouseEvents(true, { forward: true })` 전환)는 Playwright가 OS를 거치지 않아 자동으로 확인할 수 없다. `npm run dev`로 실행해 펫 박스 모서리·귀 사이·몸통 옆, 말풍선 위 빈 곳을 클릭해 뒤 창이 눌리고 대시보드가 열리지 않는지 사용자가 확인한다.
