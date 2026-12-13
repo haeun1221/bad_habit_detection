@@ -12,7 +12,7 @@
 //   pinchPosture   (점수에 쓰지 않음, 개발 표시용) 입술 집기 자세. 참이면 baseInZone이 거짓이 된다
 // 받침이 없는 손은 점수를 scoreMatch보다 한 단계 아래로 깎는다(판단 보류까지만). 손이 둘이면 깎은 점수가 가장 높은 손,
 // 같으면 받침이 있는 손을 쓴다 → 받침이 있는 손 중 최고 점수가 확정 후보가 된다.
-// match = (깎은) 점수 ≥ scoreMatch 그리고 머리 이동 ≤ maxHeadMotion
+// match = (깎은) 점수 ≥ scoreMatch 그리고 머리 정지(이동 ≤ maxHeadMotion, 또는 고른 손이 moveTogether이고 이동 ≤ maxHeadMotionTogether, lesson 006)
 // ambiguous = scoreUncertain ≤ 점수 < scoreMatch
 // confidence = (점수 − scoreUncertain) / (최대 점수 − scoreUncertain), 0~1
 // 얼굴이 없거나 손이 없으면 판단 보류(FR-07).
@@ -93,6 +93,15 @@ export function maxScore(c: Cfg): number {
   return Object.values(c.w).reduce((sum, w) => sum + Math.max(0, w), 0);
 }
 
+/**
+ * 머리 정지 조건 (lesson 006): 머리가 정지했거나(≤ maxHeadMotion), 받침 손이 머리와 함께 움직이면(moveTogether)
+ * maxHeadMotionTogether까지 허용한다. 손으로 턱을 받친 채 얼굴 각도를 바꾸는 경우를 끊지 않는다.
+ */
+export function isHeadSteady(headMotion: number | null, moveTogether: boolean, c: Cfg): boolean {
+  if (headMotion === null) return false;
+  return headMotion <= c.maxHeadMotion || (moveTogether && headMotion <= c.maxHeadMotionTogether);
+}
+
 export function chinRestSignal(f: Features | null, th: Thresholds): ChinRestDetail {
   const c = th.chinRest;
   if (!f) return { ...NO_INPUT, reason: 'noFace', score: 0, supported: null, headMotion: null, signals: null, handIndex: null };
@@ -112,7 +121,7 @@ export function chinRestSignal(f: Features | null, th: Thresholds): ChinRestDeta
       bestIndex = i;
     }
   });
-  const still = f.headMotion !== null && f.headMotion <= c.maxHeadMotion;
+  const still = isHeadSteady(f.headMotion, (bestSignals as ChinRestSignals | null)?.moveTogether ?? false, c);
   const match = best >= c.scoreMatch && still;
   const ambiguous = best >= c.scoreUncertain && best < c.scoreMatch;
   const confidence = clamp((best - c.scoreUncertain) / (maxScore(c) - c.scoreUncertain), 0, 1);

@@ -532,3 +532,38 @@ describe('lesson 005 재발 방지: 입술 집기 손은 턱 괴기 받침이 �
     console.log(lines.join('\n'));
   });
 });
+
+// ---- lesson 006 (얼굴이 옆을 향하면 턱 괴기를 놓침, 받침 손과 머리가 함께 움직임) 재발 방지 ----
+
+/** lesson 006에서 추가한 녹화: 혼동 행렬에 반드시 들어 있어야 하고 턱 괴기로 확정되어야 한다 */
+const LESSON_006_RECORDINGS = ['recorded/chinrest-05', 'recorded/chinrest-06'];
+/** 머리 정지 조건을 넓힌 규칙이 풀어 주면 안 되는 부정 녹화 (lesson 006 확인 대상) */
+const LESSON_006_NEGATIVES = ['recorded/neg-scratching', 'recorded/neg-fingertip', 'recorded/neg-snack', 'recorded/neg-drinking'];
+
+describe('lesson 006 재발 방지: 받침 손과 함께 움직이는 머리 (녹화)', () => {
+  const th = timing(false);
+  const limit = th.dwellMs.chinRest * NEGATIVE_DWELL_MAX_RATIO;
+
+  it('chinrest-05, chinrest-06이 혼동 행렬에 들어 있고 턱 괴기로만 확정된다', () => {
+    for (const name of LESSON_006_RECORDINGS) {
+      const r = recordedResults.find((x) => x.fixture.name === name);
+      expect(r, `${name} 녹화가 없음`).toBeDefined();
+      expect(expectedRow(r!.fixture), `${name} 라벨`).toBe('chinRest');
+      expect(predicted(r!), name).toEqual(['chinRest']);
+    }
+  });
+
+  it(`부정 녹화(휴대폰 포함)의 턱 괴기 최대 머무름 < 확정 머무름 × ${NEGATIVE_DWELL_MAX_RATIO}`, () => {
+    const negatives = recordedResults.filter((r) => expectedRow(r.fixture) === 'negative');
+    const names = negatives.map((r) => r.fixture.name);
+    for (const name of LESSON_006_NEGATIVES) expect(names, `${name} 녹화가 없음`).toContain(name);
+    expect(names.some((n) => n.startsWith(PHONE_PREFIX))).toBe(true);
+    const lines = ['\nlesson 006: 부정 녹화 → chinRest 최대 머무름'];
+    for (const r of negatives) {
+      const dwell = r.byHabit.chinRest.maxDwellMs;
+      lines.push(`${r.fixture.name.padEnd(30)} ${sec(dwell)}s (한도 ${sec(limit)}s)`);
+      expect(dwell, r.fixture.name).toBeLessThan(limit);
+    }
+    console.log(lines.join('\n'));
+  });
+});

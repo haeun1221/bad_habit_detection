@@ -45,6 +45,10 @@ export const thresholds = {
    * 턱 괴기 (SPEC 4.3). 거리 단위 = 얼굴 너비.
    * fingersUpMaxDeg: 손목→중지 MCP 방향이 얼굴 위쪽에서 이 각도 안이면 "손가락이 위를 향함".
    * maxRelMotion: 머리-손 상대 이동(손바닥 중심 흩어짐)이 이 값 이하이면 "머리와 손이 함께 움직임".
+   * maxHeadMotionTogether (lesson 006): 고른 손이 머리와 함께 움직이면(moveTogether) 머리 이동을 maxHeadMotion 대신 이 값까지 허용한다.
+   *   녹화 실측(점수 충족·받침·moveTogether인데 머리 이동 > 0.05로 끊긴 프레임의 머리 이동): chinrest-05 p50 0.073 p90 0.113 최대 0.184,
+   *   chinrest-06 p50 0.118 p90 0.207 최대 0.310. 부정 녹화 25개 중 이런 프레임은 0개(neg-scratching 7프레임·neg-drinking 1프레임은 moveTogether 아님).
+   *   통과 범위 0.10 이상(0.09면 chinrest-06 머무름 9.5s로 놓침, 0.10~10 모두 부정 확정 0). 0.2는 chinrest-06 p90을 덮고 neg-drinking 머리 이동 0.391보다 작다
    */
   chinRest: {
     w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
@@ -55,6 +59,7 @@ export const thresholds = {
     fingersUpMaxDeg: 75,
     maxRelMotion: 0.02,
     tipMouthBand: 0.13,
+    maxHeadMotionTogether: 0.2,
   },
   /**
    * 손톱 물어뜯기 (SPEC 4.3, task-04). 손끝 하나가 innerMouth 안 + 그 손끝의 작은 반복 움직임(얼굴 좌표계, 최근 motion.windowMs).

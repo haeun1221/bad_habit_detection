@@ -288,8 +288,9 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 - **받침 필수**: 받침이 없는 손은 점수를 `min(점수, scoreMatch − 1)`로 제한한다. 그래서 받침 없는 손은 판단 보류(ambiguous)까지만 가고 match가 되지 않는다. 보조 신호(wristBelowChin, fingersUp, headTilt, moveTogether)만으로 확정되면 안 된다(DEC-006의 핵심 조건은 가산점이 아니라 필수 조건).
 - **집기 자세 예외** (DEC-053, lesson 005): 그 손이 입술 집기 자세이면(엄지-검지 끝 거리 ≤ `lip.pinchMax`, 그리고 두 끝의 중점이 입술 윤곽에서 `zones.lipBand` 이내, 움직임 조건 없음) 받침으로 세지 않는다. 손목·MCP가 받침 구역 안이어도 `baseInZone = false`이고, 위 받침 필수 규칙대로 점수가 `scoreMatch − 1`로 제한되어 확정 후보가 되지 못한다. 기준값은 입술 판정기와 같은 것을 쓰고 새 숫자는 만들지 않는다. 개발 표시용 `ChinRestSignals.pinchPosture`(boolean)로 원인을 보여 준다.
 - 손 고르기: 손마다 받침 제한을 적용한 점수(받침 없으면 `min(점수, scoreMatch − 1)`)를 구하고, **그 점수가 가장 높은 손**을 쓴다. 동점이면 받침 있는 손을 쓴다(`chinRest.ts`). 받침 없는 손은 확정될 수 없으므로 정밀도는 같고, 받침 손이 2점 이하이고 받침 없는 손이 3점이면 판단 보류로 표시된다.
-- match: 받침 있음 **그리고** 점수 ≥ `chinRest.scoreMatch` **그리고** 머리 이동(`headMotion`) ≤ `chinRest.maxHeadMotion`(정지, 표본 부족이면 match 아님).
-- ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`(제한된 점수 포함). 점수가 `scoreMatch` 이상이어도 머리가 움직이면 match도 ambiguous도 아니다.
+- match: 받침 있음 **그리고** 점수 ≥ `chinRest.scoreMatch` **그리고** 머리 정지(표본 부족이면 match 아님).
+- 머리 정지 (DEC-054, lesson 006, `chinRest.ts`의 `isHeadSteady(headMotion, moveTogether, c)`): 머리 이동(`headMotion`) ≤ `chinRest.maxHeadMotion` **또는** (고른 받침 손이 moveTogether **그리고** `headMotion` ≤ `chinRest.maxHeadMotionTogether`). 손이 턱을 받친 채 머리와 함께 움직이는 것은 턱 괴기 행동 그대로다(DEC-006). tipOnly는 바꾸지 않았다(lesson 006 후보 A 불채택).
+- ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`(제한된 점수 포함). 점수가 `scoreMatch` 이상이어도 머리 정지 조건을 못 지키면 match도 ambiguous도 아니다.
 - confidence: (점수 − scoreUncertain) / (양의 가중치 합 − scoreUncertain), 0~1로 자름.
 - 판정기는 마지막 판단 근거(`last`: 이유 noFace/noHand/score, 점수, 신호)와 누적 머무름(`dwellMs`)을 개발 표시·테스트용으로 내놓는다.
 
@@ -298,6 +299,7 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 > - 해결됨(lesson 001, DEC-036/037): 광대·볼 위쪽을 받치는 자세(chinrest-04, chinrest-03 각도 B)가 확정되지 않던 문제. 받침 구역에 얼굴 옆선 띠를 더해 해결.
 > - 해결됨(lesson 001 추가 녹화): 휴대폰을 턱 바로 아래에 대고 보는 자세(neg-phone-chin)는 확정되지 않는다. 받침 거리 최소 0.378(> 2 × `zones.sideBand`).
 > - 해결됨(lesson 005, DEC-053): 입술을 집어 뜯는 손이 턱 괴기 받침으로 잡혀 교차 확정(lip-06)
+> - 해결됨(lesson 006, DEC-054): 얼굴이 옆을 향한 턱 괴기를 놓침(chinrest-05, 06). 머리 정지 조건을 넓혀 해결. 남은 위험: 더 큰 각도의 녹화가 생기면 엄지 끝 tipOnly(lesson 006 후보 A)를 다시 본다.
 
 **작은 반복 움직임** (손톱과 입술 (b)의 공통 필수 조건, `confidence.ts`의 `repeatMotion`) — 점 하나의 `PointMotion`(4.2)으로 판단한다:
 - **작음(필수)**: 흩어짐 ≤ `motionMax`. 과자 먹기처럼 손끝이 크게 드나드는 동작을 막는 상한이다.
@@ -400,7 +402,8 @@ export const thresholds = {
   smoothing: { kind: 'oneEuro', oneEuro: { minCutoffHz: 1, beta: 20, dCutoffHz: 1 }, ema: { alpha: 0.5 } },
   chinRest: { w: { baseInZone: 2, wristBelowChin: 1, fingersUp: 1, headTilt: 1, moveTogether: 1, tipOnly: -3 },
               scoreMatch: 4, scoreUncertain: 3, minTiltDeg: 5, maxHeadMotion: 0.05,
-              fingersUpMaxDeg: 75, maxRelMotion: 0.02, tipMouthBand: 0.13 },
+              fingersUpMaxDeg: 75, maxRelMotion: 0.02, tipMouthBand: 0.13,
+              maxHeadMotionTogether: 0.2 /* 통과 범위 0.10 이상, DEC-054 */ },
   nail: { motionMin: 0.003, motionMax: 0.03, minReversals: 2 },
   lip: { noHandEnabled: false /* (a) 스위치, DEC-038 */, handNearMouth: 0.35, blendshapeMin: 0.5,
          pinchMax: 0.12 /* 통과 범위 0.10~0.18 */, motionMin: 0.003, motionMax: 0.03, minReversals: 2 },
@@ -447,6 +450,8 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
   - `pet.petAreaDip` 120(새 키): 펫 창 안에서 펫이 차지하는 띠의 높이(DIP, 창 너비 전체). 말풍선 자리 = `pet.windowDip.height − pet.petAreaDip`(200). 펫 CSS 크기(`.pet` 120×120)와 같아야 한다. CSS에는 이 숫자를 직접 쓰지 말고 React에서 style로 넘기거나, CSS를 바꾸면 이 값도 같이 바꾼다.
 - lesson 004에서 추가된 값(동작값, `?fast=1`로 줄이지 않는다):
   - `pet.layoutRevealTimeoutMs` 300(새 키): 메인이 펫 창을 숨긴(opacity 0) 뒤 펫 창이 `pet:layoutApplied`로 답하지 않으면 이 시간(ms) 뒤에 강제로 다시 보인다(8.2 배치 handshake의 안전장치).
+- lesson 006에서 추가된 값(근거는 `docs/lessons/006-chinrest-side-angle-missed.md`, DEC-054):
+  - `chinRest.maxHeadMotionTogether` 0.2(새 키): 고른 받침 손이 moveTogether일 때 허용하는 머리 이동 상한(4.3 머리 정지). chinrest-05/06의 끊김 프레임(점수 충족·받침·moveTogether인데 머리 이동 > `maxHeadMotion`) 머리 이동 p90은 0.113 / 0.207이고, 부정 녹화에는 이런 프레임이 0이다. 통과 범위는 0.10 이상이다(0.10이면 chinrest-06이 10.1s로 아슬아슬). neg-drinking 머리 이동 0.391보다 작다.
 - `motion.windowMs`, `talking.windowMs`, `gapMs`, `dev.snapshotMs`는 판정 결과를 바꾸므로 `?fast=1`로 줄이지 않는다.
 
 ---
@@ -652,6 +657,8 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 |---|---|
 | chinrest-01~03 (왼손/오른손/주먹) | chinRest positive |
 | chinrest-04 (광대·볼 위쪽 받침, DEC-036) | chinRest positive |
+| chinrest-05 (왼손, 정면이 아닌 각도 포함, lesson 006) | chinRest positive |
+| chinrest-06 (오른손, 정면이 아닌 각도 포함, lesson 006) | chinRest positive |
 | nail-01 (검지 손톱을 앞니 사이에 넣고 갉작), nail-02 (엄지 손톱), nail-03 (반대 손 중지·약지) | nailBiting positive |
 | lip-03 (엄지·검지 끝으로 입술 가장자리를 집고 작게 뜯기) | lipBiting positive |
 | lip-04 (입술 손으로 뜯기 ver2, lesson 002) | lipBiting positive |
@@ -677,7 +684,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 - 검증 규칙(lesson 001에서 추가, 녹화 픽스처 대상):
   - 부정 픽스처를 습관으로 판정한 횟수 0(부정 → chinRest confirmed 0 포함).
   - **margin 단언**: 부정 녹화마다 턱 괴기 최대 머무름 < `dwellMs.chinRest`의 절반(현재 5s). 확정만 안 되면 통과가 아니라, 확정까지 여유가 있어야 한다.
-  - **신호 margin**: 양성 턱 괴기 녹화(chinrest-01~04)의 받침 거리(손목·MCP 5점과 얼굴 옆선 띠의 기준선 = `FACE_OVAL` 454→152→234 구간 사이의 최소 거리, 프레임별) p90 < `zones.sideBand`, 휴대폰 부정 녹화(이름이 `neg-phone`으로 시작: neg-phone, neg-phone-tilt, neg-phone-tilt-02, neg-phone-chin)의 받침 거리 최소 > 2 × `zones.sideBand`.
+  - **신호 margin**: 양성 턱 괴기 녹화(chinrest-01~06, 05·06은 lesson 006)의 받침 거리(손목·MCP 5점과 얼굴 옆선 띠의 기준선 = `FACE_OVAL` 454→152→234 구간 사이의 최소 거리, 프레임별) p90 < `zones.sideBand`, 휴대폰 부정 녹화(이름이 `neg-phone`으로 시작: neg-phone, neg-phone-tilt, neg-phone-tilt-02, neg-phone-chin)의 받침 거리 최소 > 2 × `zones.sideBand`.
 - **범위 밖 양성** (DEC-038, task-04): MVP가 판정하지 않기로 한 동작의 양성 녹화(현재 녹화 lip-01, lip-02와 합성 synthetic/lip-roll). 픽스처 라벨은 그대로 두고 테스트에서 범위 밖으로 지정한다.
   - 습관별 정밀도·재현율(정확도 집계)에서 뺀다. 혼동 행렬에는 따로 표시한다.
   - 대신 **다른 습관으로 오판하지 않는지**는 계속 확인한다: 다른 습관 confirmed 0, 아래 교차 머무름 margin도 적용한다.
@@ -696,6 +703,9 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
   - 혼동 행렬에 lip-06을 포함한다.
   - lip-06 → chinRest 최대 머무름 < 확정 머무름 × 0.25
   - 턱 괴기 양성 녹화의 match 손 중 집기 자세 0
+- lesson 006에서 추가한 검증 규칙(녹화 픽스처 대상, DEC-054):
+  - 혼동 행렬에 chinrest-05, chinrest-06을 포함하고, 둘 다 턱 괴기로만 확정된다(다른 습관 confirmed 0). 턱 괴기 양성 녹화는 6개(01~06)다.
+  - 부정 녹화의 턱 괴기 최대 머무름 < 확정 머무름 × 0.5 (특히 neg-scratching, neg-fingertip, neg-snack, neg-phone*, neg-drinking).
 - 실행: vitest 5는 통과한 테스트의 콘솔 출력을 숨기므로 표를 보려면 `--silent=false`가 필요하다.
   `npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false`
 

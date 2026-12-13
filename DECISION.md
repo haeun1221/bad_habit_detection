@@ -501,3 +501,14 @@
 - **Decision**: 손이 입술 집기 자세(엄지-검지 끝 거리 ≤ `lip.pinchMax` 그리고 두 끝의 중점이 입술 윤곽에서 `zones.lipBand` 이내, 움직임 조건 없음)이면 그 손은 받침(baseInZone)으로 세지 않는다. DEC-037에 따라 그 손은 턱 괴기 확정 후보가 되지 못한다. 기준값은 입술 판정기와 같은 것을 쓰고 새 숫자는 만들지 않는다.
 - **Reason**: DEC-006 "위치가 아니라 행동". 집기 자세는 머리를 받치는 행동이 아니다. 녹화 실측에서 턱 괴기 양성 4개의 match 프레임 중 집기 자세는 0이고, lip-06은 턱 괴기 match의 90%가 집기 자세였다.
 - **Status**: Accepted (2026-12-14, lesson 005)
+
+## DEC-054 받침 손과 머리가 함께 움직이면 턱 괴기 "정지" 조건을 넓힌다
+
+- **Context**: lesson 006. 얼굴을 옆으로 돌린 턱 괴기 녹화(chinrest-05, 06)에서 받침과 점수는 충분했다. 그런데 각도를 바꾸는 동안 머리 이동이 `maxHeadMotion`(0.05)을 넘어 match가 끊겼고, 머무름이 `gapMs`를 넘어 초기화됐다. 이때 머리-손 상대 이동은 작았다(moveTogether).
+- **Decision**: match의 정지 조건을 바꾼다. 기존 조건은 `headMotion ≤ chinRest.maxHeadMotion` 하나였다. 바뀐 조건은 이 기존 조건 **또는** "고른 받침 손이 moveTogether **그리고** `headMotion ≤ chinRest.maxHeadMotionTogether`(0.2)"다. tipOnly(손끝 감점)는 바꾸지 않는다(후보 A는 채택하지 않음).
+- **Reason**:
+  - 손이 머리를 받친 채 함께 움직이는 것은 턱 괴기 행동 그대로다(DEC-006).
+  - 부정 녹화에는 점수 충족, 받침, moveTogether가 모두 참인데 머리 이동만 0.05를 넘는 프레임이 0이다. 그래서 부정 결과가 바뀌지 않는다.
+  - 통과 범위는 0.10 이상이다. 0.2는 chinrest-06 p90(0.207)을 덮고, neg-drinking 머리 이동 0.391보다 작다.
+  - 후보 A(엄지 띠 좁히기)는 A만으로 chinrest-05를 놓쳤고, neg-scratching의 턱 괴기 머무름을 2.0s에서 3.9~4.4s로 늘렸다(한도 5.0s).
+- **Status**: Accepted (2026-12-14, lesson 006)

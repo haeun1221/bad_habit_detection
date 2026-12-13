@@ -1,7 +1,7 @@
 // 공통 상태 머신 + 턱 괴기 판정 (SPEC 4.3, task-03). 합성 픽스처로 머무름·끊김·손끝만·지나감을 확인한다.
 import { describe, expect, it } from 'vitest';
 import { thresholds, timing, type Thresholds } from '../../src/config/thresholds';
-import { chinRestSignal, handSignals, maxScore, scoreOf, supportedScore } from '../../src/detectors/chinRest';
+import { chinRestSignal, handSignals, isHeadSteady, maxScore, scoreOf, supportedScore } from '../../src/detectors/chinRest';
 import { isLipPinchPosture } from '../../src/detectors/lipPinch';
 import { distanceToLips, inSupportZone } from '../../src/features/faceZones';
 import { centroid } from '../../src/features/geometry';
@@ -192,6 +192,53 @@ describe('입술 집기 손은 받침이 아님 (lesson 005, DEC-053)', () => {
     const s = handSignals(f, f.hands[0]!, th);
     expect(s).toMatchObject({ pinchPosture: false, baseInZone: true });
     expect(chinRestSignal(f, th)).toMatchObject({ match: true, supported: true });
+  });
+});
+
+describe('받침 손과 함께 움직이는 머리 (lesson 006)', () => {
+  const c = th.chinRest;
+  /** 합성 턱 괴기 장면의 마지막 프레임에서 머리 이동과 손의 머리-손 상대 이동만 바꾼 특징 */
+  function moving(headMotion: number, relMotion: number): Features {
+    const h = createFeatureHistory(th);
+    let f: Features | null = null;
+    for (let t = 0; t < 1_000; t += 50) f = computeFeatures({ t, ...chinRestScene(t) }, h);
+    return { ...f!, headMotion, hands: [{ ...f!.hands[0]!, relMotion }] };
+  }
+  const between = (c.maxHeadMotion + c.maxHeadMotionTogether) / 2;
+  const together = c.maxRelMotion / 2;
+  const apart = c.maxRelMotion * 2;
+
+  it('전제: 함께 움직일 때의 상한은 정지 상한보다 크다', () => {
+    expect(c.maxHeadMotionTogether).toBeGreaterThan(c.maxHeadMotion);
+  });
+
+  it('isHeadSteady: 정지면 참, 움직이면 moveTogether이고 상한 이하일 때만 참, 머리 이동 없음(null)은 거짓', () => {
+    expect(isHeadSteady(c.maxHeadMotion, false, c)).toBe(true);
+    expect(isHeadSteady(between, true, c)).toBe(true);
+    expect(isHeadSteady(c.maxHeadMotionTogether, true, c)).toBe(true);
+    expect(isHeadSteady(between, false, c)).toBe(false);
+    expect(isHeadSteady(c.maxHeadMotionTogether * 2, true, c)).toBe(false);
+    expect(isHeadSteady(null, true, c)).toBe(false);
+  });
+
+  it('머리가 움직여도 받침 손이 함께 움직이고(moveTogether) 상한 이하면 match', () => {
+    const sig = chinRestSignal(moving(between, together), th);
+    expect(sig.signals?.moveTogether).toBe(true);
+    expect(sig.supported).toBe(true);
+    expect(sig.match).toBe(true);
+  });
+
+  it('머리가 움직이고 손이 따로 움직이면(moveTogether 아님) match 아님', () => {
+    const sig = chinRestSignal(moving(between, apart), th);
+    expect(sig.signals?.moveTogether).toBe(false);
+    expect(sig.score).toBeGreaterThanOrEqual(c.scoreMatch); // 점수는 충분해도 머리 정지 조건에서 떨어진다
+    expect(sig.match).toBe(false);
+  });
+
+  it('함께 움직여도 머리 이동이 상한을 넘으면 match 아님', () => {
+    const sig = chinRestSignal(moving(c.maxHeadMotionTogether * 2, together), th);
+    expect(sig.signals?.moveTogether).toBe(true);
+    expect(sig.match).toBe(false);
   });
 });
 

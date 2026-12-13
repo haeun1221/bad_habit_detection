@@ -59,3 +59,4 @@
 | 2026-12-13~14 | task-07 전체 (generator → reviewer·planner 병렬 → 기록·커밋) | 코드 task | 23:57 | 00:06 | 약 9분 | 전체 e2e 1회 19/19 45.6s, reviewer PASS 1회 |
 | 2026-12-14 | task-07 검수 반영: 제안 문구 말투 재작성(말투 기준 주석), DEC-052 확정, 과장 증감 문장 방지(지금 세션도 5분 이상) | 가벼운 수정 | 01:02 | 01:07 | 약 5분 | generator 1.5분, advice unit 25/25·typecheck·lint만 (e2e 없음). 사용자가 직접 고친 말풍선·얼굴 안내 문구도 함께 커밋 |
 | 2026-12-14 | lesson 005 (lip-06 입술 집기 손이 턱 괴기 받침으로 잡힘, DEC-053: 분석 → 오답 노트 → generator·planner 병렬 → reviewer → 기록) + 기록 부족 문구 원래대로 | 기능 오류 수정 | 01:05 | 01:12 | 약 7분 | generator 2.5분, 혼동 행렬 1회, 전체 e2e 1회 19/19 47.9s, reviewer PASS |
+| 2026-12-14 | lesson 006 (옆 각도 턱 괴기 놓침, chinrest-05/06, DEC-054: 분석 → 오답 노트 → generator(후보 12개 시험) → reviewer·planner 병렬 → 기록) | 기능 오류 수정 | 01:26 | 01:33 | 약 8분 | generator 3.5분, 혼동 행렬 1회, 전체 e2e 1회 19/19 48s, reviewer PASS, unit 312/313 |
