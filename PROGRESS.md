@@ -4,14 +4,15 @@
 
 ## 현재 상태
 
-- **단계**: **task-06 완료 (검수 통과 2026-12-13)**. 다음은 task-07. 보고서 `docs/reports/task-06.md`
-- **완료**: PRD.md, DECISION.md(DEC-001~051), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
+- **단계**: **task-07 완료, 사용자 검수 대기** (2026-12-14 00:06). MVP task 7개 구현 완료. 보고서 `docs/reports/task-07.md`
+- **완료**: PRD.md, DECISION.md(DEC-001~052, 052는 Proposed), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
 - **미결정**: 렌더러 CSP (DEC-034, task-06에서 결정)
-- **코드**: 골격 + 카메라·공급자·녹화 도구·네트워크 차단 + 특징 계산·습관 3종 판정(입술은 집어 뜯기만, DEC-038). 세션 기록·저장·감지 모드(task-05) + 펫 말풍선·드래그, "아니에요", 대시보드 현황·리포트(recharts), 얼굴 미인식 안내, 빌드본 CSP(task-06). 검수 반영: 클릭 통과 도형 기준, 말풍선 뒤집기, 개발 모드 스위치. 방향 전환 숨김 handshake(lesson 004). 테스트 unit 271 / e2e 18. 녹화 픽스처 22개(chinrest 4, nail 3, lip 5(범위 밖 2), neg 10)
+- **코드**: 골격 + 카메라·공급자·녹화 도구·네트워크 차단 + 특징 계산·습관 3종 판정(입술은 집어 뜯기만, DEC-038). 세션 기록·저장·감지 모드(task-05) + 펫 말풍선·드래그, "아니에요", 대시보드 현황·리포트(recharts), 얼굴 미인식 안내, 빌드본 CSP(task-06). 검수 반영: 클릭 통과 도형 기준, 말풍선 뒤집기, 개발 모드 스위치. 방향 전환 숨김 handshake(lesson 004). 해결 방법 제안·면책(task-07). 테스트 unit 294 / e2e 19. 녹화 픽스처 22개(chinrest 4, nail 3, lip 5(범위 밖 2), neg 10)
 
 ## 다음 작업
 
-1. task-07: 해결 방법 제안, 면책 안내, 마무리
+1. task-07 사용자 검수 (제안 문장 말투·길이, 일반 해결 방법 내용, DEC-052 확정)
+2. (여유 시, 사용자 승인 후) 남은 버퍼 약 12h 50분. 후보: 시스템 트레이(감지 시작/정지·종료), 개인 캘리브레이션, Windows 설치 파일(.exe), 맞춤 제안 과장 방지(지금 세션 최소 시간). AI 습관 코치는 PRD 범위 밖
 
 ## task 계획 (DEC-028)
 
@@ -23,7 +24,7 @@
 | 04 | 손톱 + 입술 판정, 말하는 중·보류 처리 | 3h | 약 46분 (generator 26분 + 수정 3분·1분, planner 2.5분, reviewer 2분·1분, 사용자 결정 대기 포함) | 완료 (검수 통과, lesson 002 약 19분 포함) |
 | 05 | 세션 기록·저장, 감지 모드 | 2h | 약 37분 (12-11 generator 9분 + 12-13 28분: generator 6분·1.5분, reviewer 2분·1분, planner 3분, 사용자 설정 대기 약 10분) | 완료 (검수 통과, DEC-041~048 확정, DEC-049 경합 그대로 둠) |
 | 06 | 펫 말풍선(일반·개발 모드 배치), 개발 모드 "아니에요", 대시보드 리포트, 얼굴 미인식 안내 | 2.5h | 약 32분 + 검수 반영 약 25분 (lesson 003, DEC-050·051) + 약 11분 (lesson 004) | 완료 (검수 통과, lesson 003·004, DEC-050·051) |
-| 07 | 해결 방법 제안, 면책 안내, 마무리 | 1.5h | - | 대기 |
+| 07 | 해결 방법 제안, 면책 안내, 마무리 | 1.5h | 약 9분 (generator 4분, reviewer·planner 병렬 2분) | 검수 대기 |
 | 버퍼 | | 1h | - | |
 | **합계** | | **17h** | - | |
 
@@ -55,3 +56,4 @@
 | 2026-12-13 | 전체 e2e 14개 (harness 8, electron 5, model 1) | e2e | 19:59 | 19:59 | 30.4s | 빌드본 CSP 포함 |
 | 2026-12-13 | task-06 검수 반영 1회차 (lesson 003 + DEC-050·051: 분석 → planner → generator → reviewer → SPEC 동기화 → 기록) | 기능 오류 + 기능 변경 | 22:44 | 23:09 | 약 25분 | generator 11분, 전체 e2e 1회 18/18 44.3s, reviewer FAIL은 사용자 확인용 오탐 파일 때문(삭제) |
 | 2026-12-13 | lesson 004 (오답 노트 → generator → reviewer·planner 병렬 → 기록) | 기능 오류 수정 | 23:44 | 23:55 | 약 11분 | generator 6분, 전체 e2e 1회 18/18 44.4s, reviewer 2분 |
+| 2026-12-13~14 | task-07 전체 (generator → reviewer·planner 병렬 → 기록·커밋) | 코드 task | 23:57 | 00:06 | 약 9분 | 전체 e2e 1회 19/19 45.6s, reviewer PASS 1회 |

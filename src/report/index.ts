@@ -1,8 +1,9 @@
 // 리포트 계산 (SPEC 10장, DEC-023, DEC-025, task-06). 순수 함수: Electron·DOM·MediaPipe를 쓰지 않는다.
 // 입력은 Session[]과 now(epoch ms). 개발 모드 "아니에요"로 표시한 이벤트(falsePositive)는 모두 뺀다.
 // 날짜·시각은 로컬 시각(사용자 PC 시간대) 기준이다.
-// peakHour, trend, topHabits, buildAdvice(해결 방법 제안)는 task-07.
+// peakHour, trend, topHabits, buildAdvice(해결 방법 제안, task-07): 문장은 src/content/advice.ts 템플릿.
 import { thresholds } from '../config/thresholds';
+import { adviceText } from '../content/advice';
 import { HABITS } from '../detectors/index';
 import type { Habit, HabitEvent, Session } from '../shared/types';
 
@@ -157,4 +158,101 @@ export function sessionsOnDay(sessions: readonly Session[], day: number): Sessio
   const from = startOfLocalDay(day);
   const to = addLocalDays(from, 1);
   return sessions.filter((s) => s.startedAt >= from && s.startedAt < to).sort((a, b) => b.startedAt - a.startedAt);
+}
+
+// ---------------------------------------------------------------------------
+// 해결 방법 제안 (SPEC 10장, FR-17, DEC-013, DEC-025, NFR-15~17, task-07)
+// 문장은 모두 src/content/advice.ts의 템플릿으로 만든다.
+
+/** 가장 많은 1시간 구간(0~23시, 로컬, 이벤트 시작 시각 기준). 여러 날이면 시각별로 합친다. 0회면 null, 같으면 이른 시각 */
+export function peakHour(sessions: readonly Session[], habit: Habit): number | null {
+  const counts = new Array<number>(HOURS_PER_DAY).fill(0);
+  for (const e of sessions.flatMap((s) => s.events)) {
+    if (!isCounted(e) || e.habit !== habit) continue;
+    counts[new Date(e.startedAt).getHours()]! += 1;
+  }
+  let best: number | null = null;
+  counts.forEach((n, hour) => {
+    if (n > 0 && (best === null || n > counts[best]!)) best = hour;
+  });
+  return best;
+}
+
+/** 세션 하나의 습관 시간당 횟수와 감지 시간 */
+function sessionRate(session: Session, habit: Habit, now: number): { detectMs: number; perHour: number | null } {
+  const detectMs = detectTimeByHabit([session], now)[habit];
+  const count = session.events.filter((e) => isCounted(e) && e.habit === habit).length;
+  return { detectMs, perHour: detectMs > 0 ? (count * MS_PER_HOUR) / detectMs : null };
+}
+
+/**
+ * 직전 세션 대비 시간당 횟수 증감률 ((cur − prev) / prev, 예: −0.3 = 30% 줄어듦, NFR-16).
+ * prev의 그 습관 감지 시간 < report.prevSessionMinMinutes이면 null. 비교할 수 없으면(prev 0회, cur 감지 시간 0) null.
+ * now: 진행 중 구간의 끝(SPEC 시그니처에 더함).
+ */
+export function trend(prev: Session, cur: Session, habit: Habit, now: number): number | null {
+  const p = sessionRate(prev, habit, now);
+  if (p.detectMs < thresholds.report.prevSessionMinMinutes * MS_PER_MINUTE) return null;
+  const c = sessionRate(cur, habit, now);
+  if (p.perHour === null || p.perHour === 0 || c.perHour === null) return null;
+  return (c.perHour - p.perHour) / p.perHour;
+}
+
+/** 제안할 습관: 횟수 많은 순 상위 report.topN개, 0회 제외. 2위 이하가 1위 × secondHabitMinRatio 미만이면 뺀다 (NFR-17) */
+export function topHabits(report: ReportSummary): Habit[] {
+  const ranked = HABITS.filter((h) => report.habits[h].count > 0).sort((a, b) => report.habits[b].count - report.habits[a].count);
+  const first = ranked[0];
+  if (first === undefined) return [];
+  const firstCount = report.habits[first].count;
+  // 비율로 비교한다 (10 × 0.3 = 3.0000000000000004 같은 부동소수 오차로 정확히 30%가 빠지지 않게)
+  return ranked.slice(0, thresholds.report.topN).filter((h) => report.habits[h].count / firstCount >= thresholds.report.secondHabitMinRatio);
+}
+
+/** 맞춤 제안 최소 조건 (NFR-15): 그 습관 감지 시간 ≥ minDetectMinutes 그리고 횟수 ≥ minCount */
+export function meetsCustomMinimum(s: HabitSummary): boolean {
+  return s.detectMs >= thresholds.report.minDetectMinutes * MS_PER_MINUTE && s.count >= thresholds.report.minCount;
+}
+
+export interface AdviceItem {
+  habit: Habit;
+  /** 맞춤 제안이면 true (최소 조건 충족) */
+  personalized: boolean;
+  /** 맞춤 근거 (맞춤 제안일 때만) */
+  facts: { peakHour: number | null; avgMs: number; trend: number | null } | null;
+  /** 맞춤 문장 (최대 3개, 맞춤 제안일 때만) */
+  custom: string[];
+  /** 일반 해결 방법 2개 */
+  general: readonly string[];
+  /** "기록이 더 쌓이면…" (맞춤 제안이 아닐 때만) */
+  moreData: string | null;
+}
+
+/** 기간의 마지막 두 세션 (시작 시각 순) */
+function lastTwoSessions(sessions: readonly Session[]): { prev: Session; cur: Session } | null {
+  const sorted = [...sessions].sort((a, b) => a.startedAt - b.startedAt);
+  const cur = sorted[sorted.length - 1];
+  const prev = sorted[sorted.length - 2];
+  return cur && prev ? { prev, cur } : null;
+}
+
+/**
+ * 해결 방법 제안 (SPEC 10장). 기간(range)의 세션으로 상위 습관마다 하나씩 만든다.
+ * 빈 배열 = 모든 습관 0회 → 화면은 adviceText.noHabits만 보인다.
+ */
+export function buildAdvice(sessions: readonly Session[], range: ReportRange, now: number): AdviceItem[] {
+  const report = summary(sessions, range, now);
+  const { from } = rangeBounds(range, now);
+  const inRange = sessions.filter((s) => s.startedAt >= from);
+  const pair = lastTwoSessions(inRange);
+  return topHabits(report).map((habit) => {
+    const s = report.habits[habit];
+    const general = adviceText.generalTips[habit];
+    if (!meetsCustomMinimum(s)) return { habit, personalized: false, facts: null, custom: [], general, moreData: adviceText.moreData };
+    const facts = { peakHour: peakHour(inRange, habit), avgMs: s.avgMs, trend: pair ? trend(pair.prev, pair.cur, habit, now) : null };
+    const custom: string[] = [];
+    if (facts.peakHour !== null) custom.push(adviceText.peakHour(habit, facts.peakHour));
+    custom.push(adviceText.avgDuration(habit, facts.avgMs));
+    if (facts.trend !== null) custom.push(adviceText.trend(facts.trend));
+    return { habit, personalized: true, facts, custom, general, moreData: null };
+  });
 }

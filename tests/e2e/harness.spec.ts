@@ -1,7 +1,9 @@
 // e2e Mock: 브라우저 하네스 (task-01: idle 표시, task-02: Mock 공급자로 감지 시작 → running → 픽스처 재생,
 // task-03: 판정 → data-habit-state). task-06: 말풍선도 data-habit을 가지므로 판정 표시는 [data-habit][data-habit-state]로 찾는다.
 // task-06 검수 반영: lesson 003(클릭 통과 hit 영역은 칠해진 도형), DEC-050(?placement=below), DEC-051(?devBuild=1 스위치).
+// task-07: 리포트 아래 해결 방법 제안 영역과 면책 문구.
 import { expect, test } from '@playwright/test';
+import { adviceText, disclaimer } from '../../src/content/advice';
 
 test('하네스 페이지가 data-session-state="idle"을 표시한다 (?dev=1은 개발 실행 + 개발 모드 켬으로 시작)', async ({ page }) => {
   await page.goto('/dev/harness/index.html?mock=none&fast=1&dev=1');
@@ -353,4 +355,37 @@ test('개발 모드 스위치 (DEC-051): ?devBuild=1 기본 꺼짐 → 일반 �
   const devBalloon = (await balloonLog(page)).find((s) => s.count === 1 && s.dev === 'true')!;
   expect(devBalloon.balloons).toEqual([{ habit: 'nailBiting', confidence: expect.any(Number), tail: 'down', notMine: true, confidenceText: true }]);
   await page.getByTestId('session-stop').click();
+});
+
+test('해결 방법 제안 (task-07): 0회 → "아직 감지된 습관이 없어요" + 면책 → 확정 1회 → 일반 제안 + "기록이 더 쌓이면", 리포트 아래', async ({ page }) => {
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  const advice = page.getByTestId('advice');
+  const notice = page.getByTestId('disclaimer');
+  await expect(advice).toHaveAttribute('data-state', 'empty');
+  await expect(advice).toContainText(adviceText.noHabits);
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveText(disclaimer);
+  await page.getByTestId('session-start').click();
+  await expect(page.locator('[data-habit="chinRest"][data-habit-state]')).toHaveAttribute('data-habit-state', 'chinRest:confirmed', { timeout: 10_000 });
+  await expect(advice).toHaveAttribute('data-state', 'ready');
+  await expect(advice).toHaveAttribute('data-count', '1');
+  const item = page.getByTestId('advice-chinRest');
+  // 감지 시간 10분·3회 미만 → 일반 해결 방법 2개 + "기록이 더 쌓이면…"
+  await expect(item).toHaveAttribute('data-personalized', 'false');
+  await expect(item.getByTestId('advice-general').locator('li')).toHaveText([...adviceText.generalTips.chinRest]);
+  await expect(item.getByTestId('advice-more')).toHaveText(adviceText.moreData);
+  await expect(item.getByTestId('advice-custom')).toHaveCount(0);
+  await expect(notice).toBeVisible();
+  // 배치: 리포트 아래 → 제안 → 그 아래 면책
+  const reportBox = (await page.getByTestId('report').boundingBox())!;
+  const adviceBox = (await item.boundingBox())!;
+  const noticeBox = (await notice.boundingBox())!;
+  expect(adviceBox.y).toBeGreaterThanOrEqual(reportBox.y + reportBox.height);
+  expect(noticeBox.y).toBeGreaterThanOrEqual(adviceBox.y + adviceBox.height);
+  // 기간 탭을 따라간다
+  await page.getByTestId('report-tab-7d').click();
+  await expect(advice).toHaveAttribute('data-range', '7d');
+  await expect(advice).toHaveAttribute('data-state', 'ready');
+  await page.getByTestId('session-stop').click();
+  await expect(page.locator('body')).toHaveAttribute('data-session-state', 'idle');
 });

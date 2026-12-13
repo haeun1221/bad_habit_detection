@@ -1,5 +1,5 @@
 // 사용자에게 보이는 모든 문구 (PRD 4장 "말풍선 문구", "얼굴 미인식 안내 문구", FR-18).
-// 문구는 이 파일에만 둔다. 해결 방법·맞춤 제안 템플릿은 task-07에서 추가한다.
+// 문구는 이 파일에만 둔다. 해결 방법·맞춤 제안 템플릿(adviceText)은 task-07.
 import type { SaveFixtureResult } from '../shared/ipc';
 import type { FaceNoticeReason, Habit, ProviderStatus, SessionStateName, Verdict } from '../shared/types';
 
@@ -241,5 +241,55 @@ export const devText = {
           return `파일 저장 실패: ${r.detail ?? ''}`;
       }
     },
+  },
+};
+
+const HOURS_PER_HALF_DAY = 12;
+const PERCENT = 100;
+
+/** 1시간 구간 표시: 15 → "오후 3~4시", 9 → "오전 9~10시", 0 → "오전 12~1시", 11 → "오전 11~12시", 23 → "오후 11~12시" */
+export function hourRangeLabel(hour: number): string {
+  const period = hour < HOURS_PER_HALF_DAY ? '오전' : '오후';
+  const clock = (h: number) => h % HOURS_PER_HALF_DAY || HOURS_PER_HALF_DAY;
+  return `${period} ${clock(hour)}~${clock(hour + 1)}시`;
+}
+
+/** 해결 방법 제안 (SPEC 8.3 5번, SPEC 10장, FR-17, DEC-013) */
+export const adviceText = {
+  heading: '해결 방법 제안',
+  /** 모든 습관 0회 */
+  noHabits: '아직 감지된 습관이 없어요',
+  /** 맞춤 제안 최소 조건(NFR-15)을 못 채웠을 때 */
+  moreData: '기록이 더 쌓이면 맞춤 제안을 보여드려요',
+  customHeading: '내 기록으로 본 패턴',
+  generalHeading: '이렇게 해 보세요',
+  /**
+   * 습관별 일반 해결 방법 2개 (DEC-013).
+   * 손톱·입술: 습관 반전 훈련(알아차리기 → 경쟁 반응), 손을 바쁘게 하는 도구 + 손톱·입술 관리.
+   * 턱 괴기: 모니터·의자 높이, 정기 휴식.
+   */
+  generalTips: {
+    nailBiting: [
+      '습관 반전 훈련: 손이 입으로 가는 순간을 알아차리고, 1분쯤 주먹을 가볍게 쥐거나 손을 무릎 위에 올려 두세요.',
+      '손을 바쁘게 할 스트레스 볼이나 말랑한 장난감을 곁에 두고, 손톱을 짧고 매끈하게 다듬어 물어뜯을 거리를 줄여 보세요.',
+    ],
+    lipBiting: [
+      '습관 반전 훈련: 입술을 깨물거나 뜯으려는 순간을 알아차리고, 1분쯤 주먹을 가볍게 쥐거나 손을 무릎 위에 올려 두세요.',
+      '손을 바쁘게 할 스트레스 볼이나 펜을 곁에 두고, 립밤으로 입술을 촉촉하게 해 뜯을 각질을 줄여 보세요.',
+    ],
+    chinRest: [
+      '모니터 윗부분이 눈높이에 오도록 높이고, 의자 높이를 맞춰 팔꿈치와 허리를 편하게 받쳐 주세요.',
+      '30~50분마다 일어나 목과 어깨를 풀어 주는 짧은 휴식을 가져 보세요.',
+    ],
+  } satisfies Record<Habit, readonly [string, string]>,
+  /** 맞춤: 가장 많은 시간대 */
+  peakHour: (habit: Habit, hour: number) => `${hourRangeLabel(hour)}에 ${habitName[habit]}가 가장 많아요. 이 시간에는 펫 말풍선을 더 신경 써서 봐 주세요.`,
+  /** 맞춤: 1회 평균 지속 시간 */
+  avgDuration: (habit: Habit, avgMs: number) => `${habitName[habit]}는 한 번에 평균 ${formatDuration(avgMs)} 이어져요. 알아차리면 바로 손을 내려 보세요.`,
+  /** 맞춤: 직전 세션 대비 시간당 횟수 증감 (change: −0.3 = 30% 줄어듦) */
+  trend: (change: number) => {
+    const pct = Math.round(Math.abs(change) * PERCENT);
+    if (pct === 0) return '직전 세션과 시간당 횟수가 비슷해요.';
+    return change < 0 ? `직전 세션보다 시간당 횟수가 ${pct}% 줄었어요. 잘하고 있어요!` : `직전 세션보다 시간당 횟수가 ${pct}% 늘었어요. 쉬는 시간을 한 번 가져 보세요.`;
   },
 };

@@ -83,7 +83,7 @@ src/shared/api.ts                 window.api 또는 브라우저 하네스용 �
 src/shared/mediapipe.ts           랜드마크 수·번호, 입술·얼굴 윤곽 목록, blendshape 이름 (순수 데이터, 4.2)
 src/shared/fixtureFormat.ts       픽스처 검증·직렬화 (순수, 메인 저장과 tests/fixtures/load.ts 공용, 9장)
 src/config/thresholds.ts          모든 기준값 (5장)
-src/content/advice.ts             모든 사용자 문구
+src/content/advice.ts             모든 사용자 문구 (제안 템플릿 adviceText, hourRangeLabel, disclaimer: 10장, task-07)
 src/camera/webcam.ts              getUserMedia, 밝기 샘플링
 src/camera/provider.ts            LandmarkProvider 인터페이스
 src/camera/mediapipeProvider.ts   Face + Hand Landmarker, GPU→CPU 대체
@@ -96,8 +96,9 @@ src/features/*.ts                 특징 계산
 src/detectors/*.ts                공통 상태 머신(stateMachine.ts), 신호·진행 분리 판정기(signalDetector.ts), 습관별 판정기,
                                   확신도 함수(confidence.ts), 손톱·입술 통합(combine.ts), 통합기(index.ts), 얼굴 미인식 이유
 src/session/                      알림 쿨다운, 이벤트 조립, 세션 구간
-src/report/                       리포트·제안 계산
+src/report/                       리포트·제안 계산 (summary 등 task-06, peakHour·trend·topHabits·meetsCustomMinimum·buildAdvice task-07, 10장)
 src/windows/detector|pet|dashboard/  각 창의 React 진입점
+src/windows/dashboard/AdvicePanel.tsx  해결 방법 제안 영역 + 면책 문구 (8.3 5번, task-07)
 src/windows/useDevMode.ts         useDevMode(api) → [on, set]: devMode 지금 값 훅 (펫·대시보드 공용, 1.1, 8.2, 8.3)
 src/dev/recorder/                 좌표 녹화 도구(별도 창, 개발 모드)
 src/dev/ringBuffer.ts             최근 3초 프레임
@@ -610,7 +611,12 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 2. **감지 모드**: 전체/선택 라디오, 선택 시 습관 체크박스 3개. 선택 0개면 시작 버튼 비활성 + 안내. 세션 중 변경 즉시 반영(새 구간).
 3. **오늘 현황**: 습관별 오늘 횟수 카드 3개(감지하지 않은 습관은 "감지 안 함" 표시). "감지 안 함"은 그날 기록이 아니라 **현재 설정**(`effectiveHabits(detectionMode, selectedHabits)`, 설정을 읽기 전에는 3개 모두 감지)으로 정한다(`TodayCards.tsx`, task-06). DOM: `data-testid="today-<habit>"`, `data-count`, `data-detecting`.
 4. **리포트**: 기간 탭(오늘/최근 7일). 습관별 횟수·총 지속 시간·1회 평균 막대 차트와 표(시간당 횟수 포함, 감지 시간 0이면 "감지 안 함"), 시간대 타임라인(0~23시 1시간 막대, 습관별 색). 오늘 세션 목록(최근 것 먼저) → 선택하면 `report.sessionBucketMinutes`(5분) 단위 타임라인. **시간대 타임라인과 세션 목록은 탭과 상관없이 오늘 기준**이고(`todayData`), 탭은 표·막대 차트의 기간만 바꾼다(`ReportPanel.tsx`, task-06).
-5. **해결 방법 제안**: 10장 규칙. 아래에 면책 문구.
+5. **해결 방법 제안**: 10장 규칙. 아래에 면책 문구(`AdvicePanel.tsx`, task-07).
+   - 리포트 기간 탭을 따른다: `range`와 같은 기간의 리포트 데이터(오늘 = `todayData`, 최근 7일 = 7일 데이터)로 `buildAdvice(data.sessions, range, data.now)`를 부른다. 리포트를 다시 읽을 때 같이 다시 계산된다.
+   - DOM:
+     - 영역 `data-testid="advice"`: `data-range="today|7d"`, `data-state="loading|empty|ready"`(데이터 읽기 전 `loading`, 제안 0개 `empty`, 그 밖 `ready`), `data-count`(제안 습관 수). `empty`이면 `adviceText.noHabits` 문구.
+     - 습관마다 `data-testid="advice-<habit>"`: `data-personalized="true|false"`. 안에 맞춤일 때만 `data-testid="advice-custom"`(목록, 제목 `customHeading`), 항상 `data-testid="advice-general"`(목록 2개, 제목 `generalHeading`), 맞춤이 아닐 때만 `data-testid="advice-more"`.
+     - 면책 `data-testid="disclaimer"`: 영역 맨 아래, 상태와 상관없이 항상 표시.
 6. **기록 전체 삭제** 버튼(확인 단계는 앱 안 인라인 확인, 브라우저 confirm 사용 안 함).
 
 리포트 다시 읽기(task-06, `useReport.ts`): 대시보드는 `report:get`으로 오늘·최근 7일 두 기간을 늘 함께 읽는다. 다시 읽는 때: 처음 열 때, 기간 탭 변경, `session:state` 알림을 받을 때(감지 중에는 fps 갱신마다 약 1초 간격), 창 포커스(`focus`), 기록 삭제 직후. 리포트 계산의 now는 읽은 시각(`Date.now()`)이다. 이벤트·세션 변경을 따로 알리는 push 채널은 없다.
@@ -700,10 +706,11 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | `hourlyTimeline(sessions, day)` | day가 속한 로컬 날짜의 0~23시 습관별 횟수 (이벤트 시작 시각 기준) |
 | `sessionTimeline(session, now)` | 세션 시작부터 `report.sessionBucketMinutes`(5분) 단위 습관별 횟수(이벤트 시작 시각 기준). 진행 중 세션은 now까지, 최소 1칸 |
 | `sessionsOnDay(sessions, day)` | 그 로컬 날짜에 시작한 세션, 최근 것 먼저 (대시보드 세션 목록, task-06) |
-| `peakHour(sessions, habit)` | 가장 많은 1시간 구간 |
-| `trend(prev, cur, habit)` | 시간당 횟수 증감률. prev 감지 시간 < 5분이면 null |
-| `topHabits(summary)` | 상위 2개, 2위 < 1위×0.3이면 1개, 0회 습관 제외 |
-| `buildAdvice(...)` | 아래 규칙으로 `AdviceItem[]` |
+| `peakHour(sessions, habit)` | 가장 많은 1시간 구간(0~23, 로컬, 이벤트 시작 시각 기준). 여러 날의 기록은 시각별로 합산한다. 동점이면 이른 시각, 0회면 null (task-07) |
+| `trend(prev, cur, habit, now)` | 직전 세션 대비 시간당 횟수 증감률 `(cur − prev) / prev`(예: −0.3 = 30% 줄어듦). `now`는 진행 중 구간의 끝(진행 중 세션의 감지 시간을 now까지 센다). null 조건은 아래 (task-07) |
+| `topHabits(summary)` | 횟수 많은 순 상위 `report.topN`(2)개, 0회 습관 제외. 2위 이하는 `그 습관 횟수 / 1위 횟수 >= report.secondHabitMinRatio`(0.3)일 때만 남긴다 (task-07) |
+| `meetsCustomMinimum(habitSummary)` | 맞춤 제안 최소 조건(NFR-15): 그 습관 감지 시간(`detectMs`) ≥ `report.minDetectMinutes`(10분) 그리고 횟수 ≥ `report.minCount`(3) (task-07) |
+| `buildAdvice(sessions, range, now)` | 아래 규칙으로 `AdviceItem[]`. 빈 배열 = 모든 습관 0회 (task-07) |
 
 task-06에서 정한 세부(`src/report/index.ts`, `electron/main/ipc.ts`의 `sessionsFor`):
 - 입력 세션(`report:get`): 기간의 날짜 파일(`sessions/YYYY-MM-DD.json`, 로컬 날짜)을 읽고, 메인 메모리의 진행 중 세션을 `withCurrentSession`(`src/session/sessionRecord.pure.ts`)으로 겹친다. 같은 id면 진행 중 값(저장 전 열린 이벤트 포함)으로 바꾸고 없으면 붙인 뒤 시작 시각 순으로 정렬한다. 그다음 **기간 안에 시작한 세션**(`startedAt ≥ from`)만 남긴다. 그래서 어제 시작해 자정을 넘긴 세션은 자정 뒤 이벤트가 있어도 "오늘"에서 빠진다(최근 7일에는 들어간다).
@@ -711,12 +718,23 @@ task-06에서 정한 세부(`src/report/index.ts`, `electron/main/ipc.ts`의 `se
 - 시간당 횟수: 감지 시간이 0이면 `perHour = null`이고 화면은 "감지 안 함"(`advice.ts`의 `reportText.perHour`)을 보여 준다. 0회와 구분한다.
 - 날짜·시각은 모두 로컬 시각(사용자 PC 시간대) 기준이다.
 
-제안 규칙(습관별):
-- 전체 감지 시간 ≥ 10분 그리고 그 습관 ≥ 3회 → **맞춤 제안** 문장 최대 3개: 가장 많은 시간대 문장, 1회 평균 지속 시간 문장, 직전 세션 대비 문장(비교 가능할 때) + 일반 해결 방법 2개.
-- 그 밖 → 일반 해결 방법 2개 + "기록이 더 쌓이면 맞춤 제안을 보여드려요".
-- 모든 습관 0회 → "아직 감지된 습관이 없어요" 문구만.
-- 문장은 `advice.ts`의 템플릿 함수로 만든다(예: `peakHour: (habit, h) => \`${hourLabel(h)}에 ${name(habit)}가 가장 많아요. ...\``).
-- 면책 문구는 제안 영역 아래에 항상 표시.
+제안 규칙(습관별, task-07에서 정한 세부 포함):
+- **기간**: 제안은 리포트 기간 탭(오늘/최근 7일)을 따른다. `buildAdvice`는 `summary(sessions, range, now)`로 횟수·감지 시간·1회 평균을 구하고, 기간 안에 시작한 세션(`startedAt ≥ from`)만 시간대·직전 세션 비교에 쓴다.
+- **제안할 습관**: `topHabits(summary)`의 순서대로 습관마다 `AdviceItem` 하나.
+- **맞춤 제안 조건**: `meetsCustomMinimum`. "감지 10분 이상"은 기간 안에서 **그 습관의 감지 시간**(DEC-023 분모, `detectTimeByHabit`)으로 판단한다. 선택 감지에서 빠진 시간은 세지 않는다.
+- 조건 충족 → **맞춤 제안** 문장 최대 3개(이 순서) + 일반 해결 방법 2개:
+  1. 가장 많은 시간대: `peakHour(기간 안 세션, habit)`가 null이 아니면 `adviceText.peakHour(habit, hour)`
+  2. 1회 평균 지속 시간: `adviceText.avgDuration(habit, avgMs)` (항상)
+  3. 직전 세션 대비: `trend`가 null이 아니면 `adviceText.trend(change)`. 반올림한 퍼센트가 0이면 "비슷해요", 음수면 "줄었어요", 양수면 "늘었어요"
+- 조건 미충족 → 일반 해결 방법 2개 + `adviceText.moreData`("기록이 더 쌓이면 맞춤 제안을 보여드려요").
+- 모든 습관 0회(빈 배열) → `adviceText.noHabits`("아직 감지된 습관이 없어요")만.
+- **직전·지금 세션**: 기간 안에 시작한 세션을 시작 시각 순으로 정렬한 마지막 두 개(마지막 = 지금, 그 앞 = 직전). 세션이 1개면 비교 문장 없음.
+- **`trend`가 null인 경우**: 직전 세션에서 그 습관의 감지 시간 < `report.prevSessionMinMinutes`(5분), 직전 세션에서 그 습관 0회(시간당 0 → 비율 불가), 지금 세션에서 그 습관의 감지 시간 0. 세션별 시간당 횟수는 그 세션의 오탐 제외 이벤트 수 × 1시간 / 그 습관 감지 시간이다.
+- **`AdviceItem`**: `{ habit, personalized, facts: { peakHour, avgMs, trend } | null, custom: string[], general: readonly string[], moreData: string | null }`. 맞춤이 아니면 `facts = null`, `custom = []`, `moreData = adviceText.moreData`. 맞춤이면 `moreData = null`.
+- **일반 해결 방법**: `adviceText.generalTips[habit]`, 습관마다 정확히 2개(타입 `readonly [string, string]`). 손톱·입술: ① 습관 반전 훈련(알아차리기 → 1분 경쟁 반응) ② 손을 바쁘게 하는 도구 + 손톱 다듬기/립밤 관리를 한 문장으로(DEC-013). 턱 괴기: ① 모니터·의자 높이 ② 정기 휴식.
+- 문장은 모두 `src/content/advice.ts`의 `adviceText` 템플릿으로 만든다: `heading`, `noHabits`, `moreData`, `customHeading`("내 기록으로 본 패턴"), `generalHeading`("이렇게 해 보세요"), `generalTips`, `peakHour(habit, hour)`, `avgDuration(habit, avgMs)`(`formatDuration` 사용), `trend(change)`.
+- 시간대 표시 `hourRangeLabel(hour)`(`advice.ts`): 12시간제 "오전/오후 h~h+1시". 예: 15 → "오후 3~4시", 0 → "오전 12~1시", 11 → "오전 11~12시", 23 → "오후 11~12시".
+- 면책 문구(`advice.ts`의 `disclaimer`, FR-18)는 제안 영역 아래에 항상 표시(0회·로딩 중 포함).
 
 ---
 
@@ -773,6 +791,19 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 | lesson 004 | e2e 하네스 | `?placement=below`: 펫 루트 `data-initial-placement="below"` |
 
 - 사용자 검수: 실제 화면에서 경계를 천천히 오르내릴 때 어긋난 펫이 보이지 않는지, below로 두고 재실행할 때 다른 자리에 잠깐 보이지 않는지, 숨김 중에도 드래그가 끊기지 않는지(8.2 알려진 한계).
+
+### 11.3 task-07 해결 방법 제안 테스트
+| 근거 | 종류 | 확인 내용 |
+|---|---|---|
+| NFR-15, DEC-025 | unit (`tests/unit/advice.test.ts`) | 최소 조건 경계: 감지 9분·3회 → 일반 + "기록이 더 쌓이면", 10분·3회 → 맞춤, 10분·2회 → 일반. 감지 시간은 그 습관을 감지한 시간(선택 감지에서 빠진 시간 제외). 일반 해결 방법은 습관마다 2개 |
+| FR-17 | unit | 맞춤 문장: 세션 1개면 시간대·평균 2개, 직전 세션과 비교 가능하면 증감 문장이 셋째. 증감 문장 "줄었어요/늘었어요/비슷해요". falsePositive 제외 |
+| FR-17 | unit | `hourRangeLabel` 형식("오후 3~4시" 등), `peakHour` 문장에 시간대·습관 이름 포함. `peakHour`: 최다 구간, 동점이면 이른 시각, 0회 null |
+| NFR-16 | unit | `trend`: 직전 세션 감지 4분 → null, 5분 → 증감률, 직전 0회 → null, 진행 중 세션은 now까지 감지 시간. `buildAdvice`: 직전 4분이면 증감 문장 없음 |
+| NFR-17 | unit | `topHabits`: 2위 = 1위×0.3 → 2개, 미만 → 1개, 최대 2개·횟수 순, 0회 제외 |
+| NFR-18 | unit | 모든 습관 0회 → 빈 배열. 어제 세션은 "오늘" 제안에 없고 "최근 7일"에 들어간다 |
+| FR-17, FR-18 | e2e 하네스 (`synthetic/chinrest`) | 시작 전 `advice` `data-state="empty"` + `noHabits` + 면책 표시 → 턱 괴기 확정 1회 → `ready`, `data-count="1"`, `advice-chinRest` `data-personalized="false"`, 일반 2개 + `advice-more`, `advice-custom` 없음. 배치: 리포트 아래 → 제안 → 면책. 7일 탭으로 바꾸면 `data-range="7d"` |
+
+- 맞춤 제안이 실제 화면에 뜨는 경우(감지 10분 이상)는 e2e로 확인하지 않는다(unit에서만). 사용자 검수 항목이다.
 
 ---
 
