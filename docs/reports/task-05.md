@@ -2,9 +2,9 @@
 
 - **날짜**: 2026-12-11 (WIP) → 2026-12-13 (마무리), Asia/Seoul
 - **결과**: PASS (reviewer 2회: 1차 조건부 PASS(차단 2건) → planner 문서 반영·환경 해제·수정 → 2차 PASS, 차단 0건 / 주의 5건)
-- **소요**: 합계 약 40분 (예상 2h)
+- **소요**: 합계 약 37분 (예상 2h)
   - 2026-12-11 generator 17:33~17:43 (약 9분, 사용자 요청으로 중단 → WIP 커밋 64e1e90)
-  - 2026-12-13 18:29 재개 → 19:00 기록·커밋 (약 31분, 사용자 설정 변경 대기 약 10분 포함)
+  - 2026-12-13 18:29 재개 → 18:57 기록·커밋 (약 28분, 사용자 설정 변경 대기 약 10분 포함)
     - generator 18:29~18:35 (6분): lint, 하네스 e2e 2개 추가, electron smoke userData 격리·가짜 카메라·1차/2차 실행, `BHD_USER_DATA_DIR`은 설치본에서 무시
     - reviewer 1차 18:36~18:38: **조건부 PASS** — 차단 (1) SPEC/DECISION 미반영 (2) Electron smoke 미실행(Windows Smart App Control이 electron.exe·Playwright Chromium 차단)
     - planner 18:39~18:42: DEC-041~048, SPEC 3·4.4·5·6·7장 반영
