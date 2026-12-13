@@ -3,11 +3,13 @@
 // 신호(가중치 thresholds.chinRest.w):
 //   baseInZone     손목 또는 MCP가 받침 구역(chinZone 또는 광대선 아래 얼굴 옆선 띠, DEC-036) 안
 //                  (손바닥·손목·주먹·마디가 머리를 받침). 받침은 필수 조건이다(DEC-037, lesson 001)
+//                  그 손이 입술 집기 자세(lipPinch.ts, 입술 판정기 (b)의 자세 조건)이면 받침이 아니다(DEC-053, lesson 005)
 //   wristBelowChin 손목이 턱 끝보다 아래 (얼굴 좌표계)
 //   fingersUp      손목→중지 MCP 방향이 얼굴 위쪽에서 fingersUpMaxDeg 안
 //   headTilt       머리 roll이 손 쪽으로 minTiltDeg 이상
 //   moveTogether   머리-손 상대 이동(relMotion) ≤ maxRelMotion
 //   tipOnly (−)    손끝이 입 구역(innerMouth 또는 lipOutline 띠) 안이고 손목·MCP는 모두 밖
+//   pinchPosture   (점수에 쓰지 않음, 개발 표시용) 입술 집기 자세. 참이면 baseInZone이 거짓이 된다
 // 받침이 없는 손은 점수를 scoreMatch보다 한 단계 아래로 깎는다(판단 보류까지만). 손이 둘이면 깎은 점수가 가장 높은 손,
 // 같으면 받침이 있는 손을 쓴다 → 받침이 있는 손 중 최고 점수가 확정 후보가 된다.
 // match = (깎은) 점수 ≥ scoreMatch 그리고 머리 이동 ≤ maxHeadMotion
@@ -19,6 +21,7 @@ import { inInnerMouth, inLipArea, inSupportZone } from '../features/faceZones';
 import { clamp } from '../features/geometry';
 import type { Features, HandFeatures } from '../features/index';
 import type { HabitState } from '../shared/types';
+import { isLipPinchPosture } from './lipPinch';
 import { HabitStateMachine, NO_INPUT, type Signal } from './stateMachine';
 
 export interface ChinRestSignals {
@@ -28,6 +31,8 @@ export interface ChinRestSignals {
   headTilt: boolean;
   moveTogether: boolean;
   tipOnly: boolean;
+  /** 입술 집기 자세 (DEC-053). 참이면 받침(baseInZone)으로 세지 않는다. 점수에는 직접 쓰지 않는다 */
+  pinchPosture: boolean;
 }
 
 export interface ChinRestDetail extends Signal {
@@ -50,13 +55,16 @@ export function handSignals(f: Features, hand: HandFeatures, th: Thresholds): Ch
   const base = [hand.wrist, ...hand.mcps];
   const tipsInMouth = hand.tips.some((p) => inInnerMouth(p, f.zones) || inLipArea(p, f.zones, th, c.tipMouthBand));
   const baseInMouth = base.some((p) => inLipArea(p, f.zones, th, c.tipMouthBand));
+  // DEC-053: 입술을 집는 손은 머리를 받치는 행동이 아니다 (DEC-006)
+  const pinchPosture = isLipPinchPosture(f, hand, th);
   return {
-    baseInZone: base.some((p) => inSupportZone(p, f.zones, th)),
+    baseInZone: !pinchPosture && base.some((p) => inSupportZone(p, f.zones, th)),
     wristBelowChin: hand.wrist[1] > f.zones.chin[1],
     fingersUp: Math.abs(hand.fingerAngleDeg) <= c.fingersUpMaxDeg,
     headTilt: f.pose.rollDeg * hand.side >= c.minTiltDeg,
     moveTogether: hand.relMotion !== null && hand.relMotion <= c.maxRelMotion,
     tipOnly: tipsInMouth && !baseInMouth,
+    pinchPosture,
   };
 }
 

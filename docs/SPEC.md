@@ -277,7 +277,7 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 **턱 괴기 (`chinRest.ts`)** — 손별 점수 합산. **받침(baseInZone)은 필수 조건**이고(DEC-037), 나머지 신호는 점수에 더한다:
 | 신호 | 정의 (얼굴 좌표계) | 가중치 키 |
 |---|---|---|
-| baseInZone (받침, 필수) | 손목(0) 또는 MCP 4개(5, 9, 13, 17) 중 하나가 **받침 구역**(chinZone 또는 얼굴 옆선 띠, 4.2) 안. 손끝은 보지 않는다 | `chinRest.w.baseInZone` (+) |
+| baseInZone (받침, 필수) | 손목(0) 또는 MCP 4개(5, 9, 13, 17) 중 하나가 **받침 구역**(chinZone 또는 얼굴 옆선 띠, 4.2) 안. 손끝은 보지 않는다. **예외**: 그 손이 입술 집기 자세이면 받침으로 세지 않는다(아래 "집기 자세 예외", DEC-053, lesson 005) | `chinRest.w.baseInZone` (+) |
 | wristBelowChin | 손목이 턱 끝(원점)보다 아래 | `chinRest.w.wristBelowChin` (+) |
 | fingersUp | 손목→중지 MCP 방향이 얼굴 위쪽에서 `chinRest.fingersUpMaxDeg` 이내 | `chinRest.w.fingersUp` (+) |
 | headTilt | roll × 손 쪽(`side`) ≥ `chinRest.minTiltDeg` (머리가 손 쪽으로 기울어짐) | `chinRest.w.headTilt` (+) |
@@ -286,6 +286,7 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 - tipOnly의 띠는 `zones.lipBand`가 아니라 `chinRest.tipMouthBand`(0.13)다. 손끝만 턱·입에 대고 생각하는 자세의 손끝-입술 거리(녹화 0.075~0.098)를 덮도록 정했다.
 - headTilt는 **절대 roll** 기준이다(사용자의 평소 기울기를 빼지 않음). lesson 001에서 평소 기울기는 오탐 원인이 아니었다(기준선을 빼도 neg-phone-tilt-02는 그대로 확정). 개인 캘리브레이션은 여유 시 기능으로 둔다(DEC-037).
 - **받침 필수**: 받침이 없는 손은 점수를 `min(점수, scoreMatch − 1)`로 제한한다. 그래서 받침 없는 손은 판단 보류(ambiguous)까지만 가고 match가 되지 않는다. 보조 신호(wristBelowChin, fingersUp, headTilt, moveTogether)만으로 확정되면 안 된다(DEC-006의 핵심 조건은 가산점이 아니라 필수 조건).
+- **집기 자세 예외** (DEC-053, lesson 005): 그 손이 입술 집기 자세이면(엄지-검지 끝 거리 ≤ `lip.pinchMax`, 그리고 두 끝의 중점이 입술 윤곽에서 `zones.lipBand` 이내, 움직임 조건 없음) 받침으로 세지 않는다. 손목·MCP가 받침 구역 안이어도 `baseInZone = false`이고, 위 받침 필수 규칙대로 점수가 `scoreMatch − 1`로 제한되어 확정 후보가 되지 못한다. 기준값은 입술 판정기와 같은 것을 쓰고 새 숫자는 만들지 않는다. 개발 표시용 `ChinRestSignals.pinchPosture`(boolean)로 원인을 보여 준다.
 - 손 고르기: 손마다 받침 제한을 적용한 점수(받침 없으면 `min(점수, scoreMatch − 1)`)를 구하고, **그 점수가 가장 높은 손**을 쓴다. 동점이면 받침 있는 손을 쓴다(`chinRest.ts`). 받침 없는 손은 확정될 수 없으므로 정밀도는 같고, 받침 손이 2점 이하이고 받침 없는 손이 3점이면 판단 보류로 표시된다.
 - match: 받침 있음 **그리고** 점수 ≥ `chinRest.scoreMatch` **그리고** 머리 이동(`headMotion`) ≤ `chinRest.maxHeadMotion`(정지, 표본 부족이면 match 아님).
 - ambiguous: `scoreUncertain` ≤ 점수 < `scoreMatch`(제한된 점수 포함). 점수가 `scoreMatch` 이상이어도 머리가 움직이면 match도 ambiguous도 아니다.
@@ -296,6 +297,7 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 > - 해결됨(lesson 001, DEC-036/037): 머리를 기울인 채 휴대폰을 10초 넘게 보면 턱 괴기로 확정되던 오탐(task-03 검수 3번). 받침 필수 조건으로 해결.
 > - 해결됨(lesson 001, DEC-036/037): 광대·볼 위쪽을 받치는 자세(chinrest-04, chinrest-03 각도 B)가 확정되지 않던 문제. 받침 구역에 얼굴 옆선 띠를 더해 해결.
 > - 해결됨(lesson 001 추가 녹화): 휴대폰을 턱 바로 아래에 대고 보는 자세(neg-phone-chin)는 확정되지 않는다. 받침 거리 최소 0.378(> 2 × `zones.sideBand`).
+> - 해결됨(lesson 005, DEC-053): 입술을 집어 뜯는 손이 턱 괴기 받침으로 잡혀 교차 확정(lip-06)
 
 **작은 반복 움직임** (손톱과 입술 (b)의 공통 필수 조건, `confidence.ts`의 `repeatMotion`) — 점 하나의 `PointMotion`(4.2)으로 판단한다:
 - **작음(필수)**: 흩어짐 ≤ `motionMax`. 과자 먹기처럼 손끝이 크게 드나드는 동작을 막는 상한이다.
@@ -654,6 +656,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | lip-03 (엄지·검지 끝으로 입술 가장자리를 집고 작게 뜯기) | lipBiting positive |
 | lip-04 (입술 손으로 뜯기 ver2, lesson 002) | lipBiting positive |
 | lip-05 (입술 손으로 뜯기 ver3, 안쪽 입술선 가까이 집기, lesson 002) | lipBiting positive |
+| lip-06 (손을 입술 앞쪽에 두고 뜯기, lesson 005) | lipBiting positive |
 | lip-01 (손 없이 입술 말아 넣기), lip-02 (윗니로 아랫입술 물기) | lipBiting positive, **범위 밖 양성**(DEC-038, 9.2) |
 | neg-fingertip (손끝만 턱·입에 대고 생각하기) | negative |
 | neg-lip-touch (손끝으로 아랫입술을 가만히 만지며 생각하기, task-04) | negative |
@@ -664,7 +667,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | neg-drinking (물 마시기) | negative |
 | neg-scratching (얼굴 긁기) | negative |
 | neg-snack (과자를 손으로 집어 먹기, task-04) | negative |
-- 입술 양성 중 MVP 판정 범위 안의 녹화는 lip-03, lip-04, lip-05 **3개**로 NFR-09의 "습관별 양성 3개"를 채운다(lesson 002). lip-01/02는 범위 밖 양성(DEC-038)이라 개수에 넣지 않는다. 집기 중점–innerMouth 거리 p50이 lip-03 0.081, lip-04 0.051, lip-05 0.018로 집는 위치가 서로 다르다.
+- 입술 양성 중 MVP 판정 범위 안의 녹화는 lip-03, lip-04, lip-05, lip-06 **4개**로(lip-06은 lesson 005) NFR-09의 "습관별 양성 3개"를 채운다(lesson 002). lip-01/02는 범위 밖 양성(DEC-038)이라 개수에 넣지 않는다. 집기 중점–innerMouth 거리 p50이 lip-03 0.081, lip-04 0.051, lip-05 0.018로 집는 위치가 서로 다르다.
 
 ### 9.2 혼동 행렬
 `tests/unit/detectors.fixtures.test.ts`가 모든 픽스처(합성 + 녹화 + 오탐 스냅샷)를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + `uncertainOnly`)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율(픽스처 단위)과 부정 픽스처를 습관으로 판정한 횟수를 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
@@ -689,6 +692,10 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
   - 혼동 행렬에 lip-04, lip-05를 포함한다. 입술 재현율 3/3, 교차 오판 0(회귀 테스트, 수정 전 코드에서는 실패). 교차 머무름 margin은 기존대로(lip-05 → 손톱 약 0.3s < 1.5s).
   - **기준값 흔들기**: `zones.innerLineBand`를 0.5배(0.005), 1.5배(0.015)로 바꿔 녹화를 다시 재생해도 **녹화 혼동 행렬의 확정 결과(픽스처별 confirmed 습관)가 기본값과 같아야** 한다. 한 녹화에 맞춘 값이면 여기서 드러난다. 테스트 안에서만 값을 바꾸고 `thresholds.ts`의 값은 고치지 않는다(바꾸는 방법은 generator가 코드 구조에 맞춰 정한다).
   - **신호 출력**(단언 없음): 녹화별로 입 안 손끝이 하나인 프레임(match 여부 무관)의 손끝 깊이와 다른 손끝 거리(입 안 손끝을 뺀 나머지 중 안쪽 입술선에 가장 가까운 것의 부호 거리, 바깥 +)의 p50을 표로 출력한다. 새 녹화가 들어올 때 비교한다.
+- lesson 005에서 추가한 검증 규칙(녹화 픽스처 대상, DEC-053):
+  - 혼동 행렬에 lip-06을 포함한다.
+  - lip-06 → chinRest 최대 머무름 < 확정 머무름 × 0.25
+  - 턱 괴기 양성 녹화의 match 손 중 집기 자세 0
 - 실행: vitest 5는 통과한 테스트의 콘솔 출력을 숨기므로 표를 보려면 `--silent=false`가 필요하다.
   `npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false`
 
@@ -726,7 +733,7 @@ task-06에서 정한 세부(`src/report/index.ts`, `electron/main/ipc.ts`의 `se
   1. 가장 많은 시간대: `peakHour(기간 안 세션, habit)`가 null이 아니면 `adviceText.peakHour(habit, hour)`
   2. 1회 평균 지속 시간: `adviceText.avgDuration(habit, avgMs)` (항상)
   3. 직전 세션 대비: `trend`가 null이 아니면 `adviceText.trend(change)`. 반올림한 퍼센트가 0이면 "비슷한 편이에요", 음수면 "줄었어요", 양수면 "늘었어요"
-- 조건 미충족 → 일반 해결 방법 2개 + `adviceText.moreData`("기록이 조금 더 쌓이면 내 패턴에 맞춘 제안이 여기에 나와요").
+- 조건 미충족 → 일반 해결 방법 2개 + `adviceText.moreData`("기록이 더 쌓이면 맞춤 제안을 보여드려요").
 - 모든 습관 0회(빈 배열) → `adviceText.noHabits`("아직 감지된 습관이 없어요")만.
 - **직전·지금 세션**: 기간 안에 시작한 세션을 시작 시각 순으로 정렬한 마지막 두 개(마지막 = 지금, 그 앞 = 직전). 세션이 1개면 비교 문장 없음.
 - **`trend`가 null인 경우**: 직전 세션에서 그 습관의 감지 시간 < `report.prevSessionMinMinutes`(5분), 직전 세션에서 그 습관 0회(시간당 0 → 비율 불가), 지금 세션에서 그 습관의 감지 시간 0.

@@ -16,6 +16,7 @@ import { distanceToLips } from '../features/faceZones';
 import type { Features, HandFeatures } from '../features/index';
 import { BLENDSHAPE } from '../shared/mediapipe';
 import { atLeastScore, atMostScore, mean, repeatMotion } from './confidence';
+import { lipPinchPosture } from './lipPinch';
 import { createSignalDetector, type DetailBase, type SignalDetector } from './signalDetector';
 import { NO_INPUT } from './stateMachine';
 
@@ -59,9 +60,7 @@ interface PinchEval {
 
 function pinchOf(f: Features, hand: HandFeatures, handIndex: number, th: Thresholds): PinchEval {
   const h = th.confidence.atThreshold;
-  const pinchOk = hand.pinch <= th.lip.pinchMax;
-  const dist = distanceToLips(hand.pinchMid, f.zones);
-  const placeOk = dist <= th.zones.lipBand;
+  const { pinchOk, dist, placeOk } = lipPinchPosture(f, hand, th);
   const motion = repeatMotion(hand.pinchMotion, th.lip, h);
   const confidence = mean([atMostScore(hand.pinch, th.lip.pinchMax, h), atMostScore(dist, th.zones.lipBand, h), motion.score]);
   return { match: pinchOk && placeOk && motion.ok, confidence, handIndex };

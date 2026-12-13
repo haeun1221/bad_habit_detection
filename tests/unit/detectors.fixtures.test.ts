@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { timing, type Thresholds } from '../../src/config/thresholds';
 import { HABITS } from '../../src/detectors/index';
-import { distanceToLips, distanceToSideOutline, inInnerMouth, innerMouthDepth } from '../../src/features/faceZones';
+import { isLipPinchPosture } from '../../src/detectors/lipPinch';
+import { distanceToLips, distanceToSideOutline, inInnerMouth, innerMouthDepth, inSupportZone } from '../../src/features/faceZones';
 import { distanceToPolyline } from '../../src/features/geometry';
 import { computeFeatures, createFeatureHistory } from '../../src/features/index';
 import type { Fixture, Habit } from '../../src/shared/types';
@@ -482,3 +483,52 @@ function evaluateLine(confirmed: Record<string, Habit[]>): string {
   const count = (h: Habit) => Object.values(confirmed).filter((v) => v.includes(h)).length;
   return HABITS.map((h) => `${h} 확정 ${count(h)}개`).join(', ');
 }
+
+// ---- lesson 005 (입술을 집어 뜯는 손이 턱 괴기 받침으로 잡힘, DEC-053) 재발 방지 ----
+
+/** lesson 005에서 추가한 녹화: 혼동 행렬에 반드시 들어 있어야 한다 */
+const LESSON_005_RECORDING = 'recorded/lip-06';
+/** lip-06의 턱 괴기 최대 머무름은 확정 머무름의 이 비율 미만이어야 한다 (NEGATIVE_DWELL_MAX_RATIO보다 엄격하게) */
+const LESSON_005_DWELL_MAX_RATIO = 0.25;
+
+/** 프레임마다 "받침 구역 안에 손목·MCP가 있으면서 입술 집기 자세인 손"이 있는 프레임 수 (규칙이 받침을 지우는 프레임) */
+function pinchOnSupportFrames(f: Fixture, th: Thresholds): number {
+  const history = createFeatureHistory(th);
+  let n = 0;
+  for (const frame of f.frames) {
+    const feat = computeFeatures(frame, history);
+    if (!feat) continue;
+    const hit = feat.hands.some((h) => isLipPinchPosture(feat, h, th) && [h.wrist, ...h.mcps].some((p) => inSupportZone(p, feat.zones, th)));
+    if (hit) n += 1;
+  }
+  return n;
+}
+
+describe('lesson 005 재발 방지: 입술 집기 손은 턱 괴기 받침이 아님 (DEC-053, 녹화)', () => {
+  const th = timing(false);
+
+  it('lip-06이 혼동 행렬에 들어 있고 턱 괴기로 확정되지 않는다', () => {
+    const r = recordedResults.find((x) => x.fixture.name === LESSON_005_RECORDING);
+    expect(r, `${LESSON_005_RECORDING} 녹화가 없음`).toBeDefined();
+    expect(expectedRow(r!.fixture)).toBe('lipBiting');
+    expect(predicted(r!).includes('chinRest')).toBe(false);
+  });
+
+  it(`lip-06 → 턱 괴기 최대 머무름 < 확정 머무름 × ${LESSON_005_DWELL_MAX_RATIO}`, () => {
+    const r = recordedResults.find((x) => x.fixture.name === LESSON_005_RECORDING)!;
+    const dwell = r.byHabit.chinRest.maxDwellMs;
+    console.log(`\n${LESSON_005_RECORDING} → chinRest 최대 머무름 ${sec(dwell)}s (한도 ${sec(th.dwellMs.chinRest * LESSON_005_DWELL_MAX_RATIO)}s)`);
+    expect(dwell).toBeLessThan(th.dwellMs.chinRest * LESSON_005_DWELL_MAX_RATIO);
+  });
+
+  it('턱 괴기 양성 녹화에는 받침 구역의 손이 입술 집기 자세인 프레임이 없다 (규칙이 재현율을 해치지 않음)', () => {
+    const lines = ['\n받침 구역 안 + 입술 집기 자세인 손이 있는 프레임 수'];
+    for (const f of recorded) {
+      const row = expectedRow(f);
+      const n = pinchOnSupportFrames(f, th);
+      if (row === 'chinRest' || f.name === LESSON_005_RECORDING) lines.push(`${f.name.padEnd(30)} ${row.padEnd(10)} ${n}`);
+      if (row === 'chinRest') expect(n, f.name).toBe(0);
+    }
+    console.log(lines.join('\n'));
+  });
+});

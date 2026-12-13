@@ -357,7 +357,7 @@ test('개발 모드 스위치 (DEC-051): ?devBuild=1 기본 꺼짐 → 일반 �
   await page.getByTestId('session-stop').click();
 });
 
-test('해결 방법 제안 (task-07): 0회 → "아직 감지된 습관이 없어요" + 면책 → 확정 1회 → 일반 제안 + "기록이 조금 더 쌓이면", 리포트 아래', async ({ page }) => {
+test('해결 방법 제안 (task-07): 0회 → "아직 감지된 습관이 없어요" + 면책 → 확정 1회 → 일반 제안 + "기록이 더 쌓이면", 리포트 아래', async ({ page }) => {
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const advice = page.getByTestId('advice');
   const notice = page.getByTestId('disclaimer');
@@ -370,7 +370,7 @@ test('해결 방법 제안 (task-07): 0회 → "아직 감지된 습관이 없�
   await expect(advice).toHaveAttribute('data-state', 'ready');
   await expect(advice).toHaveAttribute('data-count', '1');
   const item = page.getByTestId('advice-chinRest');
-  // 감지 시간 10분·3회 미만 → 일반 해결 방법 2개 + "기록이 조금 더 쌓이면…"
+  // 감지 시간 10분·3회 미만 → 일반 해결 방법 2개 + "기록이 더 쌓이면…"
   await expect(item).toHaveAttribute('data-personalized', 'false');
   await expect(item.getByTestId('advice-general').locator('li')).toHaveText([...adviceText.generalTips.chinRest]);
   await expect(item.getByTestId('advice-more')).toHaveText(adviceText.moreData);

@@ -1,10 +1,13 @@
 // 공통 상태 머신 + 턱 괴기 판정 (SPEC 4.3, task-03). 합성 픽스처로 머무름·끊김·손끝만·지나감을 확인한다.
 import { describe, expect, it } from 'vitest';
 import { thresholds, timing, type Thresholds } from '../../src/config/thresholds';
-import { chinRestSignal, maxScore, scoreOf, supportedScore } from '../../src/detectors/chinRest';
+import { chinRestSignal, handSignals, maxScore, scoreOf, supportedScore } from '../../src/detectors/chinRest';
+import { isLipPinchPosture } from '../../src/detectors/lipPinch';
+import { distanceToLips, inSupportZone } from '../../src/features/faceZones';
+import { centroid } from '../../src/features/geometry';
 import { createHabitDetectors } from '../../src/detectors/index';
 import { HabitStateMachine, NO_INPUT, type Signal } from '../../src/detectors/stateMachine';
-import { computeFeatures, createFeatureHistory } from '../../src/features/index';
+import { computeFeatures, createFeatureHistory, type Features, type HandFeatures } from '../../src/features/index';
 import { createHabitPipeline } from '../../src/windows/detector/habitPipeline';
 import { replayFixture } from '../fixtures/replay';
 import { chinRestScene, chinRestWithPhoneScene, phoneTiltScene, SYNTHETIC, type Scene } from '../fixtures/synthetic/build';
@@ -61,7 +64,7 @@ describe('HabitStateMachine', () => {
 describe('턱 괴기 신호', () => {
   it('점수·confidence: 모든 양의 신호면 confidence 1, 손끝만이면 감점', () => {
     const c = th.chinRest;
-    const all = { baseInZone: true, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false };
+    const all = { baseInZone: true, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false, pinchPosture: false };
     expect(scoreOf(all, c)).toBe(maxScore(c));
     expect(scoreOf({ ...all, tipOnly: true }, c)).toBe(maxScore(c) + c.w.tipOnly);
   });
@@ -92,7 +95,7 @@ function signals(scene: (t: number) => Scene, endMs: number) {
 
 describe('받침 필수 (lesson 001, DEC-037)', () => {
   const c = th.chinRest;
-  const noSupport = { baseInZone: false, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false };
+  const noSupport = { baseInZone: false, wristBelowChin: true, fingersUp: true, headTilt: true, moveTogether: true, tipOnly: false, pinchPosture: false };
 
   it('받침이 없으면 점수를 scoreMatch 아래로 깎는다 (보조 신호만으로는 확정 후보가 아님)', () => {
     expect(scoreOf(noSupport, c)).toBeGreaterThanOrEqual(c.scoreMatch); // 보조 신호 4개만으로 4점
@@ -132,6 +135,63 @@ describe('받침 필수 (lesson 001, DEC-037)', () => {
     };
     const sig = signals(phoneOnly, 12_000).filter((s) => s.reason === 'score');
     expect(sig.every((s) => !s.match && s.supported === false)).toBe(true);
+  });
+});
+
+describe('입술 집기 손은 받침이 아님 (lesson 005, DEC-053)', () => {
+  /** 합성 턱 괴기 장면의 마지막 프레임 특징 (받침 손 하나, 모든 양의 신호가 켜진 상태) */
+  function chinRestFeatures(): Features {
+    const h = createFeatureHistory(th);
+    let f: Features | null = null;
+    for (let t = 0; t < 1_000; t += 50) f = computeFeatures({ t, ...chinRestScene(t) }, h);
+    return f!;
+  }
+  /** 손의 집기 거리·중점만 바꾼 특징 (손목·MCP는 그대로 받침 구역 안) */
+  function withPinch(f: Features, pinch: number, pinchMid: HandFeatures['pinchMid']): Features {
+    const hand = { ...f.hands[0]!, pinch, pinchMid };
+    return { ...f, hands: [hand] };
+  }
+  const lipCenter = (f: Features) => centroid(f.zones.lipOuter);
+
+  it('전제: 장면의 손은 받침 구역 안에 있고 집기 자세가 아니다 → match', () => {
+    const f = chinRestFeatures();
+    const hand = f.hands[0]!;
+    expect([hand.wrist, ...hand.mcps].some((p) => inSupportZone(p, f.zones, th))).toBe(true);
+    expect(isLipPinchPosture(f, hand, th)).toBe(false);
+    expect(chinRestSignal(f, th)).toMatchObject({ match: true, supported: true });
+  });
+
+  it('받침 구역 안의 손이 입술 집기 자세이면 받침이 아니다 → match 아님, supported === false', () => {
+    const base = chinRestFeatures();
+    const f = withPinch(base, th.lip.pinchMax, lipCenter(base));
+    const hand = f.hands[0]!;
+    expect([hand.wrist, ...hand.mcps].some((p) => inSupportZone(p, f.zones, th))).toBe(true);
+    expect(isLipPinchPosture(f, hand, th)).toBe(true);
+    const s = handSignals(f, hand, th);
+    expect(s).toMatchObject({ pinchPosture: true, baseInZone: false });
+    const sig = chinRestSignal(f, th);
+    expect(sig.match).toBe(false);
+    expect(sig.supported).toBe(false);
+    expect(sig.score).toBeLessThan(th.chinRest.scoreMatch);
+    expect(sig.signals?.pinchPosture).toBe(true);
+  });
+
+  it('집기 거리가 pinchMax보다 크면 기존대로 받침 → match', () => {
+    const base = chinRestFeatures();
+    const f = withPinch(base, th.lip.pinchMax * 2, lipCenter(base));
+    const s = handSignals(f, f.hands[0]!, th);
+    expect(s).toMatchObject({ pinchPosture: false, baseInZone: true });
+    expect(chinRestSignal(f, th)).toMatchObject({ match: true, supported: true });
+  });
+
+  it('집기 중점이 입술 띠 밖이면 기존대로 받침 → match', () => {
+    const base = chinRestFeatures();
+    const outside = base.hands[0]!.wrist;
+    expect(distanceToLips(outside, base.zones)).toBeGreaterThan(th.zones.lipBand);
+    const f = withPinch(base, 0, outside);
+    const s = handSignals(f, f.hands[0]!, th);
+    expect(s).toMatchObject({ pinchPosture: false, baseInZone: true });
+    expect(chinRestSignal(f, th)).toMatchObject({ match: true, supported: true });
   });
 });
 

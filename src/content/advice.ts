@@ -182,8 +182,9 @@ const lipReasonText: Record<string, string> = {
 export const devText = {
   habitStatesHeading: '판정 상태 (개발)',
   habitState: (habit: string, verdict: string, confidence: number) => `${habit}: ${verdict} · 확신도 ${confidence.toFixed(2)}`,
-  chinRestDebug: (score: number, supported: boolean | null, dwellSec: number) =>
-    `턱 괴기 점수 ${score} · ${supported === null ? '받침 -' : supported ? '받침 있음' : '받침 없음'} · 머무름 ${dwellSec.toFixed(1)}초`,
+  /** 턱 괴기 판정 근거: 점수, 받침, 입술 집기 자세(DEC-053: 집기 자세면 받침 아님), 머무름 */
+  chinRestDebug: (score: number, supported: boolean | null, pinchPosture: boolean | null, dwellSec: number) =>
+    `턱 괴기 점수 ${score} · ${supported === null ? '받침 -' : supported ? '받침 있음' : '받침 없음'}${pinchPosture ? ' (입술 집기 손이라 받침 아님)' : ''} · 머무름 ${dwellSec.toFixed(1)}초`,
   /** 손톱 판정 근거 (task-04): 입 안 손끝 수, 가장 깊은 손끝 깊이(DEC-040, 안 +/밖 −, 입술선 띠), 손끝 움직임 흩어짐, 머무름 */
   nailDebug: (reason: string, tipsInMouth: number, maxTipDepth: number | null, band: number, motionStd: number | null, dwellSec: number) =>
     `손톱: ${nailReasonText[reason] ?? reason} · 입 안 손끝 ${tipsInMouth}개 · 손끝 깊이 ${maxTipDepth === null ? '-' : maxTipDepth.toFixed(3)} (입술선 띠 ±${band}) · 움직임 ${motionStd === null ? '-' : motionStd.toFixed(3)} · 머무름 ${dwellSec.toFixed(1)}초`,
@@ -267,7 +268,7 @@ export const adviceText = {
   /** 모든 습관 0회 */
   noHabits: '아직 감지된 습관이 없어요',
   /** 맞춤 제안 최소 조건(NFR-15)을 못 채웠을 때 */
-  moreData: '기록이 조금 더 쌓이면 내 패턴에 맞춘 제안이 여기에 나와요',
+  moreData: '기록이 더 쌓이면 맞춤 제안을 보여드려요',
   customHeading: '내 기록으로 본 패턴',
   generalHeading: '시도해 볼 방법',
   /**

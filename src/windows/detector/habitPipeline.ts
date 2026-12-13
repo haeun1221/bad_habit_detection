@@ -48,11 +48,11 @@ export function habitStateAttr(s: HabitState): string {
   return `${s.habit}:${s.verdict}`;
 }
 
-/** 개발 표시용: 턱 괴기 판단 근거 (점수, 받침 여부(입력 없음이면 null), 누적 머무름) */
-export function chinRestDebug(p: HabitPipeline): { score: number; supported: boolean | null; dwellMs: number } | null {
+/** 개발 표시용: 턱 괴기 판단 근거 (점수, 받침 여부(입력 없음이면 null), 고른 손의 입술 집기 자세(DEC-053, 입력 없음이면 null), 누적 머무름) */
+export function chinRestDebug(p: HabitPipeline): { score: number; supported: boolean | null; pinchPosture: boolean | null; dwellMs: number } | null {
   const d = p.detectors.detectors.get('chinRest') as ChinRestDetector | undefined;
   if (!d) return null;
-  return { score: d.last?.score ?? 0, supported: d.last?.supported ?? null, dwellMs: d.dwellMs };
+  return { score: d.last?.score ?? 0, supported: d.last?.supported ?? null, pinchPosture: d.last?.signals?.pinchPosture ?? null, dwellMs: d.dwellMs };
 }
 
 export interface MouthDebug {

@@ -34,7 +34,7 @@ describe('맞춤 제안 최소 조건 (NFR-15: 감지 10분 그리고 3회)', ()
   const min = R.minDetectMinutes;
   const cnt = R.minCount;
 
-  it(`감지 ${min - 1}분 · ${cnt}회 → 일반 제안 + "기록이 조금 더 쌓이면"`, () => {
+  it(`감지 ${min - 1}분 · ${cnt}회 → 일반 제안 + "기록이 더 쌓이면"`, () => {
     const [item] = buildAdvice([session(at(9), min - 1, many('nailBiting', at(9), cnt))], 'today', NOW);
     expect(item).toMatchObject({ habit: 'nailBiting', personalized: false, custom: [], moreData: adviceText.moreData, facts: null });
     expect(item!.general).toEqual(adviceText.generalTips.nailBiting);

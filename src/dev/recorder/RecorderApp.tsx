@@ -51,7 +51,12 @@ export function RecorderApp() {
   const pipelineRef = useRef<HabitPipeline | null>(null);
   const habitKeyRef = useRef('');
   const [habitStates, setHabitStates] = useState<HabitState[]>(initialHabitStates);
-  const [chinDebug, setChinDebug] = useState<{ score: number; supported: boolean | null; dwellSec: number }>({ score: 0, supported: null, dwellSec: 0 });
+  const [chinDebug, setChinDebug] = useState<{ score: number; supported: boolean | null; pinchPosture: boolean | null; dwellSec: number }>({
+    score: 0,
+    supported: null,
+    pinchPosture: null,
+    dwellSec: 0,
+  });
   // task-04: 손톱·입술 판단 근거 (문구가 바뀔 때만 다시 그림)
   const [mouthLines, setMouthLines] = useState<{ nail: string; lip: string; ambiguous: string; nailReason: string; lipReason: string }>({
     nail: '',
@@ -83,7 +88,9 @@ export function RecorderApp() {
       if (dbg) {
         const dwellSec = Math.floor(dbg.dwellMs / MS_PER_SECOND);
         setChinDebug((c) =>
-          c.score === dbg.score && c.supported === dbg.supported && c.dwellSec === dwellSec ? c : { score: dbg.score, supported: dbg.supported, dwellSec },
+          c.score === dbg.score && c.supported === dbg.supported && c.pinchPosture === dbg.pinchPosture && c.dwellSec === dwellSec
+            ? c
+            : { score: dbg.score, supported: dbg.supported, pinchPosture: dbg.pinchPosture, dwellSec },
         );
       }
       const m = mouthDebug(pipeline);
@@ -248,7 +255,7 @@ export function RecorderApp() {
               >
                 <div>{devText.habitStatesHeading}</div>
                 <HabitStateView states={habitStates} />
-                <div>{devText.chinRestDebug(chinDebug.score, chinDebug.supported, chinDebug.dwellSec)}</div>
+                <div>{devText.chinRestDebug(chinDebug.score, chinDebug.supported, chinDebug.pinchPosture, chinDebug.dwellSec)}</div>
                 <div>{mouthLines.nail}</div>
                 <div>{mouthLines.lip}</div>
                 <div>{mouthLines.ambiguous}</div>
