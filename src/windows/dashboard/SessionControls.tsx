@@ -1,7 +1,7 @@
 // 대시보드 상태 바 + 감지 모드 영역 (SPEC 8.3 1~2번, FR-01, FR-03, DEC-023, DEC-024, task-05).
 // 대시보드 창과 브라우저 하네스가 같이 쓴다. 설정·세션 상태는 api(IPC 또는 메모리)로만 읽고 쓴다.
 // DOM: 상태 바 data-session-state·data-provider-status·data-fps, 시작/정지 버튼 data-testid=session-start|session-stop.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dashboardText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
 import { canStart } from '../../session/settings.pure';
@@ -46,8 +46,23 @@ export function SessionControls({ api }: { api: Api }) {
   const selected = settings?.selectedHabits ?? [];
   const noneSelected = selectedMode && selected.length === 0;
 
+  // 마지막으로 보낸 settings:set 번호. 늦게 온 이전 요청의 응답이 최신 낙관 값을 덮지 않게 한다.
+  const requestSeq = useRef(0);
+
+  // 제어 컴포넌트라 IPC 응답을 기다리면 클릭 직후 React가 checked를 되돌린다.
+  // 로컬 설정을 바로(낙관적으로) 바꾸고, 응답(메인이 되돌린 값 포함, DEC-044)이나 settings:changed 값으로 확정한다.
   const update = (patch: Partial<Settings>) => {
-    void api.settings.set(patch).then(setSettings);
+    const seq = ++requestSeq.current;
+    setSettings((cur) => (cur ? { ...cur, ...patch } : cur));
+    api.settings.set(patch).then(
+      (s) => {
+        if (seq === requestSeq.current) setSettings(s);
+      },
+      () => {
+        // 실패하면 메인의 현재 값으로 되돌린다
+        if (seq === requestSeq.current) void api.settings.get().then(setSettings);
+      },
+    );
   };
 
   const toggleHabit = (habit: Habit, on: boolean) => {

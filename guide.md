@@ -64,6 +64,7 @@ npm run dev              # 앱 실행: 펫 → 클릭 → 대시보드
 | 실제 모델 e2e가 아주 느림(50초 이상) | `npm run dev` 등 다른 작업을 끄고 `npx playwright test --project=model` 만 다시 실행 |
 | 펫 창 크기가 160×320이 아님 | 디스플레이 배율 문제. 이미 `setContentSize`로 보정돼 있음(task-01) |
 | `npm ci` 실패 | Node 메이저 버전을 26으로 맞춘다 |
+| e2e가 `Process failed to launch!` / `spawn UNKNOWN`, 이벤트 로그에 Device Guard·Smart App Control 차단 | Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 끄기 후 재부팅 (`node_modules`의 electron.exe·Playwright Chromium이 미서명이라 막힘) |
 
 ## 6. Claude Code로 이어서 작업하기
 

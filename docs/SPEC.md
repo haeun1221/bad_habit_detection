@@ -128,6 +128,7 @@ interface Settings {
   firstRunDone: boolean;
 }
 ```
+- 세션 중 설정 변경(task-05, DEC-023·DEC-044): 모드나 감지 습관이 바뀔 때만 같은 세션에 새 구간을 연다(펫 위치 등 다른 필드는 구간과 무관). 결과가 감지 습관 0개가 되는 변경은 모드·선택만 이전 값으로 되돌리고 나머지 필드는 반영한다. 대시보드는 세션 중 남은 마지막 체크박스와, 선택 0개일 때 "선택" 라디오를 비활성화한다.
 
 ---
 
@@ -338,6 +339,11 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 - `eventAssembler.pure.ts`: HabitState 흐름 → HabitEvent 시작/갱신/종료.
 - `alertPolicy.pure.ts`: confirmed 진입 시 같은 습관의 마지막 알림 후 `alert.cooldownMs`(60초)가 지났으면 알림, 아니면 `alerted=false`로 기록만.
 - 감지 창은 `detector:event`(시작·종료)와 `detector:alert`를 메인으로 보낸다. 메인은 세션에 기록하고 펫 창에 `pet:alert`를 보낸다.
+- 발생 끝 시각(task-05, DEC-045): min(마지막 confirmed 프레임, confirmed가 아니게 된 첫 프레임 − `gapMs`), 시작보다 앞서지 않게. 정지·감지 습관 변경 때 감지 창은 열린 발생을 마지막 confirmed 프레임으로 닫아 보낸다. 메인 정지는 열린 이벤트를 정지 시각으로 먼저 닫아 저장하고, 뒤이어 온 종료 이벤트로 방금 끝난 세션(lastSession)의 같은 id 이벤트를 교정한다.
+- 쿨다운 범위(task-05, DEC-048): 알림 정책은 감지 창이 살아 있는 동안 하나다. 정지·재시작·감지 습관 변경으로 초기화되지 않고, 앱을 다시 켜면 초기화된다.
+
+> **알려진 한계 (task-05 리뷰, 후속)**
+> - 정지 직후 즉시 재시작 경합: 정지 뒤 감지 창의 flush 종료 이벤트가 메인에 닿기 전에 새 세션이 시작되면, 그 이벤트가 새 세션에 upsert된다(`onDetectorEvent`가 진행 중 세션을 먼저 본다). 이전 세션은 정지 시각으로 닫힌 값이 남는다. 후속 처리 후보: 이벤트 id가 진행 중 세션에 없고 lastSession에 있으면 lastSession으로 보내기.
 
 ---
 
@@ -368,6 +374,7 @@ export const thresholds = {
   pet: { windowDip: { width: 160, height: 320 }, clickMaxMoveDip: 5 },
   report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30 },
   dev: { snapshotMs: 3_000 },
+  session: { autosaveMs: 30_000 /* DEC-041 */ },
   fastFactor: 0.1,
 } as const;
 export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.cooldownMs, alert.balloonMs, faceNotice.afterMs)에만 fastFactor 적용한 사본 반환 (DEC-033) */ }
@@ -395,6 +402,7 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 - lesson 002에서 바뀌거나 추가된 값(근거와 시뮬레이션은 `docs/lessons/002-lip-pinch-held-as-nail.md`, DEC-040):
   - `zones.innerLineBand` 0.01(새 키): 안쪽 입술선 위로 보는 띠의 너비(4.3 경계선 공유 규칙). 손톱의 입 안 손끝은 깊이 ≥ 이 값, "손끝 하나"는 나머지 손끝이 선 바깥으로 이 값보다 멀리, ambiguous_mouth는 깊이 ≥ 이 값인 손끝이 있을 때. 녹화가 모두 맞는 통과 범위 0.005~0.0175의 가운데 값이다. 아래 경계는 lip-05(0.003이면 lip-05 놓침), 위 경계는 nail-03(0.02이면 엄지가 선 근처라 nail-03 놓침)으로 정해졌다. 실측: 손톱 match 프레임의 입 안 손끝 깊이 p50 손톱 녹화 0.026~0.032, 입술 녹화 0.004~0.012.
   - `zones.boundaryMargin` 0.02: 값은 그대로. **판정(손톱·통합기)에서는 빠지고** 9.2의 "손끝-입 안쪽 경계 margin" 신호 여유 테스트에만 쓴다. `tipNearInnerMouth`도 판정에 쓰지 않는다.
+- task-05에서 추가된 값: `session.autosaveMs` 30000(새 키, DEC-041): 진행 중 세션 자동 저장 간격(7장). 동작값이며 `?fast=1`로 줄이지 않는다.
 - `motion.windowMs`, `talking.windowMs`, `gapMs`, `dev.snapshotMs`는 판정 결과를 바꾸므로 `?fast=1`로 줄이지 않는다.
 
 ---
@@ -405,10 +413,11 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 |---|---|---|---|
 | `settings:get` / `settings:set` | dashboard·pet → main (invoke) | `Settings` / `Partial<Settings>` | 설정 읽기·쓰기 |
 | `settings:changed` | main → 모든 창 | `Settings` | 변경 알림 |
-| `session:start` / `session:stop` | dashboard → main (invoke) | – | 세션 시작·정지 |
+| `session:start` / `session:stop` | dashboard → main (invoke) | – → `boolean` / – | 세션 시작·정지. start는 시작했으면 true, 이미 진행 중·감지 습관 0개·대시보드 외 창이면 false (DEC-043) |
+| `session:get` | 모든 앱 창 → main (invoke) | – → `SessionStatePayload` | 창을 연 직후 지금 상태 한 번 읽기 (DEC-043) |
 | `session:state` | main → 모든 창 | `{ state: 'idle'|'loading'|'running'|'error', providerStatus, fps }` | 상태 표시 |
 | `detector:control` | main → detector | `{ cmd: 'start'|'stop', habits: Habit[] }` | 감지 제어 |
-| `detector:status` | detector → main (send) | `{ providerStatus, fps }` | 로딩·성능. 메인이 감지 창에서 온 마지막 값만 보관(task-02). `session:state`로 전달은 task-05 |
+| `detector:status` | detector → main (send) | `{ providerStatus, fps, sessionState? }` | 로딩·성능. 메인이 감지 창에서 온 마지막 값을 보관하고, 세션 중이면 `session:state`로 전달한다. `sessionState`가 있으면 state(loading/running/error)를 갱신, 없으면 유지. 세션이 없을 때 온 값은 상태를 바꾸지 않는다 (DEC-042) |
 | `detector:event` | detector → main | `HabitEvent` | 발생 시작·갱신·종료 |
 | `detector:alert` | detector → main | `{ eventId, habit, confidence }` | 알림 |
 | `detector:faceNotice` | detector → main → dashboard | `reason | null` | 얼굴 미인식 안내 |
@@ -421,19 +430,23 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 | `dev:openRecorder` | dashboard → main (send) | – | 좌표 녹화 도구 창 열기 (개발 모드 전용) |
 | `dev:saveFixture` | recorder → main (invoke) | `Fixture` → `SaveFixtureResult` | 녹화 픽스처 저장 (개발 모드 전용, 9장). 결과 `{ ok: true, path, frames }` 또는 `{ ok: false, error: 'invalid'|'invalidName'|'exists'|'io'|'notDev', detail? }` |
 | `report:get` | dashboard → main (invoke) | `{ range: 'today'|'7d' }` → `Session[]` | 리포트 원본 |
-| `records:clear` | dashboard → main (invoke) | – | 전체 삭제 |
+| `records:clear` | dashboard → main (invoke) | – | 전체 삭제: 세션 파일 전부 삭제(설정은 남김), 진행 중 세션의 이벤트를 비움(구간은 남김), lastSession도 비움 (DEC-047) |
 
 preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.get()` 등). 임의 채널 send 함수를 노출하지 않는다.
-- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click은 펫, detector:status는 감지 창, dev:openRecorder는 대시보드, dev:saveFixture는 녹화 창).
+- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click은 펫, detector:status·event·alert는 감지 창, session:start·stop·records:clear는 대시보드, settings:set은 대시보드·펫, dev:openRecorder는 대시보드, dev:saveFixture는 녹화 창). settings:get·session:get은 제한 없음.
 - 개발 모드가 아니면 `dev:openRecorder`, `dev:saveFixture` 핸들러를 등록하지 않는다.
 
 ---
 
 ## 7. 저장 (`electron/main/store.ts`)
 - 위치: `app.getPath('userData')/settings.json`, `.../sessions/YYYY-MM-DD.json`(그날 시작한 세션 배열, 날짜는 로컬 시각).
-- 쓰기: `*.tmp`에 쓴 뒤 rename. 세션은 이벤트 종료·구간 변경·정지 때 저장, 진행 중에는 `30초`마다 저장.
-- 앱 시작 시: `retentionDays`보다 오래된 파일 삭제, `endedAt=null`인 세션은 마지막 이벤트 시각으로 닫음.
+- 쓰기: `*.tmp`에 쓴 뒤 rename. 세션은 시작·이벤트 종료·구간 변경·정지 때 바로 저장, 진행 중에는 `session.autosaveMs`(30초)마다 마지막 저장 뒤 변경이 있을 때만 저장 (DEC-041).
+- 앱 시작 시: 오늘을 포함해 `retentionDays`개 날짜보다 오래된 파일 삭제, `endedAt=null`인 세션은 마지막 이벤트 시각으로 닫음.
 - 앱 종료(`before-quit`) 시 진행 중 세션을 정지 처리 후 저장.
+- 기록 전체 삭제(`records:clear`): 6장 표와 DEC-047.
+- 테스트용 userData 격리(DEC-046): 환경변수 `BHD_USER_DATA_DIR`가 있으면 ready 전에 `app.setPath('userData', …)`로 바꾼다. `app.isPackaged`면 무시한다. e2e가 실제 기록을 건드리지 않게 한다.
+
+> **보관 기간 (task-05 후속, 해결)**: 앱 시작 정리는 "오늘 − (`retentionDays` − 1)일의 자정"보다 앞 날짜 파일을 지워서, 오늘을 포함해 정확히 `retentionDays`(30)개 날짜만 남긴다.
 - 오탐 스냅샷(개발 모드): `<프로젝트 루트>/tests/fixtures/false-positives/<YYYYMMDD-HHmmss>-<habit>.json`, 픽스처 형식(9장) + `label: { habit, expected: 'negative' }`.
 
 ---

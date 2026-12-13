@@ -413,3 +413,52 @@
 - **Alternatives**: 깊이만 0.02로 보기(범위 0.019~0.0275로 좁고 lip-05에 맞춘 값), 통합기만 고치기(lip-05 여전히 미확정), pinchMax 올리기(nail-01이 입술로 확정).
 - **Consequences**: 손톱을 물면서 엄지를 입술선에 붙인 자세는 보류된다(nail-03 손톱 프레임 약 10%). nail-01 첫 확정이 약 2s 늦어진다. 입술을 넓게 쥔 자세(집기 거리 0.15~0.21)는 입술로도 세지 않는다. 띠 아래 경계는 lip-05 하나로 정해졌다.
 - **Status**: Accepted (2026-12-11, 사용자가 lesson 002를 추천 방식대로 처리하도록 위임. 검수 때 확인)
+
+## DEC-041 진행 중 세션은 30초마다, 바뀐 것이 있을 때만 저장
+
+- **Decision**: 새 기준값 `thresholds.session.autosaveMs` 30000. 메인(`electron/main/sessionHost.ts`)이 이 간격으로 `autosave()`를 부르고, 마지막 저장 뒤 이벤트 변경이 있을 때만 저장한다. 이벤트 종료·구간 변경·시작·정지 때는 바로 저장한다. `?fast=1`로 줄이지 않는다.
+- **Reason**: SPEC 7장 "30초마다 저장"의 숫자를 숫자 규칙(CLAUDE.md 2)에 따라 thresholds에 둔다. 변경 없는 쓰기를 줄인다.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)
+
+## DEC-042 감지 창 상태는 `detector:status`의 `sessionState?`로 메인에 전한다
+
+- **Decision**: `DetectorStatusPayload`에 선택 필드 `sessionState?: SessionStateName`을 둔다. 메인은 세션이 진행 중일 때만 이 값으로 `session:state`의 state(loading/running/error)를 갱신하고, 값이 없으면 이전 state를 유지한다. 세션이 없을 때 온 status는 무시한다.
+- **Reason**: 모델 로딩·실패를 대시보드와 펫이 같은 `session:state`로 보게 한다. 감지 루프 상태를 아는 곳은 감지 창뿐이다.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)
+
+## DEC-043 `session:get` invoke 채널 추가, `session:start`는 boolean 반환
+
+- **Decision**: `session:get`(→ `SessionStatePayload`)으로 창을 연 직후 지금 상태를 한 번 읽는다. 보낸 창 제한은 없다. `session:start`는 시작했으면 true, 이미 진행 중이거나 감지 습관이 0개이거나 대시보드가 아닌 창에서 왔으면 false를 돌려준다.
+- **Reason**: `session:state`는 변경 때만 오므로, 나중에 열린 대시보드는 현재 상태를 알 방법이 없다. 시작 거절을 UI가 바로 알 수 있다.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)
+
+## DEC-044 세션 중에는 감지 습관을 0개로 만드는 변경을 받지 않는다
+
+- **Decision**: 세션 중 `settings:set`의 결과가 감지 습관 0개(선택 모드 + 선택 0개)이면, `sessionController.setSettings`가 모드·선택만 이전 값으로 되돌리고 나머지 필드는 반영한다(오류는 내지 않는다). 대시보드는 세션 중 남은 마지막 체크박스와, 선택이 0개일 때 "선택" 라디오를 비활성화한다.
+- **Reason**: DEC-023 취지(아무것도 세지 않으면서 카메라를 켜 두지 않는다)를 세션 중에도 지킨다. DEC-023은 시작 전만 정했다.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)
+
+## DEC-045 발생 끝 시각과 정지 시 열린 발생 처리
+
+- **Decision**: 발생 끝 시각 = min(마지막 confirmed 프레임, confirmed가 아니게 된 첫 프레임 − `gapMs`), 시작보다 앞서지 않게 자른다. 정지·감지 습관 변경 때 감지 창은 열린 발생을 마지막 confirmed 프레임으로 닫아 `detector:event`로 보낸다. 메인 `stop`은 그보다 먼저 열린 이벤트를 정지 시각으로 닫아 저장하고, 뒤이어 감지 창의 종료 이벤트가 오면 방금 끝난 세션(lastSession)에서 같은 id 이벤트를 교정해 다시 저장한다.
+- **Reason**: 판정기는 gap 동안 confirmed를 유지하므로 첫 비확정 프레임 시각을 그대로 쓰면 발생이 gapMs만큼 길어진다. 메인은 감지 창 응답을 기다리지 않고 정지를 끝내야 한다(앱 종료 포함).
+- **Consequences**: 감지 창의 종료 이벤트가 오지 않으면(창 종료 등) 정지 시각으로 닫힌 값이 남는다. 즉시 재시작 경합은 SPEC 4.4 알려진 한계.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)
+
+## DEC-046 테스트용 userData 격리 환경변수 `BHD_USER_DATA_DIR`
+
+- **Decision**: `BHD_USER_DATA_DIR`가 있으면 메인이 ready 전에 `app.setPath('userData', …)`로 바꾼다. `app.isPackaged`(설치본)이면 무시한다.
+- **Reason**: e2e가 사용자의 실제 설정·기록을 건드리지 않게 한다. 설치본에서는 외부에서 기록 위치를 바꾸지 못하게 한다.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)
+
+## DEC-047 `records:clear`의 범위
+
+- **Decision**: 대시보드에서 온 요청만 처리한다. 세션 파일(`sessions/*.json`)을 모두 지우고(설정은 남김), 진행 중 세션은 이어 가되 이벤트를 비우고(구간은 유지) 다시 저장한다. 방금 끝난 세션(lastSession)도 비워서, 늦게 온 종료 이벤트가 지운 기록을 되살리지 않게 한다.
+- **Reason**: "전체 삭제" 뒤 진행 중 세션이 저장되면서 지운 이벤트가 다시 생기지 않게 한다. 구간은 감지 시간(리포트 분모, DEC-023)이라 남긴다.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)
+
+## DEC-048 알림 쿨다운은 감지 창이 살아 있는 동안 세션을 넘어 이어진다
+
+- **Decision**: 알림 정책(`createAlertPolicy`)은 감지 창 세션 객체를 만들 때 한 번 만든다. 정지 후 다시 시작하거나 감지 습관을 바꿔도 습관별 마지막 알림 시각은 초기화하지 않는다. 앱을 다시 켜면 초기화된다.
+- **Reason**: 정지·재시작으로 60초 쿨다운(NFR-02)을 우회해 같은 알림이 연달아 뜨지 않게 한다.
+- **Status**: Proposed (task-05 구현 기준, 사용자 검수 시 확인)

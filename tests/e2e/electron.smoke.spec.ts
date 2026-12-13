@@ -1,9 +1,16 @@
 // e2e Electron smoke: 펫 창 표시 → 펫 클릭 → 대시보드 창 열림 → 다시 클릭하면 같은 창을 앞으로 (task-01).
+// task-05: userData를 임시 폴더로 격리(BHD_USER_DATA_DIR), 가짜 카메라. 1차 실행(첫 실행 대시보드 자동 열림, 선택 모드 → 시작 →
+// 체크 변경 → 정지 → 구간 2개·endedAt·카메라 꺼짐 → 다시 시작한 채 종료 → endedAt) → 2차 실행(대시보드 자동으로 안 열림, 설정 유지, 펫 클릭).
 // 실행 전에 electron-vite build가 필요하다 (npm run test:e2e가 먼저 빌드한다).
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { thresholds } from '../../src/config/thresholds';
 import { appTitle } from '../../src/content/advice';
 import { PET_EDGE_MARGIN_DIP } from '../../electron/main/windowOptions';
+import { SESSIONS_DIR, SETTINGS_FILE } from '../../electron/main/store';
+import type { Session, Settings } from '../../src/shared/types';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 let app: ElectronApplication;
 
@@ -38,12 +45,117 @@ function windowInfo(name: string) {
   }, name);
 }
 
-test.beforeAll(async () => {
-  app = await electron.launch({ args: ['.'] });
+// 사용자의 실제 userData를 건드리지 않는다: 실행마다 새 임시 폴더 (BHD_USER_DATA_DIR, 설치본에서는 무시됨).
+// 파일 수집 단계에서 폴더가 생기지 않게 beforeAll(워커)에서 만든다.
+let userDataDir = '';
+// 실제 카메라 금지: Chromium 가짜 카메라 + 권한 창 자동 허용
+const FAKE_CAMERA_ARGS = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
+// 첫 실행은 실제 모델 로딩을 두 번 기다린다
+const FIRST_RUN_TIMEOUT_MS = 180_000;
+const MODEL_LOAD_TIMEOUT_MS = 60_000;
+
+function launch(): Promise<ElectronApplication> {
+  // 임시 폴더 없이 띄우면 실제 userData에 쓰게 된다
+  if (!userDataDir) throw new Error('userDataDir not prepared');
+  return electron.launch({ args: ['.', ...FAKE_CAMERA_ARGS], env: { ...process.env, BHD_USER_DATA_DIR: userDataDir } });
+}
+
+function readSettings(): Settings | null {
+  const file = join(userDataDir, SETTINGS_FILE);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Settings) : null;
+}
+
+/** 임시 userData의 모든 세션 (날짜 파일 순) */
+function readSessions(): Session[] {
+  const dir = join(userDataDir, SESSIONS_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((n) => n.endsWith('.json'))
+    .sort()
+    .flatMap((n) => JSON.parse(readFileSync(join(dir, n), 'utf8')) as Session[]);
+}
+
+/** 창 개수 (URL이 아직 없는 창도 센다) */
+function windowCount(): Promise<number> {
+  return app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(() => {
+  userDataDir = mkdtempSync(join(tmpdir(), 'bhd-e2e-'));
 });
 
 test.afterAll(async () => {
   await app?.close();
+  if (userDataDir) rmSync(userDataDir, { recursive: true, force: true });
+});
+
+test('1차 실행 (task-05): 첫 실행 대시보드 자동 열림 → 선택 모드 → 시작 → 체크 변경 → 정지 → 구간 2개·endedAt·카메라 꺼짐 → 시작한 채 종료', async () => {
+  test.setTimeout(FIRST_RUN_TIMEOUT_MS);
+  expect(readSettings()).toBeNull();
+  app = await launch();
+
+  // 첫 실행: 대시보드가 저절로 열리고 firstRunDone이 저장된다. 감지는 자동으로 시작하지 않는다(DEC-024)
+  const dashboard = await waitPage('dashboard');
+  await expect(dashboard.getByRole('heading', { level: 1 })).toHaveText(appTitle);
+  await expect.poll(() => readSettings()?.firstRunDone).toBe(true);
+  const detector = await waitPage('detector');
+  await expect(detector.locator('body')).toHaveAttribute('data-session-state', 'idle');
+  await expect(detector.locator('body')).toHaveAttribute('data-camera', 'off');
+  const status = dashboard.getByTestId('status-bar');
+  await expect(status).toHaveAttribute('data-session-state', 'idle');
+
+  // 선택 감지 모드 (처음엔 3개 모두 골라진 상태)
+  await dashboard.getByTestId('mode-selected').check();
+  await expect(dashboard.getByTestId('detection-mode')).toHaveAttribute('data-mode', 'selected');
+  await expect.poll(() => readSettings()?.detectionMode).toBe('selected');
+
+  // 시작 → 가짜 카메라 + 실제 모델로 running, 카메라 켜짐
+  await dashboard.getByTestId('session-start').click();
+  await expect(status).toHaveAttribute('data-session-state', 'running', { timeout: MODEL_LOAD_TIMEOUT_MS });
+  await expect(detector.locator('body')).toHaveAttribute('data-camera', 'on');
+  await expect.poll(() => readSessions().length).toBe(1);
+
+  // 세션 중 선택 변경 → 같은 세션에 구간 2개
+  await dashboard.getByTestId('habit-check-chinRest').uncheck();
+  await expect.poll(() => readSettings()?.selectedHabits).toEqual(['nailBiting', 'lipBiting']);
+  await expect.poll(() => readSessions()[0]?.segments.length).toBe(2);
+  await expect(detector.locator('body')).toHaveAttribute('data-habits', 'nailBiting,lipBiting');
+
+  // 정지 → endedAt 저장, 카메라 꺼짐
+  await dashboard.getByTestId('session-stop').click();
+  await expect(status).toHaveAttribute('data-session-state', 'idle');
+  await expect(detector.locator('body')).toHaveAttribute('data-camera', 'off');
+  await expect.poll(() => readSessions()[0]?.endedAt ?? null).not.toBeNull();
+  const first = readSessions()[0]!;
+  expect(first.segments).toHaveLength(2);
+  expect(first.segments.map((s) => s.habits)).toEqual([
+    ['chinRest', 'nailBiting', 'lipBiting'],
+    ['nailBiting', 'lipBiting'],
+  ]);
+  expect(first.segments.every((s) => s.endedAt !== null)).toBe(true);
+
+  // 다시 시작한 채 앱 종료 → before-quit에서 endedAt 저장
+  await dashboard.getByTestId('session-start').click();
+  await expect(status).toHaveAttribute('data-session-state', 'running', { timeout: MODEL_LOAD_TIMEOUT_MS });
+  await expect.poll(() => readSessions().length).toBe(2);
+  expect(readSessions()[1]!.endedAt).toBeNull();
+  await app.close();
+  const sessions = readSessions();
+  expect(sessions).toHaveLength(2);
+  expect(sessions.every((s) => s.endedAt !== null)).toBe(true);
+});
+
+test('2차 실행 (task-05): 대시보드 자동으로 안 열림, 감지 모드·선택 유지', async () => {
+  app = await launch();
+  const pet = await waitPage('pet');
+  await expect(pet.getByTestId('pet')).toBeVisible();
+  await waitPage('detector');
+  // 창은 감지·펫 두 개뿐 (대시보드는 whenReady 안에서 펫보다 먼저 정해지므로 지금 없으면 열리지 않는다)
+  expect(await windowCount()).toBe(2);
+  expect(findPage('dashboard')).toBeUndefined();
+  expect(readSettings()).toMatchObject({ detectionMode: 'selected', selectedHabits: ['nailBiting', 'lipBiting'], firstRunDone: true });
 });
 
 test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면 같은 창을 앞으로', async () => {

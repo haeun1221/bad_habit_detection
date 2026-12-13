@@ -109,9 +109,9 @@ export function createStore(dir: string, retentionDays: number = thresholds.repo
     startup(now) {
       const removed: string[] = [];
       const closed: string[] = [];
-      // 보관: 오늘을 포함해 retentionDays일 (오늘 − retentionDays일의 자정보다 앞 날짜 파일 삭제)
+      // 보관: 오늘을 포함해 retentionDays개 날짜 (오늘 − (retentionDays − 1)일의 자정보다 앞 날짜 파일 삭제)
       const today = new Date(now);
-      const cutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - retentionDays).getTime();
+      const cutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (retentionDays - 1)).getTime();
       for (const name of sessionFiles()) {
         const date = fileDate(name);
         if (date !== null && date < cutoff) {

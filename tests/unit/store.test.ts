@@ -58,11 +58,11 @@ describe('store', () => {
     expect(Object.keys(raw[0]!).sort()).toEqual(['endedAt', 'events', 'id', 'segments', 'startedAt']);
   });
 
-  it('시작 정리: retentionDays(30일)보다 오래된 파일 삭제, 나머지는 둔다', () => {
+  it('시작 정리: 오늘을 포함해 retentionDays(30)개 날짜만 남기고 더 오래된 파일은 삭제한다', () => {
     const store = createStore(dir);
     const now = noonOf(2026, 12, 11);
-    const keep = noonOf(2026, 12, 11) - thresholds.report.retentionDays * DAY; // 정확히 30일 전
-    const old = keep - DAY; // 31일 전
+    const keep = noonOf(2026, 12, 11) - (thresholds.report.retentionDays - 1) * DAY; // 29일 전 = 남는 가장 오래된 날짜(30번째)
+    const old = keep - DAY; // 30일 전 = 31번째 날짜, 삭제
     for (const t of [now, keep, old]) {
       const s = createSession(`s${t}`, t, 'all', []);
       store.saveSession({ ...s, endedAt: t + 1 });

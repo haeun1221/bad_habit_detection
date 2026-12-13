@@ -12,7 +12,8 @@ const isDev = !app.isPackaged || process.argv.includes('--dev');
 setDevMode(isDev);
 
 // e2e가 사용자의 실제 기록을 건드리지 않게 userData를 임시 폴더로 바꾼다(ready 전에 정해야 한다).
-const userDataOverride = process.env['BHD_USER_DATA_DIR'];
+// 설치본(app.isPackaged)에서는 환경변수를 무시한다: 외부에서 기록 위치를 바꾸지 못하게 한다.
+const userDataOverride = app.isPackaged ? undefined : process.env['BHD_USER_DATA_DIR'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
 
 // 외부 네트워크 차단 (DEC-035): 새로 만들어지는 모든 세션과 기본 세션

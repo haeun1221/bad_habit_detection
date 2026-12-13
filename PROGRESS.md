@@ -4,14 +4,15 @@
 
 ## 현재 상태
 
-- **단계**: **task-05 진행 중 멈춤(WIP 커밋, 17:43)**. 코드는 만들 것 1~8 모두 작성, typecheck·unit 4개 통과, lint·e2e 미실행. 이어서 할 일은 `guide.md` 7절
-- **완료**: PRD.md, DECISION.md(DEC-001~040), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
+- **단계**: **task-05 완료, 사용자 검수 대기** (2026-12-13 19:00). 보고서 `docs/reports/task-05.md`
+- **완료**: PRD.md, DECISION.md(DEC-001~048, 041~048은 Proposed), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
 - **미결정**: 렌더러 CSP (DEC-034, task-06에서 결정)
-- **코드**: 골격 + 카메라·공급자·녹화 도구·네트워크 차단 + 특징 계산·습관 3종 판정(입술은 집어 뜯기만, DEC-038). 테스트 unit 162 / e2e 7. 녹화 픽스처 22개(chinrest 4, nail 3, lip 5(범위 밖 2), neg 10)
+- **코드**: 골격 + 카메라·공급자·녹화 도구·네트워크 차단 + 특징 계산·습관 3종 판정(입술은 집어 뜯기만, DEC-038). 세션 기록·저장·감지 모드(task-05). 테스트 unit 201 / e2e 11. 녹화 픽스처 22개(chinrest 4, nail 3, lip 5(범위 밖 2), neg 10)
 
 ## 다음 작업
 
-1. task-05: 세션 기록·저장, 감지 모드
+1. task-05 사용자 검수 (DEC-041~048 확정 포함)
+2. task-06: 펫 말풍선, 개발 모드 "아니에요", 대시보드 리포트, 얼굴 미인식 안내
 
 ## task 계획 (DEC-028)
 
@@ -21,7 +22,7 @@
 | 02 | 카메라, MediaPipe·Mock 공급자, 좌표 녹화 도구 | 2.5h | 약 30분 (generator 21분, planner 2분, reviewer 2분) | 완료 (검수 통과 4/4, 녹화 안내 문구 가벼운 수정) |
 | 03 | 특징 계산 + 턱 괴기 판정 | 2.5h | 약 22분 (generator 17.5분, reviewer 2.5분) | 완료 (검수 통과, lesson 001 포함 약 40분) |
 | 04 | 손톱 + 입술 판정, 말하는 중·보류 처리 | 3h | 약 46분 (generator 26분 + 수정 3분·1분, planner 2.5분, reviewer 2분·1분, 사용자 결정 대기 포함) | 완료 (검수 통과, lesson 002 약 19분 포함) |
-| 05 | 세션 기록·저장, 감지 모드 | 2h | generator 약 9분 (17:34~17:43, 중단) | 진행 중 (WIP) |
+| 05 | 세션 기록·저장, 감지 모드 | 2h | 약 40분 (12-11 generator 9분 + 12-13 31분: generator 6분·1.5분, reviewer 2분·1분, planner 3분, 사용자 설정 대기 약 10분) | 검수 대기 |
 | 06 | 펫 말풍선(일반·개발 모드 배치), 개발 모드 "아니에요", 대시보드 리포트, 얼굴 미인식 안내 | 2.5h | - | 대기 |
 | 07 | 해결 방법 제안, 면책 안내, 마무리 | 1.5h | - | 대기 |
 | 버퍼 | | 1h | - | |
@@ -49,3 +50,5 @@
 | 2026-12-11 | 혼동 행렬 테스트 (녹화 20개 + 합성 16개) | unit | - | - | 약 2.7s | 녹화 한 번만 로드. 이전 약 46s |
 | 2026-12-11 | lesson 002 (분석 → 오답 노트·DEC-040 → 수정·SPEC → reviewer → 전체 e2e → 기록·커밋) | 기능 오류 수정 | 17:15 | 17:34 | 약 19분 | 분석 9분, 수정 5분, reviewer 1분, 전체 e2e 1회 20.1s |
 | 2026-12-11 | task-05 generator (중단) | 코드 task | 17:33 | 17:43 | 약 9분 | 사용자 요청으로 중단. unit 4개 파일만, e2e 0회 |
+| 2026-12-13 | task-05 마무리 (generator → reviewer 조건부 PASS → planner DEC-041~048 → Smart App Control 해제 대기 → electron 실패 수정 → reviewer PASS → 기록·커밋) | 코드 task | 18:29 | 19:00 | 약 31분 | 사용자 대기 약 10분 포함. 전체 e2e 3회(Edge 2회는 Electron 차단, 마지막 기본 설정 11/11 21.9s), electron 3회 |
+| 2026-12-13 | 전체 e2e 11개 (harness 6, electron 4, model 1) | e2e | 18:54 | 18:54 | 21.9s | Electron smoke 4개 합 약 5.3s |
