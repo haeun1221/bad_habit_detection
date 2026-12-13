@@ -358,7 +358,8 @@
 - **Reason**: 외부 리소스를 쓰지 않는 로컬 앱이라 당장 위험이 낮다. 화면 구성이 정해진 뒤에 정책을 정해야 다시 고칠 일이 적다.
 - **Alternatives**: task-01에서 바로 추가.
 - **Consequences**: dev 실행 시 보안 경고가 콘솔에 보일 수 있다.
-- **Status**: Proposed
+- **Resolution (2026-12-13, 사용자 결정)**: 빌드본에만 CSP를 적용한다. 앱 자체 파일만 허용(`'self'`), MediaPipe wasm 실행용 `'wasm-unsafe-eval'`과 차트 인라인 스타일용 `style-src 'unsafe-inline'`만 예외. 외부 네트워크 출처는 허용하지 않는다. dev 모드에는 넣지 않는다. task-06에서 구현.
+- **Status**: Accepted
 
 ## DEC-035 앱의 외부 네트워크 요청을 모두 차단
 
