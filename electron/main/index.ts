@@ -25,7 +25,7 @@ void app.whenReady().then(() => {
   const controller = initSessionHost(app.getPath('userData'));
   registerIpc();
   createDetectorWindow();
-  createPetWindow();
+  createPetWindow(controller.getSettings().petPosition);
   // 첫 실행이면 대시보드를 자동으로 연다 (SPEC 8.3)
   if (!controller.getSettings().firstRunDone) {
     openDashboard();

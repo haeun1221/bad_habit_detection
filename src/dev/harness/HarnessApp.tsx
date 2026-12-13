@@ -4,21 +4,26 @@
 // task-03: 프레임마다 특징·판정을 돌려 습관별 data-habit-state를 갱신한다.
 // task-05: Electron과 같은 흐름. 대시보드 상태 바·감지 모드(SessionControls) → 메모리 api(sessionController) →
 //          detector:control → 감지 쪽(detectorSession) → 이벤트·알림 → 메모리 기록. 기록은 body data-session-count 등으로 노출.
+// task-06: 펫(PetView: 말풍선, 개발 모드 "아니에요")과 대시보드 본문(DashboardContent: 얼굴 미인식 안내, 오늘 현황, 리포트, 기록 삭제).
+//          오탐 스냅샷 수는 body data-false-positive-count.
 import { useEffect, useRef, useState } from 'react';
 import { createMediapipeProvider, mediapipeDeps } from '../../camera/mediapipeProvider';
 import { createMockProvider } from '../../camera/mockProvider';
 import { modelPaths } from '../../camera/modelPaths';
 import type { LandmarkProvider } from '../../camera/provider';
+import { thresholds } from '../../config/thresholds';
 import { windowTitle } from '../../content/advice';
 import { asMemoryApi, getApi } from '../../shared/api';
 import { parseQuery } from '../../shared/query';
 import type { HabitState } from '../../shared/types';
-import { SessionControls } from '../../windows/dashboard/SessionControls';
+import { DashboardContent } from '../../windows/dashboard/DashboardContent';
 import { createDetectorSession } from '../../windows/detector/detectorSession';
 import { initialHabitStates } from '../../windows/detector/habitPipeline';
 import { HabitStateView } from '../../windows/detector/HabitStateView';
+import { PetView } from '../../windows/pet/PetView';
 import { loadHarnessFixture } from './fixtures';
 import '../../windows/dashboard/dashboard.css';
+import '../../windows/pet/petView.css';
 
 export function HarnessApp() {
   const [query] = useState(() => parseQuery(window.location.search));
@@ -84,6 +89,7 @@ export function HarnessApp() {
       body.lastSessionSegments = String(last?.segments.length ?? 0);
       body.lastSessionEvents = last ? last.events.map((e) => `${e.habit}:${e.endedAt === null ? 'open' : 'closed'}:${e.alerted ? 'alerted' : 'silent'}`).join(',') : '';
       body.alertCount = String(memory.records.alerts().length);
+      body.falsePositiveCount = String(memory.records.falsePositives().length);
     };
     expose();
     return memory.records.onChange(expose);
@@ -92,9 +98,16 @@ export function HarnessApp() {
   return (
     <main data-testid="harness">
       <h1>{windowTitle.harness}</h1>
-      <SessionControls api={api} />
-      <video ref={videoRef} muted playsInline width={160} height={120} />
-      <HabitStateView states={habitStates} />
+      <div className="harness-row">
+        <div className="harness-pet" style={thresholds.pet.windowDip}>
+          <PetView api={api} fast={query.fast} />
+        </div>
+        <div>
+          <video ref={videoRef} muted playsInline width={160} height={120} />
+          <HabitStateView states={habitStates} />
+        </div>
+      </div>
+      <DashboardContent api={api} />
     </main>
   );
 }

@@ -442,6 +442,19 @@ export function nailAndPinchScene(t: number): Scene {
   return { face: frontalFace(face), hands: [nailHand(face, t, true), pinchHand(face, t, true)] };
 }
 
+/**
+ * 턱 괴기(왼손, +x 쪽) + 손톱(오른손 검지 입 안 반복)이 동시에 (task-06 하네스 e2e: 개발 모드 말풍선 2개 쌓기).
+ * 습관 두 개가 함께 확정되므로 라벨(습관 하나)로 표현할 수 없어 SYNTHETIC(혼동 행렬)에는 넣지 않는다.
+ * 손톱 손은 nailStartMs부터 들어온다(두 습관의 확정 시각을 맞추려고).
+ */
+export function chinRestAndNailScene(nailStartMs: number) {
+  return (t: number): Scene => {
+    const face: FaceOptions = { center: sway(t), rollDeg: CHIN_REST_ROLL_DEG, mouthOpen: NAIL_MOUTH_OPEN };
+    const chin = placeHandOnFace(face, { handedness: 'Left', wrist: [0.2, 0.1], angleDeg: 40, curl: 0.2 });
+    return { face: frontalFace(face), hands: t < nailStartMs ? [chin] : [chin, nailHand(face, t, true)] };
+  };
+}
+
 // ---- 안쪽 입술선 띠 장면 (DEC-040, lesson 002) ----
 
 /** 안쪽 입술선 장면의 얼굴: 손톱 장면과 같은 입 벌림, 고정(흔들림 없음) */

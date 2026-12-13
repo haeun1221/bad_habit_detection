@@ -8,6 +8,8 @@
 //   detector:alert: 세션 중이면 pet:alert
 //   settings:set: 저장·settings:changed. 세션 중 모드·선택이 바뀌면 같은 세션에 새 구간 + detector:control start(새 습관)
 //   stop: detector:control stop → 열린 이벤트·구간 닫고 endedAt 저장 → idle
+//   dev:falsePositive(task-06): 진행 중 세션 또는 방금 끝난 세션의 그 이벤트에 falsePositive 표시 후 저장.
+//     표시한 이벤트는 감지 창이 나중에 보낸 갱신·종료에도 표시를 유지한다(리포트에서 계속 빠지게)
 import type { AlertPayload, DetectorControlPayload, DetectorStatusPayload, SessionStatePayload } from '../shared/ipc';
 import type { HabitEvent, Session, Settings } from '../shared/types';
 import { effectiveHabits } from './segments.pure';
@@ -44,6 +46,8 @@ export interface SessionController {
   autosave(): void;
   /** 기록 전체 삭제 뒤: 진행 중 세션의 이벤트를 비운다(구간은 유지) */
   clearEvents(): void;
+  /** 개발 모드 "아니에요": 이벤트에 falsePositive 표시 (찾았으면 true) */
+  markFalsePositive(eventId: string): boolean;
 }
 
 const IDLE: SessionStatePayload = { state: 'idle', providerStatus: null, fps: 0 };
@@ -117,7 +121,8 @@ export function createSessionController(deps: SessionControllerDeps): SessionCon
       setState({ state: payload.sessionState ?? state.state, providerStatus: payload.providerStatus, fps: payload.fps });
     },
 
-    onDetectorEvent(event) {
+    onDetectorEvent(incoming) {
+      const event = keepFalsePositive(incoming, session, lastSession);
       if (session) {
         session = upsertEvent(session, event);
         if (event.endedAt !== null) save(session);
@@ -145,5 +150,31 @@ export function createSessionController(deps: SessionControllerDeps): SessionCon
       session = { ...session, events: [] };
       save(session);
     },
+
+    markFalsePositive(eventId) {
+      const mark = (s: Session | null): Session | null => {
+        const e = s?.events.find((x) => x.id === eventId);
+        return s && e ? upsertEvent(s, { ...e, falsePositive: true }) : null;
+      };
+      const cur = mark(session);
+      if (cur) {
+        session = cur;
+        save(cur);
+        return true;
+      }
+      const last = mark(lastSession);
+      if (last) {
+        lastSession = last;
+        deps.saveSession(last);
+        return true;
+      }
+      return false;
+    },
   };
+}
+
+/** 이미 오탐으로 표시한 이벤트의 갱신이면 표시를 유지한다 */
+function keepFalsePositive(event: HabitEvent, ...sessions: (Session | null)[]): HabitEvent {
+  const marked = sessions.some((s) => s?.events.some((e) => e.id === event.id && e.falsePositive));
+  return marked ? { ...event, falsePositive: true } : event;
 }

@@ -88,6 +88,59 @@ export const dashboardText = {
   modeChangeHint: '감지 중에 바꾸면 바로 반영돼요.',
 };
 
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
+const PAD = 2;
+const pad2 = (n: number) => String(n).padStart(PAD, '0');
+
+/** 지속 시간 표시: "1분 20초", "45초" */
+export function formatDuration(ms: number): string {
+  const total = Math.round(ms / MS_PER_SECOND);
+  const m = Math.floor(total / SECONDS_PER_MINUTE);
+  const s = total % SECONDS_PER_MINUTE;
+  if (m === 0) return `${s}초`;
+  return s === 0 ? `${m}분` : `${m}분 ${s}초`;
+}
+
+/** 시각 표시 (로컬): "09:05" */
+export function formatClock(epochMs: number): string {
+  const d = new Date(epochMs);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** 대시보드 오늘 현황·리포트·기록 삭제 (SPEC 8.3 3·4·6번, task-06) */
+export const reportText = {
+  todayHeading: '오늘 현황',
+  todayCount: (n: number) => `${n}회`,
+  /** 지금 감지 모드에서 감지하지 않는 습관 */
+  notDetecting: '감지 안 함',
+  heading: '리포트',
+  rangeToday: '오늘',
+  range7d: '최근 7일',
+  metricCount: '횟수',
+  metricTotal: '총 지속 시간 (분)',
+  metricAvg: '1회 평균 (초)',
+  countValue: (n: number) => `${n}회`,
+  perHour: (v: number | null) => (v === null ? '감지 안 함' : `시간당 ${v.toFixed(1)}회`),
+  tableHabit: '습관',
+  tableCount: '횟수',
+  tableTotal: '총 지속',
+  tableAvg: '1회 평균',
+  tablePerHour: '시간당',
+  empty: '아직 기록이 없어요',
+  hourlyHeading: '오늘 시간대별 (1시간 단위)',
+  hourLabel: (h: number) => `${h}시`,
+  sessionsHeading: '오늘 세션',
+  noSessions: '오늘 세션이 없어요',
+  sessionItem: (start: number, end: number | null, count: number) => `${formatClock(start)} ~ ${end === null ? '진행 중' : formatClock(end)} · ${count}회`,
+  sessionDetailHeading: (start: number, minutes: number) => `${formatClock(start)} 세션 (${minutes}분 단위)`,
+  clear: '기록 전체 삭제',
+  clearConfirm: '감지 기록을 모두 지울까요? 되돌릴 수 없어요. (설정은 남아요)',
+  clearYes: '지우기',
+  clearNo: '취소',
+  cleared: '기록을 모두 지웠어요',
+};
+
 /** 판정 상태 이름 (개발 표시: 녹화 도구·하네스) */
 export const verdictText: Record<Verdict, string> = {
   none: '아님',
@@ -132,6 +185,13 @@ export const devText = {
   ambiguousMouth: (episodes: number, frames: number) => `손톱·입술 구분 보류(ambiguous_mouth) ${episodes}회 · ${frames}프레임`,
   ambiguousMouthLog: 'ambiguous_mouth',
   openRecorder: '좌표 녹화 도구 열기 (개발)',
+  /** 개발 모드 "아니에요" 스냅샷 픽스처 메모 (task-06) */
+  falsePositiveNote: (habit: Habit, eventId: string, seconds: number) => `개발 모드 "아니에요": ${habitName[habit]} 오탐 직전 ${seconds}초 (이벤트 ${eventId})`,
+  /** 개발 모드 "아니에요" 저장 결과 로그 (펫 창 console) */
+  falsePositiveSaved: '오탐 스냅샷 저장',
+  /** 개발 모드 말풍선의 확신도 표시 (DEC-030) */
+  balloonConfidence: (confidence: number) => `확신도 ${confidence.toFixed(2)}`,
+  falsePositiveFailed: '오탐 스냅샷 저장 실패',
   harnessStart: '감지 시작',
   harnessStop: '감지 정지',
   recorder: {

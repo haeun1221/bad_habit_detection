@@ -1,5 +1,5 @@
 // e2e Mock: 브라우저 하네스 (task-01: idle 표시, task-02: Mock 공급자로 감지 시작 → running → 픽스처 재생,
-// task-03: 판정 → data-habit-state).
+// task-03: 판정 → data-habit-state). task-06: 말풍선도 data-habit을 가지므로 판정 표시는 [data-habit][data-habit-state]로 찾는다.
 import { expect, test } from '@playwright/test';
 
 test('하네스 페이지가 data-session-state="idle"을 표시한다', async ({ page }) => {
@@ -35,20 +35,20 @@ test('Mock 공급자: 없는 픽스처면 error', async ({ page }) => {
 
 test('판정 연결 (task-03): ?mock=synthetic/chinrest&fast=1 → chinRest candidate → confirmed (머무름 1/10)', async ({ page }) => {
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
-  const chin = page.locator('[data-habit="chinRest"]');
+  const chin = page.locator('[data-habit="chinRest"][data-habit-state]');
   await expect(chin).toHaveAttribute('data-habit-state', 'chinRest:none');
   await page.getByTestId('session-start').click();
   await expect(chin).toHaveAttribute('data-habit-state', 'chinRest:candidate');
   await expect(chin).toHaveAttribute('data-habit-state', 'chinRest:confirmed', { timeout: 10_000 });
   expect(Number(await chin.getAttribute('data-confidence'))).toBeGreaterThan(0);
-  await expect(page.locator('[data-habit="nailBiting"]')).toHaveAttribute('data-habit-state', 'nailBiting:none');
+  await expect(page.locator('[data-habit="nailBiting"][data-habit-state]')).toHaveAttribute('data-habit-state', 'nailBiting:none');
   await page.getByTestId('session-stop').click();
 });
 
 test('세션 흐름 (task-05): 시작 → running → chinRest:confirmed → 정지 → idle, 세션 endedAt·이벤트 alerted', async ({ page }) => {
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const body = page.locator('body');
-  const chin = page.locator('[data-habit="chinRest"]');
+  const chin = page.locator('[data-habit="chinRest"][data-habit-state]');
   await expect(body).toHaveAttribute('data-session-count', '0');
   await page.getByTestId('session-start').click();
   await expect(body).toHaveAttribute('data-session-state', 'running');
@@ -79,4 +79,106 @@ test('선택 감지 모드 (task-05): 0개 선택 → 시작 버튼 비활성 + 
   await page.getByTestId('habit-check-nailBiting').check();
   await expect(page.getByTestId('select-hint')).toHaveCount(0);
   await expect(page.getByTestId('session-start')).toBeEnabled();
+});
+
+// ---- task-06: 펫 말풍선, 리포트, 개발 모드 "아니에요" ----
+// ?fast=1이면 말풍선이 0.5초만 떠 있어서 expect 재시도 간격으로는 놓칠 수 있다.
+// 그래서 페이지 안의 MutationObserver가 data-balloon-count가 바뀔 때마다 말풍선 상태(위에서 아래 순서)를 기록하고, 테스트는 그 기록을 기다린다.
+interface BalloonSnapshot {
+  count: number;
+  balloons: { habit: string; confidence: number }[];
+}
+
+declare global {
+  interface Window {
+    __balloonLog?: BalloonSnapshot[];
+    /** 말풍선이 이 개수가 되는 순간 맨 위 말풍선의 "아니에요"를 누른다 (0.5초 안에 누르기 위해) */
+    __notMineAt?: number;
+  }
+}
+
+async function recordBalloons(page: import('@playwright/test').Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__balloonLog = [];
+    let last = '';
+    const record = () => {
+      const view = document.querySelector('[data-testid="pet-view"]');
+      if (!view) return;
+      const count = Number(view.getAttribute('data-balloon-count'));
+      const balloons = [...view.querySelectorAll('[data-testid="balloon"]')].map((b) => ({
+        habit: b.getAttribute('data-habit') ?? '',
+        confidence: Number(b.getAttribute('data-confidence')),
+      }));
+      const key = JSON.stringify(balloons);
+      if (key === last) return;
+      last = key;
+      window.__balloonLog!.push({ count, balloons });
+      if (window.__notMineAt !== undefined && count === window.__notMineAt) {
+        window.__notMineAt = undefined;
+        view.querySelector<HTMLButtonElement>('[data-testid="balloon"] [data-testid="false-positive"]')?.click();
+      }
+    };
+    new MutationObserver(record).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-balloon-count', 'data-confidence'] });
+  });
+}
+
+const balloonLog = (page: import('@playwright/test').Page) => page.evaluate(() => window.__balloonLog ?? []);
+
+test('펫 말풍선·리포트 (task-06): 시작 → 확정 → 말풍선 1개 → 사라짐 → 리포트·오늘 현황 1회 → 기록 전체 삭제', async ({ page }) => {
+  await recordBalloons(page);
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  const pet = page.getByTestId('pet-view');
+  await expect(pet).toHaveAttribute('data-balloon-count', '0');
+  await expect(pet).toHaveAttribute('data-dev', 'false');
+  await page.getByTestId('session-start').click();
+  await expect(page.locator('[data-habit="chinRest"][data-habit-state]')).toHaveAttribute('data-habit-state', 'chinRest:confirmed', { timeout: 10_000 });
+  // 말풍선 1개(턱 괴기) → 표시 시간(fast 0.5초) 뒤 사라짐
+  await expect.poll(async () => (await balloonLog(page)).some((s) => s.count === 1)).toBe(true);
+  const shown = (await balloonLog(page)).find((s) => s.count === 1)!;
+  expect(shown.balloons).toEqual([{ habit: 'chinRest', confidence: expect.any(Number) }]);
+  await expect(pet).toHaveAttribute('data-balloon-count', '0');
+  // 리포트(오늘)와 오늘 현황에 1회
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
+  await expect(page.getByTestId('today-chinRest')).toHaveAttribute('data-count', '1');
+  await expect(page.getByTestId('report-nailBiting')).toHaveAttribute('data-count', '0');
+  await expect(page.getByTestId('report')).toHaveAttribute('data-range', 'today');
+  await page.getByTestId('report-tab-7d').click();
+  await expect(page.getByTestId('report')).toHaveAttribute('data-range', '7d');
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
+  await page.getByTestId('session-stop').click();
+  await expect(page.locator('body')).toHaveAttribute('data-session-state', 'idle');
+  await expect(page.getByTestId('session-item')).toHaveCount(1);
+  // 기록 전체 삭제: 인라인 확인 → 0회
+  await page.getByTestId('records-clear').click();
+  await page.getByTestId('records-clear-confirm').click();
+  await expect(page.getByTestId('clear-records')).toHaveAttribute('data-cleared', 'true');
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
+  await expect(page.getByTestId('today-chinRest')).toHaveAttribute('data-count', '0');
+});
+
+test('개발 모드 말풍선 (task-06): ?dev=1 두 습관 → 말풍선 2개, 위쪽 확신도가 더 큼 → "아니에요" → 리포트에서 빠지고 스냅샷 저장', async ({ page }) => {
+  await recordBalloons(page);
+  await page.goto('/dev/harness/index.html?mock=harness/chinrest-and-nail&fast=1&dev=1');
+  const pet = page.getByTestId('pet-view');
+  await expect(pet).toHaveAttribute('data-dev', 'true');
+  await page.evaluate(() => {
+    window.__notMineAt = 2;
+  });
+  await page.getByTestId('session-start').click();
+  await expect.poll(async () => (await balloonLog(page)).some((s) => s.count === 2), { timeout: 10_000 }).toBe(true);
+  const two = (await balloonLog(page)).find((s) => s.count === 2)!;
+  // 위에서 아래로 확신도 내림차순: 턱 괴기(1.00)가 위, 손톱(0.98)이 아래
+  expect(two.balloons.map((b) => b.habit)).toEqual(['chinRest', 'nailBiting']);
+  expect(two.balloons[0]!.confidence).toBeGreaterThan(two.balloons[1]!.confidence);
+  // 맨 위(턱 괴기) "아니에요" → 그 말풍선만 닫힘, 스냅샷 1개 저장
+  await expect.poll(async () => (await balloonLog(page)).some((s) => s.count === 1 && s.balloons[0]?.habit === 'nailBiting')).toBe(true);
+  await expect(page.locator('body')).toHaveAttribute('data-false-positive-count', '1');
+  await expect(pet).toHaveAttribute('data-balloon-count', '0');
+  // 리포트: 오탐 표시한 턱 괴기는 빠지고 손톱만 1회
+  await expect(page.getByTestId('report-nailBiting')).toHaveAttribute('data-count', '1');
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
+  await page.getByTestId('session-stop').click();
+  await expect(page.locator('body')).toHaveAttribute('data-session-state', 'idle');
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
+  await expect(page.locator('body')).toHaveAttribute('data-last-session-events', /chinRest:closed/);
 });

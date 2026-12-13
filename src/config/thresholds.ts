@@ -93,7 +93,20 @@ export const thresholds = {
   pet: { windowDip: { width: 160, height: 320 }, clickMaxMoveDip: 5 },
   /** 세션 저장 (SPEC 7장, task-05): 진행 중 세션을 autosaveMs마다 저장한다. 보관 기간은 report.retentionDays */
   session: { autosaveMs: 30_000 },
-  report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30 },
+  /**
+   * 리포트 (SPEC 10장, DEC-025). weekDays: '최근 7일' 탭이 포함하는 날짜 수(오늘 포함).
+   * sessionBucketMinutes: 세션 상세 타임라인 한 칸의 길이(분, task-06)
+   */
+  report: {
+    minDetectMinutes: 10,
+    minCount: 3,
+    prevSessionMinMinutes: 5,
+    secondHabitMinRatio: 0.3,
+    topN: 2,
+    retentionDays: 30,
+    weekDays: 7,
+    sessionBucketMinutes: 5,
+  },
   dev: { snapshotMs: 3_000 },
   fastFactor: 0.1,
 } as const;

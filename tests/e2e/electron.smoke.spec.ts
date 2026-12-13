@@ -1,10 +1,12 @@
 // e2e Electron smoke: 펫 창 표시 → 펫 클릭 → 대시보드 창 열림 → 다시 클릭하면 같은 창을 앞으로 (task-01).
 // task-05: userData를 임시 폴더로 격리(BHD_USER_DATA_DIR), 가짜 카메라. 1차 실행(첫 실행 대시보드 자동 열림, 선택 모드 → 시작 →
 // 체크 변경 → 정지 → 구간 2개·endedAt·카메라 꺼짐 → 다시 시작한 채 종료 → endedAt) → 2차 실행(대시보드 자동으로 안 열림, 설정 유지, 펫 클릭).
+// task-06: 빌드본 CSP(DEC-034) 메타 태그가 있고, CSP 아래에서 실제 모델이 로드된다(위반 콘솔 0). 펫 드래그 → workArea 제한 → 위치 저장 → 재실행 시 같은 위치.
 // 실행 전에 electron-vite build가 필요하다 (npm run test:e2e가 먼저 빌드한다).
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { thresholds } from '../../src/config/thresholds';
 import { appTitle } from '../../src/content/advice';
+import { RENDERER_CSP } from '../../electron/main/csp';
 import { PET_EDGE_MARGIN_DIP } from '../../electron/main/windowOptions';
 import { SESSIONS_DIR, SETTINGS_FILE } from '../../electron/main/store';
 import type { Session, Settings } from '../../src/shared/types';
@@ -111,9 +113,25 @@ test('1차 실행 (task-05): 첫 실행 대시보드 자동 열림 → 선택 �
   await expect(dashboard.getByTestId('detection-mode')).toHaveAttribute('data-mode', 'selected');
   await expect.poll(() => readSettings()?.detectionMode).toBe('selected');
 
+  // 빌드본에는 CSP 메타 태그가 있다 (DEC-034). 모델 로딩 중 CSP 위반 콘솔 메시지가 없어야 한다
+  for (const page of [detector, dashboard]) {
+    const csp = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? null);
+    expect(csp).toBe(RENDERER_CSP);
+  }
+  const cspViolations: string[] = [];
+  for (const page of [detector, dashboard]) {
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text());
+    });
+  }
+
   // 시작 → 가짜 카메라 + 실제 모델로 running, 카메라 켜짐
   await dashboard.getByTestId('session-start').click();
   await expect(status).toHaveAttribute('data-session-state', 'running', { timeout: MODEL_LOAD_TIMEOUT_MS });
+  expect(cspViolations).toEqual([]);
+  // 대시보드 리포트·오늘 현황이 CSP 아래에서 그려진다 (Recharts 인라인 스타일)
+  await expect(dashboard.getByTestId('chart-hourly').locator('svg').first()).toBeVisible();
+  await expect(dashboard.getByTestId('today-chinRest')).toHaveAttribute('data-count', '0');
   await expect(detector.locator('body')).toHaveAttribute('data-camera', 'on');
   await expect.poll(() => readSessions().length).toBe(1);
 
@@ -213,8 +231,11 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
 
 test('외부 네트워크 요청은 메인 프로세스가 cancel한다 (DEC-035)', async () => {
   const pet = await waitPage('pet');
-  const failures: string[] = [];
-  pet.on('requestfailed', (r) => failures.push(`${r.url()} ${r.failure()?.errorText ?? ''}`));
+  // task-06: 빌드본 렌더러는 CSP(connect-src 'self', DEC-034)가 먼저 막는다 → 렌더러 fetch는 실패하고 CSP 위반 콘솔이 남는다
+  const cspBlocked: string[] = [];
+  pet.on('console', (m) => {
+    if (/Content Security Policy/i.test(m.text()) && m.text().includes('odml.pa.googleapis.com')) cspBlocked.push(m.text());
+  });
   const result = await pet.evaluate(() =>
     fetch('https://odml.pa.googleapis.com/v1/log', { method: 'POST' }).then(
       () => 'loaded',
@@ -222,5 +243,55 @@ test('외부 네트워크 요청은 메인 프로세스가 cancel한다 (DEC-035
     ),
   );
   expect(result).toBe('failed');
-  await expect.poll(() => failures).toContainEqual(expect.stringMatching(/^https:\/\/odml\.pa\.googleapis\.com\/v1\/log net::ERR_BLOCKED_BY_CLIENT/));
+  await expect.poll(() => cspBlocked.length).toBeGreaterThan(0);
+  // CSP가 없는 경로(세션 네트워크 스택)에서도 메인 프로세스 netGuard가 취소한다
+  const fromSession = await app.evaluate(({ session }) =>
+    session.defaultSession.fetch('https://odml.pa.googleapis.com/v1/log', { method: 'POST' }).then(
+      () => 'loaded',
+      (e: unknown) => `failed ${String(e)}`,
+    ),
+  );
+  expect(fromSession).toMatch(/^failed .*ERR_BLOCKED_BY_CLIENT/);
+});
+
+test('펫 드래그 (task-06): 창 전체가 workArea 안으로 제한되고, 끝에 위치 저장 → 재실행 시 같은 위치', async () => {
+  const pet = await waitPage('pet');
+  await expect(pet.getByTestId('pet')).toBeVisible();
+  const before = (await windowInfo('pet'))!;
+  const size = thresholds.pet.windowDip;
+  // 펫 가운데에서 잡아 위·왼쪽으로 아주 멀리 끈다 → 포인터에 가장 가까운 디스플레이 workArea의 왼쪽 위에 붙는다
+  const start = { x: before.bounds.x + size.width / 2, y: before.bounds.y + size.height - 60 };
+  const far = { x: start.x - 100_000, y: start.y - 100_000 };
+  const workArea = await app.evaluate(({ screen }, p) => screen.getDisplayNearestPoint(p).workArea, far);
+  await pet.evaluate(
+    ([s, f]) => {
+      window.api!.pet.drag({ phase: 'start', screenX: s.x, screenY: s.y });
+      window.api!.pet.drag({ phase: 'move', screenX: (s.x + f.x) / 2, screenY: (s.y + f.y) / 2 });
+      window.api!.pet.drag({ phase: 'end', screenX: f.x, screenY: f.y });
+    },
+    [start, far] as const,
+  );
+  await expect.poll(() => readSettings()?.petPosition ?? null).toMatchObject({ x: workArea.x, y: workArea.y });
+  const moved = (await windowInfo('pet'))!;
+  expect({ x: moved.bounds.x, y: moved.bounds.y }).toEqual({ x: workArea.x, y: workArea.y });
+  expect({ width: moved.content.width, height: moved.content.height }).toEqual({ width: size.width, height: size.height });
+
+  // 조금만 끌면(오른쪽 아래로 40 DIP) 그만큼 움직인다
+  const small = { x: workArea.x + 50, y: workArea.y + 50 };
+  await pet.evaluate(
+    (p) => {
+      window.api!.pet.drag({ phase: 'start', screenX: p.x, screenY: p.y });
+      window.api!.pet.drag({ phase: 'end', screenX: p.x + 40, screenY: p.y + 40 });
+    },
+    small,
+  );
+  const saved = { x: workArea.x + 40, y: workArea.y + 40 };
+  await expect.poll(() => readSettings()?.petPosition ?? null).toMatchObject(saved);
+
+  // 재실행: 저장한 위치에 펫 창
+  await app.close();
+  app = await launch();
+  const again = await waitPage('pet');
+  await expect(again.getByTestId('pet')).toBeVisible();
+  await expect.poll(async () => (await windowInfo('pet'))?.bounds ?? null).toMatchObject(saved);
 });

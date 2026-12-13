@@ -1,6 +1,7 @@
 // IPC 채널 이름과 payload 타입 (SPEC 6장)
 // 핸들러는 task마다 추가한다. 구현: pet:click(task-01), detector:status, dev:openRecorder, dev:saveFixture(task-02),
 // settings:*, session:*, detector:control|event|alert, pet:alert(보내기만), records:clear(task-05).
+// task-06: pet:alert(펫 구독), pet:drag, pet:mouseRegion, detector:faceNotice, report:get, dev:falsePositive, dev:snapshot.
 import type {
   FaceNoticeReason,
   Habit,
@@ -104,7 +105,8 @@ export interface InvokeChannels {
   'session:start': { req: void; res: boolean };
   'session:stop': { req: void; res: void };
   'session:get': { req: void; res: SessionStatePayload };
-  'dev:falsePositive': { req: FalsePositivePayload; res: void };
+  /** 개발 모드 "아니에요": 이벤트 오탐 표시 + 링 버퍼 스냅샷 저장. 결과는 스냅샷 저장 결과 (task-06) */
+  'dev:falsePositive': { req: FalsePositivePayload; res: SaveFixtureResult };
   /** 녹화 도구 → 메인: tests/fixtures/recorded/에 저장 (개발 모드 전용, task-02) */
   'dev:saveFixture': { req: Fixture; res: SaveFixtureResult };
   'report:get': { req: ReportGetPayload; res: Session[] };
@@ -122,6 +124,8 @@ export interface SendChannels {
   'pet:mouseRegion': PetMouseRegionPayload;
   /** 대시보드 → 메인: 좌표 녹화 도구 창 열기 (개발 모드 전용, task-02) */
   'dev:openRecorder': void;
+  /** 감지 창 → 메인: dev:snapshot 요청에 대한 응답 (링 버퍼 3초, 개발 모드 전용, task-06) */
+  'dev:snapshot': SnapshotReplyPayload;
 }
 
 /** 메인 → 렌더러, webContents.send / ipcRenderer.on */
@@ -131,9 +135,19 @@ export interface PushChannels {
   'detector:control': DetectorControlPayload;
   'detector:faceNotice': FaceNoticeReason | null;
   'pet:alert': AlertPayload;
+  /** 메인 → 감지 창: 링 버퍼 스냅샷 요청 (개발 모드 전용, task-06) */
+  'dev:snapshot': SnapshotRequestPayload;
 }
 
-/** 메인 ↔ 감지 창 요청/응답 (링 버퍼 3초) */
-export interface MainRequestChannels {
-  'dev:snapshot': { req: void; res: Frame[] };
+/**
+ * 메인 ↔ 감지 창 요청/응답 (링 버퍼 3초, SPEC 6장 dev:snapshot). Electron에는 메인 → 렌더러 invoke가 없어서
+ * 같은 채널 이름으로 요청(메인 → 감지 창, requestId)과 응답(감지 창 → 메인, 같은 requestId + 프레임)을 주고받는다.
+ */
+export interface SnapshotRequestPayload {
+  requestId: number;
+}
+
+export interface SnapshotReplyPayload {
+  requestId: number;
+  frames: Frame[];
 }

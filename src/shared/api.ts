@@ -2,16 +2,35 @@
 // 아니면(브라우저 하네스) 메모리 구현을 쓴다. (SPEC 2장, 11장)
 // task-01: pet.click. task-02: detector.status, 개발 모드 전용 dev(녹화 도구).
 // task-05: settings, session, detector.onControl|event|alert, records.clear. 메모리 구현은 메인과 같은 세션 흐름(sessionController)을 쓴다.
+// task-06: pet.drag|mouseRegion|onAlert, detector.faceNotice, faceNotice.onChanged, report.get, dev.falsePositive|onSnapshotRequest.
+import { buildFalsePositiveFixture } from '../dev/falsePositive';
+import { rangeBounds } from '../report/index';
 import { createSessionController } from '../session/sessionController.pure';
+import { withCurrentSession } from '../session/sessionRecord.pure';
 import { defaultSettings } from '../session/settings.pure';
-import type { AlertPayload, DetectorControlPayload, DetectorStatusPayload, SaveFixtureResult, SessionStatePayload } from './ipc';
-import type { Fixture, HabitEvent, Session, Settings } from './types';
+import { validateFixture } from './fixtureFormat';
+import type {
+  AlertPayload,
+  DetectorControlPayload,
+  DetectorStatusPayload,
+  FalsePositivePayload,
+  PetDragPayload,
+  PetMouseRegionPayload,
+  ReportGetPayload,
+  SaveFixtureResult,
+  SessionStatePayload,
+} from './ipc';
+import type { FaceNoticeReason, Fixture, Frame, HabitEvent, Session, Settings } from './types';
 
 export interface DevApi {
   /** dev:openRecorder — 좌표 녹화 도구 창 열기 */
   openRecorder(): void;
   /** dev:saveFixture — tests/fixtures/recorded/<이름>.json 저장 */
   saveFixture(fixture: Fixture): Promise<SaveFixtureResult>;
+  /** dev:falsePositive — 펫 말풍선 "아니에요": 이벤트 오탐 표시 + 직전 3초 스냅샷 저장 (task-06) */
+  falsePositive(payload: FalsePositivePayload): Promise<SaveFixtureResult>;
+  /** dev:snapshot — 감지 창: 메인의 스냅샷 요청에 링 버퍼 프레임으로 답한다 (task-06) */
+  onSnapshotRequest(handler: () => Frame[]): Unsubscribe;
 }
 
 /** 구독 해제 함수 */
@@ -25,6 +44,12 @@ export interface Api {
   readonly pet: {
     /** pet:click — 대시보드 열기/포커스 */
     click(): void;
+    /** pet:drag — 드래그 중 창 이동 (메인이 workArea로 제한, end에 위치 저장) */
+    drag(payload: PetDragPayload): void;
+    /** pet:mouseRegion — 펫·말풍선 위면 interactive, 아니면 클릭 통과 */
+    mouseRegion(payload: PetMouseRegionPayload): void;
+    /** pet:alert — 말풍선 알림 */
+    onAlert(cb: (payload: AlertPayload) => void): Unsubscribe;
   };
   readonly settings: {
     /** settings:get */
@@ -53,6 +78,16 @@ export interface Api {
     alert(payload: AlertPayload): void;
     /** detector:control — 감지 시작·정지 명령 (감지 창) */
     onControl(cb: (payload: DetectorControlPayload) => void): Unsubscribe;
+    /** detector:faceNotice — 얼굴 미인식 이유(없으면 null)가 바뀔 때 (감지 창 → 메인 → 대시보드) */
+    faceNotice(reason: FaceNoticeReason | null): void;
+  };
+  readonly faceNotice: {
+    /** detector:faceNotice — 대시보드: 얼굴 미인식 안내 (창을 연 직후 메인이 마지막 값을 한 번 보낸다) */
+    onChanged(cb: (reason: FaceNoticeReason | null) => void): Unsubscribe;
+  };
+  readonly report: {
+    /** report:get — 기간(오늘 / 최근 7일)의 세션 (진행 중 세션 포함) */
+    get(range: ReportGetPayload['range']): Promise<Session[]>;
   };
   readonly records: {
     /** records:clear — 세션 기록 전체 삭제 */
@@ -82,6 +117,8 @@ export interface MemoryRecords {
   sessions(): Session[];
   /** pet:alert로 보낸 알림 */
   alerts(): AlertPayload[];
+  /** dev:falsePositive로 저장한 스냅샷 픽스처 (개발 모드) */
+  falsePositives(): Fixture[];
   /** 저장이 일어날 때마다 */
   onChange(cb: () => void): Unsubscribe;
 }
@@ -111,6 +148,21 @@ function newId(): string {
 /** 브라우저 하네스용 메모리 구현 (메인 프로세스와 같은 세션 흐름, 저장은 메모리) */
 export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
   const saved = new Map<string, Fixture>();
+  const falsePositives: Fixture[] = [];
+  let snapshotHandler: (() => Frame[]) | null = null;
+
+  const settingsChanged = listeners<Settings>();
+  const stateChanged = listeners<SessionStatePayload>();
+  const control = listeners<DetectorControlPayload>();
+  const petAlert = listeners<AlertPayload>();
+  const faceNotice = listeners<FaceNoticeReason | null>();
+  const changed = listeners<void>();
+  const sessions = new Map<string, Session>();
+  const alerts: AlertPayload[] = [];
+
+  // 감지 창 리스너는 비동기로 부른다 (IPC처럼 invoke 응답 뒤에 도착)
+  const async = (fn: () => void) => queueMicrotask(fn);
+
   const dev: DevApi = {
     openRecorder() {},
     saveFixture(fixture) {
@@ -118,17 +170,24 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       saved.set(fixture.name, fixture);
       return Promise.resolve({ ok: true, path: `memory:${fixture.name}`, frames: fixture.frames.length });
     },
+    falsePositive({ eventId, habit }) {
+      // 메인과 같은 순서: 오탐 표시 → 감지 쪽 링 버퍼 스냅샷 → 픽스처 검증·저장(메모리)
+      controller.markFalsePositive(eventId);
+      changed.emit();
+      const fixture = buildFalsePositiveFixture({ habit, eventId, frames: snapshotHandler?.() ?? [], now: Date.now() });
+      const check = validateFixture(fixture);
+      if (!check.ok) return Promise.resolve({ ok: false, error: 'invalid', detail: check.errors.join('\n') });
+      falsePositives.push(fixture);
+      changed.emit();
+      return Promise.resolve({ ok: true, path: `memory:${fixture.name}`, frames: fixture.frames.length });
+    },
+    onSnapshotRequest(handler) {
+      snapshotHandler = handler;
+      return () => {
+        if (snapshotHandler === handler) snapshotHandler = null;
+      };
+    },
   };
-
-  const settingsChanged = listeners<Settings>();
-  const stateChanged = listeners<SessionStatePayload>();
-  const control = listeners<DetectorControlPayload>();
-  const changed = listeners<void>();
-  const sessions = new Map<string, Session>();
-  const alerts: AlertPayload[] = [];
-
-  // 감지 창 리스너는 비동기로 부른다 (IPC처럼 invoke 응답 뒤에 도착)
-  const async = (fn: () => void) => queueMicrotask(fn);
 
   const controller = createSessionController({
     now: () => Date.now(),
@@ -145,6 +204,7 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
     petAlert: (a) => {
       alerts.push(a);
       changed.emit();
+      async(() => petAlert.emit(a));
     },
   });
 
@@ -155,6 +215,9 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       click() {
         options.onPetClick?.();
       },
+      drag() {},
+      mouseRegion() {},
+      onAlert: (cb) => petAlert.add(cb),
     },
     settings: {
       get: () => Promise.resolve(controller.getSettings()),
@@ -178,6 +241,17 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       event: (e) => controller.onDetectorEvent(e),
       alert: (a) => controller.onDetectorAlert(a),
       onControl: (cb) => control.add(cb),
+      faceNotice: (reason) => async(() => faceNotice.emit(reason)),
+    },
+    faceNotice: {
+      onChanged: (cb) => faceNotice.add(cb),
+    },
+    report: {
+      get(range) {
+        const { from } = rangeBounds(range, Date.now());
+        const all = withCurrentSession([...sessions.values()], controller.current());
+        return Promise.resolve(all.filter((x) => x.startedAt >= from));
+      },
     },
     records: {
       clear() {
@@ -188,6 +262,7 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       },
       sessions: () => [...sessions.values()],
       alerts: () => [...alerts],
+      falsePositives: () => [...falsePositives],
       onChange: (cb) => changed.add(cb),
     },
     ...(options.isDev ? { dev } : {}),

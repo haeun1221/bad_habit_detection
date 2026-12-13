@@ -1,13 +1,14 @@
 // 대시보드 상태 바 + 감지 모드 영역 (SPEC 8.3 1~2번, FR-01, FR-03, DEC-023, DEC-024, task-05).
 // 대시보드 창과 브라우저 하네스가 같이 쓴다. 설정·세션 상태는 api(IPC 또는 메모리)로만 읽고 쓴다.
 // DOM: 상태 바 data-session-state·data-provider-status·data-fps, 시작/정지 버튼 data-testid=session-start|session-stop.
+// task-06: 상태 바 아래 얼굴 미인식 안내 1줄(DEC-018, detector:faceNotice). data-testid=face-notice, data-face-notice=<이유|''>.
 import { useEffect, useRef, useState } from 'react';
-import { dashboardText, habitName } from '../../content/advice';
+import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
 import { canStart } from '../../session/settings.pure';
 import type { Api } from '../../shared/api';
 import type { SessionStatePayload } from '../../shared/ipc';
-import type { Habit, Settings } from '../../shared/types';
+import type { FaceNoticeReason, Habit, Settings } from '../../shared/types';
 
 const FPS_DIGITS = 1;
 const t = dashboardText;
@@ -26,17 +27,20 @@ export function SessionControls({ api }: { api: Api }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [state, setState] = useState<SessionStatePayload>(INITIAL_STATE);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<FaceNoticeReason | null>(null);
 
   useEffect(() => {
     let alive = true;
     const offSettings = api.settings.onChanged((s) => setSettings(s));
     const offState = api.session.onState((s) => setState(s));
+    const offNotice = api.faceNotice.onChanged((r) => setNotice(r));
     void api.settings.get().then((s) => alive && setSettings((cur) => cur ?? s));
     void api.session.get().then((s) => alive && setState(s));
     return () => {
       alive = false;
       offSettings();
       offState();
+      offNotice();
     };
   }, [api]);
 
@@ -105,6 +109,9 @@ export function SessionControls({ api }: { api: Api }) {
           </button>
         )}
         <span className="status-hint">{t.cameraHint}</span>
+        <p className="face-notice" data-testid="face-notice" data-face-notice={active && notice ? notice : ''} role="status" hidden={!active || !notice}>
+          {active && notice ? faceNoticeText[notice] : ''}
+        </p>
       </section>
 
       <section className="mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>

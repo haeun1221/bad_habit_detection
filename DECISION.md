@@ -359,6 +359,7 @@
 - **Alternatives**: task-01에서 바로 추가.
 - **Consequences**: dev 실행 시 보안 경고가 콘솔에 보일 수 있다.
 - **Resolution (2026-12-13, 사용자 결정)**: 빌드본에만 CSP를 적용한다. 앱 자체 파일만 허용(`'self'`), MediaPipe wasm 실행용 `'wasm-unsafe-eval'`과 차트 인라인 스타일용 `style-src 'unsafe-inline'`만 예외. 외부 네트워크 출처는 허용하지 않는다. dev 모드에는 넣지 않는다. task-06에서 구현.
+- **Implementation (task-06)**: `electron/main/csp.ts` `RENDERER_CSP` = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`. 빌드 때만 각 index.html에 메타 태그로 주입(`electron.vite.config.ts`, `apply: 'build'`). data:/blob: 예외 없이 실제 모델 로드·차트 표시·CSP 위반 0을 electron e2e로 확인.
 - **Status**: Accepted
 
 ## DEC-035 앱의 외부 네트워크 요청을 모두 차단

@@ -4,19 +4,23 @@
 // detector:control stop → 열린 발생을 닫아 보내고, 카메라 트랙을 끄고 공급자를 닫는다.
 // 메인으로는 프레임이 아니라 이벤트(detector:event)·알림(detector:alert)·상태(detector:status)만 보낸다.
 // 상태는 body의 data-session-state, data-provider-status, data-fps, data-camera(on/off)로 노출한다.
+// task-06: 프레임마다 얼굴 미인식 이유(faceVisibility)를 계산해 바뀔 때만 detector:faceNotice로 보낸다(정지하면 null). data-face-notice.
+//   개발 모드면 최근 3초 프레임을 링 버퍼에 두고 dev:snapshot 요청에 답한다(파일로 저장하지 않음).
 import { timing } from '../../config/thresholds';
 import type { LandmarkProvider } from '../../camera/provider';
+import { createFaceVisibility } from '../../detectors/faceVisibility';
+import { FrameRingBuffer } from '../../dev/ringBuffer';
 import { createAlertPolicy } from '../../session/alertPolicy.pure';
 import { createEventAssembler, type AssemblerOutput, type EventAssembler } from '../../session/eventAssembler.pure';
 import type { Api } from '../../shared/api';
 import type { DetectorControlPayload } from '../../shared/ipc';
-import type { Frame, Habit, HabitState } from '../../shared/types';
+import type { FaceNoticeReason, Frame, Habit, HabitState } from '../../shared/types';
 import { createHabitPipeline, initialHabitStates, type HabitPipeline } from './habitPipeline';
 import { habitStatesKey } from './HabitStateView';
 import { exposeStatus, startDetection, type Detection } from './loop';
 
 export interface DetectorSessionOptions {
-  api: Pick<Api, 'detector'>;
+  api: Pick<Api, 'detector' | 'dev'>;
   createProvider(): LandmarkProvider;
   video: HTMLVideoElement | null;
   fast: boolean;
@@ -52,6 +56,20 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
   let assembler: EventAssembler | null = null;
   let lastKey = '';
 
+  // 얼굴 미인식 안내 (?fast=1이면 afterMs 1/10)
+  const visibility = createFaceVisibility(th);
+  let notice: FaceNoticeReason | null = null;
+  const setNotice = (next: FaceNoticeReason | null) => {
+    target.faceNotice = next ?? '';
+    if (next === notice) return;
+    notice = next;
+    api.detector.faceNotice(next);
+  };
+
+  // 개발 모드 링 버퍼 (DEC-021): 일반 실행에서는 프레임을 남기지 않는다
+  const ring = options.dev ? new FrameRingBuffer(th.dev.snapshotMs) : null;
+  const offSnapshot = ring && api.dev ? api.dev.onSnapshotRequest(() => ring.snapshot()) : null;
+
   const send = (outputs: AssemblerOutput[]) => {
     for (const o of outputs) {
       api.detector.event(o.event);
@@ -84,6 +102,8 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
   const start = (habits: readonly Habit[]) => {
     buildJudge(habits);
     if (detection) return; // 진행 중: 감지 습관만 바꾼다
+    visibility.reset();
+    ring?.clear();
     detection = startDetection({
       provider: options.createProvider(),
       video: options.video,
@@ -94,6 +114,8 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
       },
       onFrame: (frame) => {
         options.onFrame?.(frame);
+        ring?.push(frame);
+        setNotice(visibility.step(frame));
         if (!pipeline || !assembler) return;
         const states = pipeline.step(frame);
         send(assembler.step(states, frame.t));
@@ -115,15 +137,20 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
     detection = null;
     setCamera();
     resetStates();
+    setNotice(null);
   };
 
   setCamera();
+  target.faceNotice = '';
 
   return {
     handle(payload) {
       if (payload.cmd === 'start' && payload.habits.length > 0) start(payload.habits);
       else stop();
     },
-    dispose: stop,
+    dispose() {
+      stop();
+      offSnapshot?.();
+    },
   };
 }

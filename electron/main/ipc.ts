@@ -1,11 +1,17 @@
 // IPC 핸들러 등록 (SPEC 6장).
 // task-01: pet:click. task-02: detector:status(마지막 값 보관), 개발 모드 전용 dev:openRecorder, dev:saveFixture(녹화 도구).
 // task-05: settings:get|set, session:start|stop|get, detector:status|event|alert → 세션 흐름(sessionHost), records:clear.
+// task-06: pet:drag|mouseRegion, detector:faceNotice(→ 대시보드), report:get, 개발 모드 dev:falsePositive(+ dev:snapshot 요청·응답).
 import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import { IPC, type DetectorStatusPayload, type InvokeChannels, type SendChannels } from '../../src/shared/ipc';
-import { saveRecordedFixture } from './fixtureStore';
+import { buildFalsePositiveFixture } from '../../src/dev/falsePositive';
+import { addLocalDays, rangeBounds, startOfLocalDay } from '../../src/report/index';
+import { withCurrentSession } from '../../src/session/sessionRecord.pure';
+import { IPC, type DetectorStatusPayload, type InvokeChannels, type PushChannels, type SendChannels } from '../../src/shared/ipc';
+import type { FaceNoticeReason, Frame, Session } from '../../src/shared/types';
+import { saveFalsePositiveFixture, saveRecordedFixture } from './fixtureStore';
 import { getSessionController, getStore } from './sessionHost';
-import { getWindow, isDevMode, openDashboard, openRecorder, type WindowName } from './windows';
+import { localDateKey } from './store';
+import { getWindow, isDevMode, movePet, onDashboardLoaded, openDashboard, openRecorder, setPetInteractive, type WindowName } from './windows';
 
 function onSend<C extends keyof SendChannels>(
   channel: C,
@@ -22,6 +28,45 @@ function onInvoke<C extends keyof InvokeChannels>(
 }
 
 let lastDetectorStatus: DetectorStatusPayload | null = null;
+let lastFaceNotice: FaceNoticeReason | null = null;
+
+function sendTo<C extends keyof PushChannels>(name: WindowName, channel: C, payload: PushChannels[C]): void {
+  const win = getWindow(name);
+  if (win && !win.webContents.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+/** report:get — 기간에 시작한 세션: 날짜 파일(로컬 날짜)들 + 진행 중 세션(저장 전 열린 이벤트 포함) */
+function sessionsFor(range: InvokeChannels['report:get']['req']['range']): Session[] {
+  const now = Date.now();
+  const store = getStore();
+  const stored: Session[] = [];
+  for (let day = startOfLocalDay(rangeBounds(range, now).from); day <= now; day = addLocalDays(day, 1)) {
+    stored.push(...store.readSessionsOn(localDateKey(day)));
+  }
+  const { from } = rangeBounds(range, now);
+  return withCurrentSession(stored, getSessionController().current()).filter((s) => s.startedAt >= from);
+}
+
+// dev:snapshot 요청·응답 (메인 → 감지 창 → 메인). 감지 창이 없으면 빈 배열
+let snapshotSeq = 0;
+const snapshotWaiters = new Map<number, (frames: Frame[]) => void>();
+
+function requestSnapshot(): Promise<Frame[]> {
+  const detector = getWindow('detector');
+  if (!detector || detector.webContents.isDestroyed()) return Promise.resolve([]);
+  const requestId = ++snapshotSeq;
+  return new Promise((resolve) => {
+    const done = (frames: Frame[]) => {
+      snapshotWaiters.delete(requestId);
+      detector.webContents.removeListener('destroyed', onGone);
+      resolve(frames);
+    };
+    const onGone = () => done([]);
+    snapshotWaiters.set(requestId, done);
+    detector.webContents.once('destroyed', onGone);
+    detector.webContents.send(IPC.devSnapshot, { requestId });
+  });
+}
 
 function isFrom(event: IpcMainEvent | IpcMainInvokeEvent, ...names: WindowName[]): boolean {
   return names.some((n) => event.sender === getWindow(n)?.webContents);
@@ -75,8 +120,49 @@ export function registerIpc(): void {
     getSessionController().clearEvents();
   });
 
-  // 개발 모드가 아니면 녹화 도구 채널을 아예 등록하지 않는다
+  // ---- task-06: 펫 창 ----
+  onSend(IPC.petMouseRegion, (event, payload) => {
+    if (!isFrom(event, 'pet')) return;
+    setPetInteractive(payload.interactive === true);
+  });
+  onSend(IPC.petDrag, (event, payload) => {
+    if (!isFrom(event, 'pet')) return;
+    const saved = movePet(payload);
+    // 드래그 끝: 위치 저장 (다음 실행에서 복원)
+    if (saved) getSessionController().setSettings({ petPosition: saved });
+  });
+
+  // 얼굴 미인식 안내: 감지 창 → 메인 → 대시보드. 대시보드를 나중에 열면 마지막 값을 한 번 보낸다
+  onSend(IPC.detectorFaceNotice, (event, reason) => {
+    if (!isFrom(event, 'detector')) return;
+    lastFaceNotice = reason ?? null;
+    sendTo('dashboard', IPC.detectorFaceNotice, lastFaceNotice);
+  });
+  onDashboardLoaded((win) => win.webContents.send(IPC.detectorFaceNotice, lastFaceNotice));
+
+  // 리포트 원본 (대시보드)
+  onInvoke(IPC.reportGet, async (event, payload) => {
+    if (!isFrom(event, 'dashboard')) return [];
+    return sessionsFor(payload?.range === '7d' ? '7d' : 'today');
+  });
+
+  // 개발 모드가 아니면 개발 채널(녹화 도구, "아니에요")을 아예 등록하지 않는다
   if (!isDevMode()) return;
+
+  // 개발 모드 "아니에요" (DEC-021, DEC-030): 오탐 표시 → 감지 창 링 버퍼 3초 → tests/fixtures/false-positives/에 저장
+  onInvoke(IPC.devFalsePositive, async (event, payload) => {
+    if (!isFrom(event, 'pet')) return { ok: false, error: 'notDev' };
+    getSessionController().markFalsePositive(payload.eventId);
+    const frames = await requestSnapshot();
+    const fixture = buildFalsePositiveFixture({ habit: payload.habit, eventId: payload.eventId, frames, now: Date.now() });
+    const result = await saveFalsePositiveFixture(app.getAppPath(), fixture);
+    console.info('[dev:falsePositive]', JSON.stringify(result));
+    return result;
+  });
+  onSend(IPC.devSnapshot, (event, payload) => {
+    if (!isFrom(event, 'detector')) return;
+    snapshotWaiters.get(payload.requestId)?.(Array.isArray(payload.frames) ? payload.frames : []);
+  });
 
   onSend(IPC.devOpenRecorder, (event) => {
     if (event.sender !== getWindow('dashboard')?.webContents) return;

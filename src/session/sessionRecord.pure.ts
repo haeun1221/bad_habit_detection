@@ -41,3 +41,13 @@ export function lastActivity(session: Session): number {
 export function closeUnfinished(session: Session): Session {
   return session.endedAt === null ? endSession(session, lastActivity(session)) : session;
 }
+
+/**
+ * 저장된 세션 목록에 진행 중 세션(메모리, 저장 안 된 열린 이벤트 포함)을 겹친다 (task-06 report:get).
+ * 같은 id면 진행 중 값으로 바꾸고, 없으면 붙인다. 시작 시각 순
+ */
+export function withCurrentSession(stored: readonly Session[], current: Session | null): Session[] {
+  if (!current) return [...stored];
+  const rest = stored.filter((s) => s.id !== current.id);
+  return [...rest, current].sort((a, b) => a.startedAt - b.startedAt);
+}

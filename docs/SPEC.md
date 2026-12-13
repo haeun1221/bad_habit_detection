@@ -33,11 +33,14 @@
 | `?fast=1` | `thresholds.ts`의 시간 값(머무름, 쿨다운, 말풍선 표시, 얼굴 미인식 안내)에 0.1을 곱함 |
 | `?dev=1` | 브라우저 하네스에서 개발 모드 흉내 |
 
+- 하네스 전용 픽스처(task-06): `?mock=harness/<이름>`은 `src/dev/harness/fixtures.ts`의 `HARNESS_ONLY`에서 만든다. 현재 `harness/chinrest-and-nail`(턱 괴기 + 손톱이 함께 확정, 개발 모드 말풍선 2개 쌓기 e2e용, 장면은 `tests/fixtures/synthetic/build.ts`의 `chinRestAndNailScene`). 습관 두 개가 함께 확정되어 라벨 하나로 표현할 수 없으므로 `SYNTHETIC`에 넣지 않고 **혼동 행렬(9.2)에서 빠진다**.
+
 ### 1.3 외부 네트워크 차단 (DEC-035)
 - 메인 프로세스가 모든 세션의 http/https/ws/wss 요청 중 허용 목록 밖의 요청을 취소한다. 허용 목록: `file:`, `devtools:`, `data:`, `blob:`, 개발 서버(localhost).
 - 판단은 순수 함수 `isAllowedUrl`(`electron/main/netGuard.ts`)로 하고 unit 테스트로 검증한다. 막은 요청은 개발 모드에서만 로그로 남긴다.
 - 이유: `@mediapipe/tasks-vision` 1.3.0이 사용 지표(영상 아님)를 `odml.pa.googleapis.com`으로 보내려 하고, 이를 끄는 공개 옵션이 없다. PRD 제약(기기 안에서만 분석, 서버 없음)을 코드로 보장한다.
 - 실제 모델 smoke e2e도 외부 요청을 차단한 채로 돈다.
+- Electron smoke의 차단 확인(task-06): 빌드본 렌더러에서는 CSP(DEC-034)가 netGuard보다 먼저 막으므로, 렌더러 쪽은 `odml.pa.googleapis.com`이 들어간 **CSP 위반 콘솔 메시지**로 확인한다. CSP가 없는 경로는 메인에서 `session.defaultSession.fetch('https://odml.pa.googleapis.com/v1/log')`가 `ERR_BLOCKED_BY_CLIENT`로 실패하는지로 netGuard를 확인한다.
 
 ---
 
@@ -341,6 +344,7 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 - 감지 창은 `detector:event`(시작·종료)와 `detector:alert`를 메인으로 보낸다. 메인은 세션에 기록하고 펫 창에 `pet:alert`를 보낸다.
 - 발생 끝 시각(task-05, DEC-045): min(마지막 confirmed 프레임, confirmed가 아니게 된 첫 프레임 − `gapMs`), 시작보다 앞서지 않게. 정지·감지 습관 변경 때 감지 창은 열린 발생을 마지막 confirmed 프레임으로 닫아 보낸다. 메인 정지는 열린 이벤트를 정지 시각으로 먼저 닫아 저장하고, 뒤이어 온 종료 이벤트로 방금 끝난 세션(lastSession)의 같은 id 이벤트를 교정한다.
 - 쿨다운 범위(task-05, DEC-048): 알림 정책은 감지 창이 살아 있는 동안 하나다. 정지·재시작·감지 습관 변경으로 초기화되지 않고, 앱을 다시 켜면 초기화된다.
+- 오탐 표시(task-06, 개발 모드 "아니에요"): `sessionController.markFalsePositive(eventId)`가 진행 중 세션, 없으면 lastSession에서 그 id의 이벤트에 `falsePositive: true`를 붙이고 바로 저장한다(찾으면 true). 감지 창은 이 표시를 모르므로, 나중에 온 같은 id의 갱신·종료 이벤트에는 `onDetectorEvent`가 `keepFalsePositive`로 표시를 다시 붙인다(진행 중 세션·lastSession 어느 쪽에 표시돼 있어도). 그래서 오탐 이벤트는 늦게 끝나도 리포트에서 계속 빠진다(10장).
 
 > **알려진 한계 (task-05 리뷰, 그대로 둠 — DEC-049)**
 > - 정지 직후 즉시 재시작 경합: 정지 뒤 감지 창의 flush 종료 이벤트가 메인에 닿기 전에 새 세션이 시작되면, 그 이벤트가 새 세션에 upsert된다(`onDetectorEvent`가 진행 중 세션을 먼저 본다). 이전 세션은 정지 시각으로 닫힌 값이 남는다. 고치지 않는다(DEC-049). 고친다면: 이벤트 id가 진행 중 세션에 없고 lastSession에 있으면 lastSession으로 보내기.
@@ -372,7 +376,8 @@ export const thresholds = {
   confidence: { atThreshold: 0.5 },
   faceNotice: { afterMs: 10_000, blockedBrightness: 0.03, darkBrightness: 0.15, edgeMargin: 0.05, minFaceWidth: 0.12 },
   pet: { windowDip: { width: 160, height: 320 }, clickMaxMoveDip: 5 },
-  report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30 },
+  report: { minDetectMinutes: 10, minCount: 3, prevSessionMinMinutes: 5, secondHabitMinRatio: 0.3, topN: 2, retentionDays: 30,
+            weekDays: 7, sessionBucketMinutes: 5 /* task-06 */ },
   dev: { snapshotMs: 3_000 },
   session: { autosaveMs: 30_000 /* DEC-041 */ },
   fastFactor: 0.1,
@@ -403,6 +408,9 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
   - `zones.innerLineBand` 0.01(새 키): 안쪽 입술선 위로 보는 띠의 너비(4.3 경계선 공유 규칙). 손톱의 입 안 손끝은 깊이 ≥ 이 값, "손끝 하나"는 나머지 손끝이 선 바깥으로 이 값보다 멀리, ambiguous_mouth는 깊이 ≥ 이 값인 손끝이 있을 때. 녹화가 모두 맞는 통과 범위 0.005~0.0175의 가운데 값이다. 아래 경계는 lip-05(0.003이면 lip-05 놓침), 위 경계는 nail-03(0.02이면 엄지가 선 근처라 nail-03 놓침)으로 정해졌다. 실측: 손톱 match 프레임의 입 안 손끝 깊이 p50 손톱 녹화 0.026~0.032, 입술 녹화 0.004~0.012.
   - `zones.boundaryMargin` 0.02: 값은 그대로. **판정(손톱·통합기)에서는 빠지고** 9.2의 "손끝-입 안쪽 경계 margin" 신호 여유 테스트에만 쓴다. `tipNearInnerMouth`도 판정에 쓰지 않는다.
 - task-05에서 추가된 값: `session.autosaveMs` 30000(새 키, DEC-041): 진행 중 세션 자동 저장 간격(7장). 동작값이며 `?fast=1`로 줄이지 않는다.
+- task-06에서 추가된 값(동작값, `?fast=1`로 줄이지 않는다):
+  - `report.weekDays` 7(새 키): "최근 7일" 탭이 포함하는 날짜 수(오늘 포함). 기간 = (오늘 − (weekDays − 1)일)의 자정 ~ now(10장 `rangeBounds`).
+  - `report.sessionBucketMinutes` 5(새 키): 세션 상세 타임라인 한 칸의 길이(분, 10장 `sessionTimeline`).
 - `motion.windowMs`, `talking.windowMs`, `gapMs`, `dev.snapshotMs`는 판정 결과를 바꾸므로 `?fast=1`로 줄이지 않는다.
 
 ---
@@ -420,21 +428,22 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 | `detector:status` | detector → main (send) | `{ providerStatus, fps, sessionState? }` | 로딩·성능. 메인이 감지 창에서 온 마지막 값을 보관하고, 세션 중이면 `session:state`로 전달한다. `sessionState`가 있으면 state(loading/running/error)를 갱신, 없으면 유지. 세션이 없을 때 온 값은 상태를 바꾸지 않는다 (DEC-042) |
 | `detector:event` | detector → main | `HabitEvent` | 발생 시작·갱신·종료 |
 | `detector:alert` | detector → main | `{ eventId, habit, confidence }` | 알림 |
-| `detector:faceNotice` | detector → main → dashboard | `reason | null` | 얼굴 미인식 안내 |
+| `detector:faceNotice` | detector → main (send) → dashboard (push) | `FaceNoticeReason | null` | 얼굴 미인식 안내. 메인이 마지막 값을 보관하고 대시보드에 전달한다. 대시보드 페이지가 로드될 때마다(`did-finish-load`, `onDashboardLoaded`) 마지막 값을 한 번 보낸다(나중에 연 대시보드도 지금 안내를 받는다) |
 | `pet:alert` | main → pet | `{ eventId, habit, confidence }` | 말풍선 |
-| `pet:drag` | pet → main (send) | `{ phase: 'start'|'move'|'end', screenX, screenY }` | 창 이동(메인이 setPosition, workArea로 제한) |
+| `pet:drag` | pet → main (send) | `{ phase: 'start'|'move'|'end', screenX, screenY }` | 창 이동. start에 창 위치·포인터를 기억하고, move·end마다 메인이 `setContentBounds`(위치 + 160×320 크기)로 옮긴다. 포인터에 가장 가까운 디스플레이의 workArea로 제한(8.2) |
 | `pet:click` | pet → main | – | 대시보드 열기/포커스 |
 | `pet:mouseRegion` | pet → main | `{ interactive: boolean }` | 클릭 통과 전환 |
-| `dev:falsePositive` | pet → main (invoke) | `{ eventId, habit }` | 오탐 처리 + 스냅샷 요청 |
-| `dev:snapshot` | main ↔ detector (invoke) | – → `Frame[]` | 링 버퍼 3초 |
+| `dev:falsePositive` | pet → main (invoke) | `{ eventId, habit }` → `SaveFixtureResult` | 오탐 처리 + 스냅샷 저장(개발 모드 전용). 순서: `markFalsePositive`(4.4) → `dev:snapshot`으로 링 버퍼 받기 → `buildFalsePositiveFixture`(`src/dev/falsePositive.ts`) → `saveFalsePositiveFixture`(`fixtureStore.ts`, 같은 이름이면 덮어쓰지 않고 `exists`). 결과는 스냅샷 저장 결과다(펫이 아닌 창이면 `{ ok: false, error: 'notDev' }`) |
+| `dev:snapshot` | main → detector (push) / detector → main (send), **같은 채널 이름** | 요청 `{ requestId }` / 응답 `{ requestId, frames: Frame[] }` | 링 버퍼 3초(개발 모드 전용). Electron에는 메인 → 렌더러 invoke가 없어서 requestId로 요청과 응답을 짝짓는다(`SnapshotRequestPayload`/`SnapshotReplyPayload`). 감지 창이 없거나 응답 전에 destroyed되면 `[]`. **타임아웃은 없다**(알려진 한계 8.2). 응답은 감지 창에서 온 것만 받는다 |
 | `dev:openRecorder` | dashboard → main (send) | – | 좌표 녹화 도구 창 열기 (개발 모드 전용) |
 | `dev:saveFixture` | recorder → main (invoke) | `Fixture` → `SaveFixtureResult` | 녹화 픽스처 저장 (개발 모드 전용, 9장). 결과 `{ ok: true, path, frames }` 또는 `{ ok: false, error: 'invalid'|'invalidName'|'exists'|'io'|'notDev', detail? }` |
-| `report:get` | dashboard → main (invoke) | `{ range: 'today'|'7d' }` → `Session[]` | 리포트 원본 |
+| `report:get` | dashboard → main (invoke) | `{ range: 'today'|'7d' }` → `Session[]` | 리포트 원본. 기간의 날짜 파일들 + 진행 중 세션(`withCurrentSession`, 10장)에서 **기간 안에 시작한 세션**(`startedAt ≥ from`)만 준다. `range`가 `'7d'`가 아니면 `'today'`. 대시보드가 아닌 창이면 `[]` |
 | `records:clear` | dashboard → main (invoke) | – | 전체 삭제: 세션 파일 전부 삭제(설정은 남김), 진행 중 세션의 이벤트를 비움(구간은 남김), lastSession도 비움 (DEC-047) |
 
 preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.get()` 등). 임의 채널 send 함수를 노출하지 않는다.
-- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click은 펫, detector:status·event·alert는 감지 창, session:start·stop·records:clear는 대시보드, settings:set은 대시보드·펫, dev:openRecorder는 대시보드, dev:saveFixture는 녹화 창). settings:get·session:get은 제한 없음.
-- 개발 모드가 아니면 `dev:openRecorder`, `dev:saveFixture` 핸들러를 등록하지 않는다.
+- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click·pet:drag·pet:mouseRegion·dev:falsePositive는 펫, detector:status·event·alert·faceNotice와 dev:snapshot 응답은 감지 창, session:start·stop·records:clear·report:get은 대시보드, settings:set은 대시보드·펫, dev:openRecorder는 대시보드, dev:saveFixture는 녹화 창). settings:get·session:get은 제한 없음.
+- 개발 모드가 아니면 `dev:openRecorder`, `dev:saveFixture`, `dev:falsePositive`, `dev:snapshot`(응답) 핸들러를 등록하지 않는다. preload의 `api.dev`(`falsePositive`, `onSnapshotRequest` 포함)도 개발 모드에서만 노출한다.
+- `pet:drag`의 end에서 메인이 돌려받은 위치(`{ x, y, displayId }`)를 `setSettings({ petPosition })`으로 저장한다(8.2).
 
 ---
 
@@ -447,7 +456,8 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 - 테스트용 userData 격리(DEC-046): 환경변수 `BHD_USER_DATA_DIR`가 있으면 ready 전에 `app.setPath('userData', …)`로 바꾼다. `app.isPackaged`면 무시한다. e2e가 실제 기록을 건드리지 않게 한다.
 
 > **보관 기간 (task-05 후속, 해결)**: 앱 시작 정리는 "오늘 − (`retentionDays` − 1)일의 자정"보다 앞 날짜 파일을 지워서, 오늘을 포함해 정확히 `retentionDays`(30)개 날짜만 남긴다.
-- 오탐 스냅샷(개발 모드): `<프로젝트 루트>/tests/fixtures/false-positives/<YYYYMMDD-HHmmss>-<habit>.json`, 픽스처 형식(9장) + `label: { habit, expected: 'negative' }`.
+- 오탐 스냅샷(개발 모드): `<프로젝트 루트>/tests/fixtures/false-positives/<YYYYMMDD-HHmmss>-<habit>.json`(시각은 로컬), 픽스처 형식(9장) + `kind: 'false-positive'`, `label: { habit, expected: 'negative' }`. 녹화와 같은 반올림·t 0부터(`buildRecordedFixture` 재사용). 같은 이름이 있으면 덮어쓰지 않는다(`exists`).
+- 오탐 표시 저장(task-06): "아니에요"로 표시한 이벤트는 그 세션 파일에 `falsePositive: true`로 바로 저장된다. 늦게 온 같은 id의 갱신·종료 이벤트도 표시를 유지한 채 저장된다(4.4 `keepFalsePositive`).
 
 ---
 
@@ -463,12 +473,20 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 - 160×320 DIP, transparent, frame 없음, alwaysOnTop, skipTaskbar, resizable false, focusable false.
 - 레이아웃: 아래쪽 펫 SVG(약 120×120 DIP), 그 위 말풍선 영역.
 - 클릭 통과: 기본 `setIgnoreMouseEvents(true, { forward: true })`. 펫·말풍선 위로 포인터가 들어오면 `interactive: true`로 전환.
-- 드래그/클릭: pointerdown 위치 기록 → 이동 거리 < `clickMaxMoveDip`로 pointerup이면 클릭, 아니면 드래그. 드래그 중 메인이 창을 옮기고, 창 전체가 현재 디스플레이 workArea 안에 있도록 제한. end에 위치 저장.
-- 위치 복원: 저장 위치의 창 사각형이 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 workArea 오른쪽 아래, 여백 16 DIP).
+- 드래그/클릭: pointerdown 위치 기록 → 이동 거리 < `clickMaxMoveDip`로 pointerup이면 클릭, 아니면 드래그. 드래그 중 메인이 창을 옮기고 end에 위치를 저장한다(6장 `pet:drag`).
+  - 드래그 위치(task-06, `electron/main/petPlacement.ts`의 `dragPosition`): 시작 창 위치 + (지금 포인터 − 시작 포인터). 제한 기준은 **포인터에 가장 가까운 디스플레이**(`screen.getDisplayNearestPoint`)의 workArea이고, 창 전체가 그 안에 들어가게 자른다(`clampToWorkArea`, 창이 workArea보다 크면 왼쪽·위를 맞춤). 저장 값은 `{ x, y, displayId }`(DIP).
+- 위치 복원(`restorePosition`): 저장 위치의 창 사각형이 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 workArea 오른쪽 아래, 여백 16 DIP). **겹치면 가장 많이 겹치는 디스플레이의 workArea 안으로 잘라서** 쓴다(일부가 화면 밖에 걸리지 않게, task-06).
 - 말풍선 (순수 로직 `src/windows/pet/balloonModel.ts`):
-  - 일반 실행(DEC-016): 말풍선 1개. 표시 중 새 알림 → 줄 추가, 표시 시간 재시작. 줄 순서는 도착 순.
-  - 개발 모드(DEC-030): 습관마다 1개, 최대 3개. 펫 바로 위부터 위로 쌓고 간격 8 DIP. 위에서 아래로 confidence 내림차순. 같은 습관이 다시 오면 그 말풍선 갱신. 말풍선마다 타이머·hover 유지. "아니에요" 버튼 → `dev:falsePositive`.
+  - 일반 실행(DEC-016): 말풍선 1개. 표시 중 새 알림 → 줄 추가, 표시 시간 재시작. 줄 순서는 도착 순. **같은 습관이 다시 오면 줄을 늘리지 않고 그 줄만 갱신**한다(이벤트 id·확신도, 자리는 그대로, task-06).
+  - 개발 모드(DEC-030): 습관마다 1개, 최대 3개. 펫 바로 위부터 위로 쌓고 간격 8 DIP. 위에서 아래로 confidence 내림차순(같으면 먼저 온 것이 위). 같은 습관이 다시 오면 그 말풍선 갱신(확신도·이벤트·표시 시간) 후 다시 정렬. 새 습관이 와서 `maxStacked`(3)를 넘으면 **가장 먼저 온 말풍선(order가 가장 작은 것)을 뺀다**(새로 온 것은 남긴다, task-06). 말풍선마다 타이머·hover 유지. "아니에요" 버튼 → 그 말풍선을 바로 닫고(`dismiss`) `dev:falsePositive`(응답을 기다리지 않음, 결과는 콘솔 로그).
+  - hover(DEC-020): 마우스를 올린 말풍선은 사라지지 않는다. **마우스를 떼면 그때부터 표시 시간(`balloonMs`)을 다시 센다**(`setHover`, task-06).
   - DOM: `data-balloon-count`, 말풍선마다 `data-habit`, `data-confidence`.
+
+> **알려진 한계 (task-06, 그대로 둠)**
+> - "아니에요"의 `dev:snapshot` 요청에는 타임아웃이 없다. 감지 창이 살아 있는데 응답하지 않으면 `dev:falsePositive`가 끝나지 않는다(감지 창이 없거나 destroyed되면 빈 프레임으로 끝난다).
+> - 링 버퍼 프레임이 0개면(예: 감지를 한 번도 돌리지 않음) 픽스처 검증이 실패해 저장은 `invalid`로 실패하지만, 그 전에 한 오탐 표시(`markFalsePositive`)는 남는다.
+> - 파일 이름이 초 단위(`<YYYYMMDD-HHmmss>-<habit>`)라 같은 초에 같은 습관으로 두 번 누르면 두 번째는 `exists`로 저장되지 않는다(오탐 표시는 됨).
+> - 배율이 다른 모니터 여러 대에서 드래그하면, 디스플레이 경계에서 DIP 좌표 변환 차이로 창 위치가 튈 수 있다.
 - SVG 캐릭터: 직접 그린 단순한 둥근 캐릭터, 미소 표정 1개(`src/windows/pet/PetSvg.tsx`).
 
 ### 8.3 대시보드 창
@@ -477,10 +495,12 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 위에서 아래 순서:
 1. **상태 바**: 모델 상태(로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중), fps, 시작·정지 버튼, 얼굴 미인식 안내 1줄.
 2. **감지 모드**: 전체/선택 라디오, 선택 시 습관 체크박스 3개. 선택 0개면 시작 버튼 비활성 + 안내. 세션 중 변경 즉시 반영(새 구간).
-3. **오늘 현황**: 습관별 오늘 횟수 카드 3개(감지하지 않은 습관은 "감지 안 함" 표시).
-4. **리포트**: 기간 탭(오늘/최근 7일). 습관별 횟수·총 지속 시간·1회 평균 막대 차트, 시간대 타임라인(오늘: 0~23시 1시간 막대, 습관별 색). 오늘 세션 목록 → 선택하면 5분 단위 타임라인.
+3. **오늘 현황**: 습관별 오늘 횟수 카드 3개(감지하지 않은 습관은 "감지 안 함" 표시). "감지 안 함"은 그날 기록이 아니라 **현재 설정**(`effectiveHabits(detectionMode, selectedHabits)`, 설정을 읽기 전에는 3개 모두 감지)으로 정한다(`TodayCards.tsx`, task-06). DOM: `data-testid="today-<habit>"`, `data-count`, `data-detecting`.
+4. **리포트**: 기간 탭(오늘/최근 7일). 습관별 횟수·총 지속 시간·1회 평균 막대 차트와 표(시간당 횟수 포함, 감지 시간 0이면 "감지 안 함"), 시간대 타임라인(0~23시 1시간 막대, 습관별 색). 오늘 세션 목록(최근 것 먼저) → 선택하면 `report.sessionBucketMinutes`(5분) 단위 타임라인. **시간대 타임라인과 세션 목록은 탭과 상관없이 오늘 기준**이고(`todayData`), 탭은 표·막대 차트의 기간만 바꾼다(`ReportPanel.tsx`, task-06).
 5. **해결 방법 제안**: 10장 규칙. 아래에 면책 문구.
 6. **기록 전체 삭제** 버튼(확인 단계는 앱 안 인라인 확인, 브라우저 confirm 사용 안 함).
+
+리포트 다시 읽기(task-06, `useReport.ts`): 대시보드는 `report:get`으로 오늘·최근 7일 두 기간을 늘 함께 읽는다. 다시 읽는 때: 처음 열 때, 기간 탭 변경, `session:state` 알림을 받을 때(감지 중에는 fps 갱신마다 약 1초 간격), 창 포커스(`focus`), 기록 삭제 직후. 리포트 계산의 now는 읽은 시각(`Date.now()`)이다. 이벤트·세션 변경을 따로 알리는 push 채널은 없다.
 
 ---
 
@@ -530,6 +550,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 ### 9.2 혼동 행렬
 `tests/unit/detectors.fixtures.test.ts`가 모든 픽스처(합성 + 녹화 + 오탐 스냅샷)를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + `uncertainOnly`)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율(픽스처 단위)과 부정 픽스처를 습관으로 판정한 횟수를 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
 - 예측: 픽스처에서 confirmed가 1번이라도 나온 습관(여러 개면 각각 셈). 없으면 `uncertainOnly` 또는 negative.
+- 대상에서 빠지는 것: 하네스 전용 픽스처 `harness/*`(1.2, task-06). `SYNTHETIC`과 `tests/fixtures/recorded/`에 없으므로 이 테스트가 읽지 않는다.
 - `uncertainOnly`: **점수가 애매해서(ambiguous) 판단 보류한 프레임**이 있었던 픽스처. 얼굴·손이 없어서 보류한 프레임만 있으면 `uncertainOnly`가 아니라 negative로 센다.
 - 검증 규칙(lesson 001에서 추가, 녹화 픽스처 대상):
   - 부정 픽스처를 습관으로 판정한 횟수 0(부정 → chinRest confirmed 0 포함).
@@ -560,14 +581,22 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 
 | 함수 | 내용 |
 |---|---|
-| `detectTimeByHabit(sessions)` | 구간별로 습관이 감지 대상이었던 시간(ms) 합 |
-| `summary(sessions, range)` | 습관별 횟수, 총 지속, 1회 평균, 시간당 횟수(분모 = detectTimeByHabit) |
-| `hourlyTimeline(sessions, day)` | 0~23시 습관별 횟수 (이벤트 시작 시각 기준) |
-| `sessionTimeline(session)` | 5분 단위 습관별 횟수 |
+| `rangeBounds(range, now)` | 기간 `[from, now)`. 오늘 = 오늘 로컬 자정, 최근 7일 = (오늘 − (`report.weekDays` − 1)일)의 로컬 자정 (task-06) |
+| `detectTimeByHabit(sessions, now, from?, to?)` | 구간별로 습관이 감지 대상이었던 시간(ms) 합. 열린 구간은 now까지, `[from, to)`로 잘라서 센다 |
+| `summary(sessions, range, now)` | 습관별 횟수, 총 지속, 1회 평균, 감지 시간, 시간당 횟수(분모 = detectTimeByHabit). 이벤트는 시작 시각이 from 이후면 센다 |
+| `hourlyTimeline(sessions, day)` | day가 속한 로컬 날짜의 0~23시 습관별 횟수 (이벤트 시작 시각 기준) |
+| `sessionTimeline(session, now)` | 세션 시작부터 `report.sessionBucketMinutes`(5분) 단위 습관별 횟수(이벤트 시작 시각 기준). 진행 중 세션은 now까지, 최소 1칸 |
+| `sessionsOnDay(sessions, day)` | 그 로컬 날짜에 시작한 세션, 최근 것 먼저 (대시보드 세션 목록, task-06) |
 | `peakHour(sessions, habit)` | 가장 많은 1시간 구간 |
 | `trend(prev, cur, habit)` | 시간당 횟수 증감률. prev 감지 시간 < 5분이면 null |
 | `topHabits(summary)` | 상위 2개, 2위 < 1위×0.3이면 1개, 0회 습관 제외 |
 | `buildAdvice(...)` | 아래 규칙으로 `AdviceItem[]` |
+
+task-06에서 정한 세부(`src/report/index.ts`, `electron/main/ipc.ts`의 `sessionsFor`):
+- 입력 세션(`report:get`): 기간의 날짜 파일(`sessions/YYYY-MM-DD.json`, 로컬 날짜)을 읽고, 메인 메모리의 진행 중 세션을 `withCurrentSession`(`src/session/sessionRecord.pure.ts`)으로 겹친다. 같은 id면 진행 중 값(저장 전 열린 이벤트 포함)으로 바꾸고 없으면 붙인 뒤 시작 시각 순으로 정렬한다. 그다음 **기간 안에 시작한 세션**(`startedAt ≥ from`)만 남긴다. 그래서 어제 시작해 자정을 넘긴 세션은 자정 뒤 이벤트가 있어도 "오늘"에서 빠진다(최근 7일에는 들어간다).
+- 지속 시간(`eventDurationMs`): 끝난 이벤트는 `durationMs`, 진행 중 이벤트(`endedAt` null)는 max(`durationMs`, now − 시작)로 now까지 센다.
+- 시간당 횟수: 감지 시간이 0이면 `perHour = null`이고 화면은 "감지 안 함"(`advice.ts`의 `reportText.perHour`)을 보여 준다. 0회와 구분한다.
+- 날짜·시각은 모두 로컬 시각(사용자 PC 시간대) 기준이다.
 
 제안 규칙(습관별):
 - 전체 감지 시간 ≥ 10분 그리고 그 습관 ≥ 3회 → **맞춤 제안** 문장 최대 3개: 가장 많은 시간대 문장, 1회 평균 지속 시간 문장, 직전 세션 대비 문장(비교 가능할 때) + 일반 해결 방법 2개.
@@ -585,11 +614,14 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | static | tsc, ESLint(순수 영역 import 제한 포함) | 전체 | reviewer |
 | unit | Vitest | features, detectors(합성+녹화 픽스처), session, report, balloonModel, store(임시 폴더) | generator는 파일 하나, reviewer는 전체 |
 | e2e Mock | Playwright(브라우저, `src/dev/harness`, `?mock=&fast=1`) | 화면 흐름 | task 끝에 1회 |
-| e2e 실제 모델 smoke | Playwright(브라우저, Chromium 가짜 카메라 기본 패턴) | 모델 로딩 → running → 얼굴 미인식 안내 | task 끝에 1회 |
+| e2e 실제 모델 smoke | Playwright(브라우저, Chromium 가짜 카메라 기본 패턴, URL `?dev=1&fast=1`) | 모델 로딩 → running → 얼굴 미인식 안내 | task 끝에 1회 |
 | e2e Electron smoke | Playwright `_electron` | 펫 창 표시 → 클릭 → 대시보드 열림 | task 끝에 1회 |
 
 - Playwright `workers: 1` 고정, 고정 대기 금지, `data-*` 속성을 기다린다.
 - 실제 모델 smoke는 얼굴이 없는 가짜 카메라로 돈다(영상 파일 불필요). 판정 정확도는 unit에서만 본다.
+  - task-06부터 URL에 `fast=1`을 붙인다: 얼굴 미인식 안내 대기(`faceNotice.afterMs`)가 10초 → 1초가 되어, 상태 바의 `data-testid="face-notice"`의 `data-face-notice`가 `cameraBlocked|tooDark|notDetected` 중 하나가 되는지 확인한다. 모델 로딩·fps 측정은 `fast`의 영향을 받지 않는다(5장).
+- 하네스 전용 픽스처 `harness/chinrest-and-nail`(1.2)은 e2e에서만 쓰고 혼동 행렬(9.2)에는 넣지 않는다.
+- Electron smoke의 외부 요청 차단 확인 방법은 1.3(DEC-035)을 본다.
 - 브라우저 하네스는 감지·펫·대시보드 컴포넌트를 한 페이지에 띄우고 `src/shared/api.ts`의 메모리 구현으로 연결한다.
 
 ---
