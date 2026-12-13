@@ -4,15 +4,14 @@
 
 ## 현재 상태
 
-- **단계**: **task-05 완료, 사용자 검수 대기** (2026-12-13 18:57). 보고서 `docs/reports/task-05.md`
-- **완료**: PRD.md, DECISION.md(DEC-001~048, 041~048은 Proposed), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
+- **단계**: **task-05 완료 (검수 통과 2026-12-13)**. 다음은 task-06. 보고서 `docs/reports/task-05.md`
+- **완료**: PRD.md, DECISION.md(DEC-001~049), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
 - **미결정**: 렌더러 CSP (DEC-034, task-06에서 결정)
 - **코드**: 골격 + 카메라·공급자·녹화 도구·네트워크 차단 + 특징 계산·습관 3종 판정(입술은 집어 뜯기만, DEC-038). 세션 기록·저장·감지 모드(task-05). 테스트 unit 201 / e2e 11. 녹화 픽스처 22개(chinrest 4, nail 3, lip 5(범위 밖 2), neg 10)
 
 ## 다음 작업
 
-1. task-05 사용자 검수 (DEC-041~048 확정 포함)
-2. task-06: 펫 말풍선, 개발 모드 "아니에요", 대시보드 리포트, 얼굴 미인식 안내
+1. task-06: 펫 말풍선, 개발 모드 "아니에요", 대시보드 리포트, 얼굴 미인식 안내
 
 ## task 계획 (DEC-028)
 
@@ -22,7 +21,7 @@
 | 02 | 카메라, MediaPipe·Mock 공급자, 좌표 녹화 도구 | 2.5h | 약 30분 (generator 21분, planner 2분, reviewer 2분) | 완료 (검수 통과 4/4, 녹화 안내 문구 가벼운 수정) |
 | 03 | 특징 계산 + 턱 괴기 판정 | 2.5h | 약 22분 (generator 17.5분, reviewer 2.5분) | 완료 (검수 통과, lesson 001 포함 약 40분) |
 | 04 | 손톱 + 입술 판정, 말하는 중·보류 처리 | 3h | 약 46분 (generator 26분 + 수정 3분·1분, planner 2.5분, reviewer 2분·1분, 사용자 결정 대기 포함) | 완료 (검수 통과, lesson 002 약 19분 포함) |
-| 05 | 세션 기록·저장, 감지 모드 | 2h | 약 37분 (12-11 generator 9분 + 12-13 28분: generator 6분·1.5분, reviewer 2분·1분, planner 3분, 사용자 설정 대기 약 10분) | 검수 대기 |
+| 05 | 세션 기록·저장, 감지 모드 | 2h | 약 37분 (12-11 generator 9분 + 12-13 28분: generator 6분·1.5분, reviewer 2분·1분, planner 3분, 사용자 설정 대기 약 10분) | 완료 (검수 통과, DEC-041~048 확정, DEC-049 경합 그대로 둠) |
 | 06 | 펫 말풍선(일반·개발 모드 배치), 개발 모드 "아니에요", 대시보드 리포트, 얼굴 미인식 안내 | 2.5h | - | 대기 |
 | 07 | 해결 방법 제안, 면책 안내, 마무리 | 1.5h | - | 대기 |
 | 버퍼 | | 1h | - | |

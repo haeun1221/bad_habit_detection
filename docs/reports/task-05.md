@@ -46,7 +46,7 @@
 - [x] e2e 하네스 mock 턱 괴기 fast 흐름
 - [x] 보고서, main 커밋
 
-## 결정 (DECISION.md, 모두 Proposed — 검수 시 확정)
+## 결정 (DECISION.md, 2026-12-13 검수에서 모두 Accepted)
 DEC-041 autosaveMs 30000 · DEC-042 `sessionState?` · DEC-043 `session:get`, start boolean · DEC-044 세션 중 0개 변경 거부 · DEC-045 발생 끝 시각 · DEC-046 `BHD_USER_DATA_DIR`(설치본 무시) · DEC-047 `records:clear` 범위 · DEC-048 쿨다운이 세션을 넘어 이어짐
 
 ## 남은 위험 (reviewer 주의)
@@ -59,3 +59,8 @@ DEC-041 autosaveMs 30000 · DEC-042 `sessionState?` · DEC-043 `session:get`, st
 ## 환경 메모
 - 이 컴퓨터는 Windows Smart App Control이 켜져 있어 `node_modules`의 미서명 실행 파일(electron.exe, Playwright Chromium)을 막았다. 사용자가 끈 뒤 정상 동작. guide.md에 추가할 만함.
 - `assets/models/wasm/vision_wasm_internal.js` 작업 트리 변경은 줄바꿈 차이뿐이라 커밋하지 않음.
+
+## 사용자 검수 (2026-12-13)
+- 시작/정지·상태 바, 선택 감지 모드·0개 안내, 첫 실행 대시보드: 통과
+- DEC-041~048: 현재 동작 그대로 확정 (DEC-047 기록 지우기는 진행 중 세션 기록까지 지움, DEC-048 쿨다운은 정지·재시작에도 이어짐)
+- 정지 직후 재시작 경합: 고치지 않음 (DEC-049)
