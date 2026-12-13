@@ -2,12 +2,16 @@
 // task-06: 펫 창 위치 복원(화면 밖이면 기본 위치), 클릭 통과(setIgnoreMouseEvents forward), 드래그 이동(workArea 제한).
 // task-06 검수 반영: 펫 위치는 펫 영역 왼쪽 위 기준, 말풍선 방향(above/below)을 정해 pet:layout으로 알린다(DEC-050).
 //   개발 실행 여부는 devMode.ts의 isDevBuild(), 녹화 도구는 개발 모드(isDevModeOn)일 때만 연다(DEC-051).
+// lesson 004: 창 위치와 창 안 배치는 숨긴 채(opacity 0) 함께 바꾼다. 방향이 바뀌거나 펫 페이지가 로드되면
+//   setOpacity(0) → (setContentBounds) → pet:layout { placement, seq } → 펫이 그린 뒤 pet:layoutApplied { seq } → 최신 seq면 setOpacity(1).
+//   답이 없으면 thresholds.pet.layoutRevealTimeoutMs 뒤 강제로 보인다. seq 처리는 petLayoutGate(순수).
 import { join } from 'node:path';
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, screen, type Rectangle } from 'electron';
 import { thresholds } from '../../src/config/thresholds';
-import { IPC, type PetDragPayload } from '../../src/shared/ipc';
+import { IPC, type PetDragPayload, type PetLayoutAppliedPayload } from '../../src/shared/ipc';
 import type { PetPlacement, Settings } from '../../src/shared/types';
 import { isDevBuild, isDevModeOn } from './devMode';
+import { beginLayout, initialGate, layoutApplied, layoutTimeout, type GateStep, type LayoutGate } from './petLayoutGate';
 import { dragPosition, petFromWindow, restorePosition, type Point } from './petPlacement';
 import {
   dashboardWindowOptions,
@@ -62,22 +66,97 @@ export function createDetectorWindow(): BrowserWindow {
 
 /** 지금 말풍선 방향 (메인이 정한다, DEC-050) */
 let petPlacement: PetPlacement = 'above';
+/** 배치 handshake 상태 (lesson 004) */
+let petGate: LayoutGate = initialGate();
+let petRevealTimer: ReturnType<typeof setTimeout> | null = null;
 
-function sendPetLayout(win: BrowserWindow): void {
-  if (!win.webContents.isDestroyed()) win.webContents.send(IPC.petLayout, { placement: petPlacement });
+/** 배치 handshake 순서 로그 한 줄 (개발 실행에서만 남긴다. e2e가 app.evaluate로 globalThis에서 읽는다, lesson 004) */
+export interface PetLayoutLogEntry {
+  type: 'hide' | 'bounds' | 'send' | 'applied' | 'ignored' | 'show';
+  seq: number;
+  /** hide·send: 메인의 새 방향, applied: 펫이 그린 data-placement */
+  placement?: PetPlacement;
+  /** hide·show 직후 창 getOpacity() */
+  opacity?: number;
+  /** show: 펫의 답(applied)인지 안전장치(timeout)인지 */
+  by?: 'applied' | 'timeout';
+}
+
+interface PetLayoutLogHolder {
+  __bhdPetLayoutLog?: PetLayoutLogEntry[];
+}
+
+function logPetLayout(entry: PetLayoutLogEntry): void {
+  if (!isDevBuild()) return;
+  const holder = globalThis as PetLayoutLogHolder;
+  (holder.__bhdPetLayoutLog ??= []).push(entry);
+}
+
+function clearPetRevealTimer(): void {
+  if (petRevealTimer !== null) clearTimeout(petRevealTimer);
+  petRevealTimer = null;
+}
+
+function revealPet(step: GateStep, seq: number, by: 'applied' | 'timeout'): void {
+  petGate = step.gate;
+  if (!step.reveal) return;
+  clearPetRevealTimer();
+  const win = getWindow('pet');
+  if (!win) return;
+  win.setOpacity(1);
+  logPetLayout({ type: 'show', seq, by, opacity: win.getOpacity() });
+}
+
+/**
+ * 펫 창을 숨긴 채 (창 위치를 옮기고) 지금 방향을 새 seq로 보낸다. 펫이 그 seq를 그렸다고 답하면 다시 보인다 (lesson 004).
+ * 숨김 중에 다시 불리면 새 seq만 기다린다(타이머도 새로).
+ */
+function hidePetAndSendLayout(win: BrowserWindow, bounds?: Rectangle): void {
+  petGate = beginLayout(petGate);
+  const seq = petGate.seq;
+  win.setOpacity(0);
+  logPetLayout({ type: 'hide', seq, placement: petPlacement, opacity: win.getOpacity() });
+  if (bounds) {
+    win.setContentBounds(bounds);
+    logPetLayout({ type: 'bounds', seq });
+  }
+  if (!win.webContents.isDestroyed()) win.webContents.send(IPC.petLayout, { placement: petPlacement, seq });
+  logPetLayout({ type: 'send', seq, placement: petPlacement });
+  clearPetRevealTimer();
+  petRevealTimer = setTimeout(() => {
+    petRevealTimer = null;
+    revealPet(layoutTimeout(petGate, seq), seq, 'timeout');
+  }, thresholds.pet.layoutRevealTimeoutMs);
+}
+
+/** pet:layoutApplied — 최신 seq의 답이면 펫 창을 다시 보인다. 오래된 seq는 무시 (lesson 004) */
+export function petLayoutApplied(payload: PetLayoutAppliedPayload): void {
+  // 렌더러 값은 믿지 않는다: 숫자가 아니면 어떤 seq와도 같지 않다(무시)
+  const seq = typeof payload?.seq === 'number' ? payload.seq : Number.NaN;
+  const placement: PetPlacement = payload?.placement === 'below' ? 'below' : 'above';
+  logPetLayout({ type: 'applied', seq, placement });
+  const step = layoutApplied(petGate, seq);
+  if (!step.reveal) logPetLayout({ type: 'ignored', seq });
+  revealPet(step, seq, 'applied');
 }
 
 /**
  * 펫 창 만들기. 저장 위치(펫 영역 왼쪽 위)의 펫 영역이 어떤 디스플레이 workArea와도 겹치지 않으면 기본 위치(주 디스플레이 오른쪽 아래, above).
  * 겹치면 드래그와 같은 규칙으로 방향을 정하고 workArea 안으로 넣는다. 방향은 펫 창 로드 때마다 pet:layout으로 보낸다.
+ * lesson 004: 복원 방향을 명령줄 인자(PLACEMENT_ARG)로 넘겨 첫 렌더부터 그 방향으로 그리고, 창은 opacity 0으로 만들어
+ * 로드 때의 handshake(pet:layout → pet:layoutApplied) 뒤에 보인다.
  */
 export function createPetWindow(saved: Settings['petPosition'] = null): BrowserWindow {
   const size = thresholds.pet.windowDip;
   const displays = screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea }));
   const placed = restorePosition(saved, displays, petDefaultPosition(screen.getPrimaryDisplay().workArea));
   petPlacement = placed.placement;
-  const win = new BrowserWindow(petWindowOptions(preloadPath(), isDevBuild(), placed.window));
-  win.webContents.on('did-finish-load', () => sendPetLayout(win));
+  petGate = initialGate();
+  clearPetRevealTimer();
+  const win = new BrowserWindow(petWindowOptions(preloadPath(), isDevBuild(), placed.window, petPlacement));
+  // 페이지를 (다시) 읽을 때마다: 숨김 → 지금 방향 보내기 → 그린 뒤 보임 (개발 중 새로고침에서도 옛 방향이 보이지 않게)
+  win.webContents.on('did-finish-load', () => hidePetAndSendLayout(win));
+  win.on('closed', clearPetRevealTimer);
   // Windows 배율(예: 150%)에서 투명·테두리 없음·resizable:false 창이 몇 DIP 크게 만들어진다(Electron 45에서 확인).
   // 만든 뒤 내용 영역 크기를 다시 지정해 160x320 DIP로 맞춘다.
   win.setContentSize(size.width, size.height);
@@ -95,7 +174,8 @@ let petDrag: { startPet: Point; startPointer: Point } | null = null;
 
 /**
  * pet:drag — 시작 때 펫 위치(펫 영역 왼쪽 위)와 포인터를 기억하고, 이동·끝마다 placePet으로 방향과 창 위치를 정해
- * 포인터에 가장 가까운 디스플레이의 workArea 안으로 창 전체를 옮긴다. 방향이 바뀌면 그 자리에서 pet:layout을 보낸다.
+ * 포인터에 가장 가까운 디스플레이의 workArea 안으로 창 전체를 옮긴다. 방향이 바뀌면 숨긴 채 옮기고 pet:layout을 보낸다(lesson 004).
+ * 숨김 중의 다른 이동도 그대로 반영한다(창만 움직이고 보이지 않는다).
  * end면 저장할 실제 펫 위치(DIP, 디스플레이 id)를 돌려준다.
  */
 export function movePet(payload: PetDragPayload): Settings['petPosition'] {
@@ -105,6 +185,8 @@ export function movePet(payload: PetDragPayload): Settings['petPosition'] {
   if (payload.phase === 'start') {
     const [x = 0, y = 0] = win.getPosition();
     petDrag = { startPet: petFromWindow({ x, y }, petPlacement), startPointer: pointer };
+    // 드래그마다 순서 로그를 새로 시작한다 (개발 실행)
+    if (isDevBuild()) (globalThis as PetLayoutLogHolder).__bhdPetLayoutLog = [];
     return null;
   }
   if (!petDrag) return null;
@@ -112,10 +194,13 @@ export function movePet(payload: PetDragPayload): Settings['petPosition'] {
   const display = screen.getDisplayNearestPoint({ x: Math.round(pointer.x), y: Math.round(pointer.y) });
   const placed = dragPosition(petDrag.startPet, petDrag.startPointer, pointer, display.workArea);
   // 크기까지 함께 지정한다(배율이 있는 Windows에서 위치만 바꾸면 창 크기가 조금씩 달라질 수 있다)
-  win.setContentBounds({ ...placed.window, ...size });
+  const bounds = { ...placed.window, ...size };
   if (placed.placement !== petPlacement) {
+    // 방향이 바뀌면 숨김 → 이동 → pet:layout (새 위치 + 옛 배치가 보이지 않게, lesson 004)
     petPlacement = placed.placement;
-    sendPetLayout(win);
+    hidePetAndSendLayout(win, bounds);
+  } else {
+    win.setContentBounds(bounds);
   }
   if (payload.phase !== 'end') return null;
   petDrag = null;

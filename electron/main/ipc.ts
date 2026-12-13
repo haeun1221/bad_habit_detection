@@ -4,6 +4,7 @@
 // task-06: pet:drag|mouseRegion, detector:faceNotice(→ 대시보드), report:get, 개발 모드 dev:falsePositive(+ dev:snapshot 요청·응답).
 // task-06 검수 반영(DEC-051): devMode:get|set|changed. dev 핸들러 등록은 개발 실행(isDevBuild) 기준, 실제 동작은 개발 모드(isDevModeOn) 기준.
 //   개발 모드가 꺼지면 녹화 도구 창을 닫는다.
+// lesson 004: pet:layoutApplied(펫 창에서 온 것만) → 최신 seq면 펫 창을 다시 보인다.
 import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { buildFalsePositiveFixture } from '../../src/dev/falsePositive';
 import { addLocalDays, rangeBounds, startOfLocalDay } from '../../src/report/index';
@@ -22,6 +23,7 @@ import {
   onDashboardLoaded,
   openDashboard,
   openRecorder,
+  petLayoutApplied,
   setPetInteractive,
   type WindowName,
 } from './windows';
@@ -139,6 +141,11 @@ export function registerIpc(): void {
   onSend(IPC.petMouseRegion, (event, payload) => {
     if (!isFrom(event, 'pet')) return;
     setPetInteractive(payload.interactive === true);
+  });
+  // 펫이 pet:layout의 배치를 그렸다 (lesson 004). 펫 창이 보낸 것만 받는다
+  onSend(IPC.petLayoutApplied, (event, payload) => {
+    if (!isFrom(event, 'pet')) return;
+    petLayoutApplied(payload);
   });
   onSend(IPC.petDrag, (event, payload) => {
     if (!isFrom(event, 'pet')) return;

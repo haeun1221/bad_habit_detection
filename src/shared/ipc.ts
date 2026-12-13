@@ -3,6 +3,7 @@
 // settings:*, session:*, detector:control|event|alert, pet:alert(보내기만), records:clear(task-05).
 // task-06: pet:alert(펫 구독), pet:drag, pet:mouseRegion, detector:faceNotice, report:get, dev:falsePositive, dev:snapshot.
 // task-06 검수 반영: pet:layout(DEC-050), devMode:get|set|changed(DEC-051).
+// lesson 004: pet:layout에 seq, pet:layoutApplied(펫 → 메인), 시작 방향 명령줄 인자(PLACEMENT_ARG).
 import type {
   FaceNoticeReason,
   Habit,
@@ -18,6 +19,12 @@ import type {
 
 /** 메인이 개발 실행(devBuild)을 preload에 알리는 명령줄 인자 (SPEC 1.1, webPreferences.additionalArguments) */
 export const DEV_ARG = '--bhd-dev';
+
+/**
+ * 메인이 펫 창을 만들 때 복원한 말풍선 방향을 preload에 알리는 명령줄 인자 접두사 (lesson 004, additionalArguments).
+ * 펫 창의 첫 렌더가 처음부터 저장된 방향이 되게 한다. 예: `--bhd-placement=below`
+ */
+export const PLACEMENT_ARG = '--bhd-placement=';
 
 export const IPC = {
   settingsGet: 'settings:get',
@@ -38,6 +45,7 @@ export const IPC = {
   petClick: 'pet:click',
   petMouseRegion: 'pet:mouseRegion',
   petLayout: 'pet:layout',
+  petLayoutApplied: 'pet:layoutApplied',
   devModeGet: 'devMode:get',
   devModeSet: 'devMode:set',
   devModeChanged: 'devMode:changed',
@@ -87,8 +95,15 @@ export interface PetMouseRegionPayload {
   interactive: boolean;
 }
 
-/** pet:layout — 말풍선 방향 (DEC-050) */
+/** pet:layout — 말풍선 방향 (DEC-050). seq는 메인이 보낼 때마다 1씩 늘린다 (lesson 004) */
 export interface PetLayoutPayload {
+  placement: PetPlacement;
+  seq: number;
+}
+
+/** pet:layoutApplied — 펫 창이 그 seq의 배치를 그린 뒤 답한다. placement는 그때 펫 루트의 data-placement (lesson 004) */
+export interface PetLayoutAppliedPayload {
+  seq: number;
   placement: PetPlacement;
 }
 
@@ -137,6 +152,8 @@ export interface SendChannels {
   'pet:drag': PetDragPayload;
   'pet:click': void;
   'pet:mouseRegion': PetMouseRegionPayload;
+  /** 펫 → 메인: pet:layout의 배치를 그렸다 (커밋 후 requestAnimationFrame 2번). 메인은 최신 seq면 창을 다시 보인다 (lesson 004) */
+  'pet:layoutApplied': PetLayoutAppliedPayload;
   /** 대시보드 → 메인: 좌표 녹화 도구 창 열기 (개발 모드 전용, task-02) */
   'dev:openRecorder': void;
   /** 감지 창 → 메인: dev:snapshot 요청에 대한 응답 (링 버퍼 3초, 개발 모드 전용, task-06) */
@@ -150,7 +167,7 @@ export interface PushChannels {
   'detector:control': DetectorControlPayload;
   'detector:faceNotice': FaceNoticeReason | null;
   'pet:alert': AlertPayload;
-  /** 메인 → 펫: 말풍선 방향 (펫 창 로드 때 한 번, 바뀔 때만 다시, DEC-050) */
+  /** 메인 → 펫: 말풍선 방향 (펫 창 로드 때 한 번, 바뀔 때만 다시, DEC-050). 보내기 전에 창을 숨긴다 (lesson 004) */
   'pet:layout': PetLayoutPayload;
   /** 메인 → 모든 창: 개발 모드 변경 (DEC-051) */
   'devMode:changed': boolean;

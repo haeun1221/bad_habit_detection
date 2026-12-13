@@ -280,6 +280,8 @@ test('말풍선 방향 (DEC-050): ?placement=below → 펫이 위, 말풍선이 
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1&placement=below');
   const view = page.getByTestId('pet-view');
   await expect(view).toHaveAttribute('data-placement', 'below');
+  // lesson 004: 첫 렌더부터 below (메모리 api의 initialPlacement)
+  await expect(view).toHaveAttribute('data-initial-placement', 'below');
   // 펫 영역이 창 맨 위
   const viewBox = (await view.boundingBox())!;
   const areaBox = (await page.getByTestId('pet-area').boundingBox())!;

@@ -5,7 +5,9 @@
 // - 드래그/클릭: pointerdown 위치에서 clickMaxMoveDip(5 DIP) 미만으로 떼면 클릭(대시보드 열기), 넘으면 드래그(pet:drag).
 // - 방향(DEC-050): 메인이 pet:layout으로 정한 placement. above는 말풍선이 펫 위, below는 펫 아래. 꼬리는 펫에 가장 가까운 말풍선에.
 // - 개발 모드(DEC-051): devMode:get/changed 값. 바뀌면 떠 있는 말풍선을 모두 지운다. 켜져 있으면 펫에 "DEV" 표시.
-// DOM: data-balloon-count, data-placement, data-dev(devMode), 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence,
+// - 배치 handshake(lesson 004): 첫 렌더는 api.pet.initialPlacement(메인이 넘긴 복원 방향). pet:layout { placement, seq }를 받아 그린 뒤
+//   (커밋 후 requestAnimationFrame 2번) pet:layoutApplied { seq, placement: 루트의 data-placement }로 답한다. 메인은 그때 창을 다시 보인다.
+// DOM: data-balloon-count, data-placement, data-initial-placement(첫 렌더 방향), data-dev(devMode), 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence,
 //      꼬리 말풍선의 data-tail="down|up". DEV 표시는 data-testid="dev-badge".
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { thresholds, timing } from '../../config/thresholds';
@@ -34,7 +36,11 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
     return { dev: devMode, balloonMs: th.alert.balloonMs, maxStacked: th.alert.maxStacked };
   }, [devMode, fast]);
   const [balloons, setBalloons] = useState(emptyBalloons);
-  const [placement, setPlacement] = useState<PetPlacement>('above');
+  // 첫 렌더부터 저장된 방향 (lesson 004). seq는 메인의 pet:layout을 받기 전에는 null(답하지 않음)
+  const [initialPlacement] = useState<PetPlacement>(() => api.pet.initialPlacement);
+  const [layout, setLayout] = useState<{ placement: PetPlacement; seq: number | null }>(() => ({ placement: initialPlacement, seq: null }));
+  const placement = layout.placement;
+  const rootRef = useRef<HTMLDivElement>(null);
 
   // 개발 모드가 바뀌면 떠 있는 말풍선을 모두 지운다 (일반 ↔ 개발 모양이 섞이지 않게). 렌더 중 이전 값과 비교하는 React 권장 방식
   const [balloonsDev, setBalloonsDev] = useState(devMode);
@@ -44,7 +50,25 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
   }
 
   // 말풍선 방향 (메인이 정한다)
-  useEffect(() => api.pet.onLayout((l) => setPlacement(l.placement === 'below' ? 'below' : 'above')), [api]);
+  useEffect(() => api.pet.onLayout((l) => setLayout({ placement: l.placement === 'below' ? 'below' : 'above', seq: l.seq })), [api]);
+
+  // 받은 배치가 화면에 그려진 뒤 메인에 답한다: 커밋 후 rAF 1번은 다음 페인트 직전, 2번째는 그 페인트 뒤 (lesson 004).
+  // 더 새 pet:layout이 오면 이전 답은 취소한다(메인도 오래된 seq는 무시한다)
+  useEffect(() => {
+    const seq = layout.seq;
+    if (seq === null) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        const drawn = rootRef.current?.dataset['placement'] === 'below' ? 'below' : 'above';
+        api.pet.layoutApplied({ seq, placement: drawn });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [api, layout]);
 
   // 알림 → 말풍선
   useEffect(() => api.pet.onAlert((a) => setBalloons((s) => addAlert(s, a, performance.now(), opts))), [api, opts]);
@@ -138,10 +162,12 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
 
   return (
     <div
+      ref={rootRef}
       className="pet-view"
       data-testid="pet-view"
       data-balloon-count={balloons.balloons.length}
       data-placement={placement}
+      data-initial-placement={initialPlacement}
       data-dev={String(opts.dev)}
     >
       <div className="balloons" data-testid="balloons" style={{ gap: thresholds.alert.stackGapDip }}>

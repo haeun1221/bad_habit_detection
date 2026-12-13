@@ -4,6 +4,7 @@
 // task-05: settings, session, detector.onControl|event|alert, records.clear. 메모리 구현은 메인과 같은 세션 흐름(sessionController)을 쓴다.
 // task-06: pet.drag|mouseRegion|onAlert, detector.faceNotice, faceNotice.onChanged, report.get, dev.falsePositive|onSnapshotRequest.
 // task-06 검수 반영: pet.onLayout(DEC-050), devBuild(이전 isDev)·devMode.get|set|onChanged(DEC-051).
+// lesson 004: pet.initialPlacement(첫 렌더 방향), pet.layoutApplied(pet:layoutApplied).
 import { buildFalsePositiveFixture } from '../dev/falsePositive';
 import { rangeBounds } from '../report/index';
 import { createSessionController } from '../session/sessionController.pure';
@@ -16,6 +17,7 @@ import type {
   DetectorStatusPayload,
   FalsePositivePayload,
   PetDragPayload,
+  PetLayoutAppliedPayload,
   PetLayoutPayload,
   PetMouseRegionPayload,
   ReportGetPayload,
@@ -62,6 +64,10 @@ export interface Api {
     onAlert(cb: (payload: AlertPayload) => void): Unsubscribe;
     /** pet:layout — 말풍선 방향 (DEC-050). 이미 받은 값이 있으면 구독할 때 한 번 바로 알린다 */
     onLayout(cb: (payload: PetLayoutPayload) => void): Unsubscribe;
+    /** 첫 렌더에 쓸 방향 (lesson 004). Electron은 메인이 펫 창을 만들 때 넘긴 복원 방향, 하네스는 ?placement */
+    readonly initialPlacement: PetPlacement;
+    /** pet:layoutApplied — 받은 pet:layout의 배치를 그렸다 (lesson 004) */
+    layoutApplied(payload: PetLayoutAppliedPayload): void;
   };
   readonly settings: {
     /** settings:get */
@@ -138,6 +144,8 @@ export interface MemoryRecords {
   falsePositives(): Fixture[];
   /** 저장이 일어날 때마다 */
   onChange(cb: () => void): Unsubscribe;
+  /** pet:layoutApplied로 받은 최신 seq (lesson 004, 오래된 seq는 무시). 0이면 아직 없음 */
+  layoutAppliedSeq(): number;
 }
 
 export interface MemoryApi extends Api {
@@ -186,6 +194,9 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
     return devModeOn;
   };
   const placement: PetPlacement = options.placement ?? 'above';
+  let layoutSeq = 0;
+  // 하네스가 받은 최신 seq의 답 (메인의 '다시 보임'에 해당). 0이면 아직 없음
+  let layoutAppliedSeq = 0;
   const changed = listeners<void>();
   const sessions = new Map<string, Session>();
   const alerts: AlertPayload[] = [];
@@ -256,13 +267,20 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       drag() {},
       mouseRegion() {},
       onAlert: (cb) => petAlert.add(cb),
-      // 하네스에는 창 이동이 없으므로 방향은 시작값 하나 (메인이 펫 창 로드 때 한 번 보내는 것과 같다)
+      // 하네스에는 창 이동이 없으므로 방향은 시작값 하나 (메인이 펫 창 로드 때 한 번 보내는 것과 같다).
+      // 메인과 같은 seq handshake(lesson 004): 구독마다 새 seq로 보내고, 최신 seq의 답만 받는다. 숨김은 하네스에서 의미가 없다
       onLayout: (cb) => {
         let alive = true;
-        async(() => alive && cb({ placement }));
+        layoutSeq += 1;
+        const seq = layoutSeq;
+        async(() => alive && cb({ placement, seq }));
         return () => {
           alive = false;
         };
+      },
+      initialPlacement: placement,
+      layoutApplied({ seq }) {
+        if (seq === layoutSeq) layoutAppliedSeq = seq;
       },
     },
     settings: {
@@ -310,6 +328,7 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       alerts: () => [...alerts],
       falsePositives: () => [...falsePositives],
       onChange: (cb) => changed.add(cb),
+      layoutAppliedSeq: () => layoutAppliedSeq,
     },
     ...(devBuild ? { dev } : {}),
   };

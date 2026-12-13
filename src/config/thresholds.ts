@@ -93,8 +93,10 @@ export const thresholds = {
   /**
    * 펫 창 (SPEC 8.2). petAreaDip(DEC-050): 창 안에서 펫이 차지하는 띠의 높이(창 너비 전체). 펫 SVG(정사각형)의 한 변이기도 하다.
    * 말풍선 자리 = windowDip.height − petAreaDip.
+   * layoutRevealTimeoutMs(lesson 004): 방향이 바뀌어 펫 창을 숨긴(opacity 0) 뒤 펫 창이 pet:layoutApplied로 답하지 않으면
+   * 이 시간 뒤에 강제로 다시 보인다.
    */
-  pet: { windowDip: { width: 160, height: 320 }, petAreaDip: 120, clickMaxMoveDip: 5 },
+  pet: { windowDip: { width: 160, height: 320 }, petAreaDip: 120, clickMaxMoveDip: 5, layoutRevealTimeoutMs: 300 },
   /** 세션 저장 (SPEC 7장, task-05): 진행 중 세션을 autosaveMs마다 저장한다. 보관 기간은 report.retentionDays */
   session: { autosaveMs: 30_000 },
   /**

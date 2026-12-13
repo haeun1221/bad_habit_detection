@@ -4,6 +4,8 @@
 // task-06: 빌드본 CSP(DEC-034) 메타 태그가 있고, CSP 아래에서 실제 모델이 로드된다(위반 콘솔 0). 펫 드래그 → workArea 제한 → 위치 저장 → 재실행 시 같은 위치.
 // task-06 검수 반영: 개발 실행(빌드본을 electron .으로 띄움 = 미패키지)에서 개발 모드 스위치는 기본 꺼짐 → 켜면 펫 DEV 표시·녹화 도구 버튼,
 //   끄면 열려 있던 녹화 도구 창이 닫힌다(DEC-051). 드래그로 펫을 맨 위로 끌면 말풍선 방향이 below(DEC-050).
+// lesson 004: 방향이 바뀔 때 숨김(opacity 0) → 이동 → pet:layout → 펫이 새 data-placement를 그린 뒤 pet:layoutApplied → 다시 보임(opacity 1).
+//   순서는 메인의 순서 로그(globalThis.__bhdPetLayoutLog, 개발 실행)로 확인한다. below로 저장 후 재실행하면 첫 렌더부터 below.
 // 실행 전에 electron-vite build가 필요하다 (npm run test:e2e가 먼저 빌드한다).
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { thresholds } from '../../src/config/thresholds';
@@ -11,7 +13,8 @@ import { appTitle } from '../../src/content/advice';
 import { RENDERER_CSP } from '../../electron/main/csp';
 import { PET_EDGE_MARGIN_DIP } from '../../electron/main/windowOptions';
 import { SESSIONS_DIR, SETTINGS_FILE } from '../../electron/main/store';
-import type { Session, Settings } from '../../src/shared/types';
+import type { PetLayoutLogEntry } from '../../electron/main/windows';
+import type { PetPlacement, Session, Settings } from '../../src/shared/types';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -84,6 +87,53 @@ function readSessions(): Session[] {
     .filter((n) => n.endsWith('.json'))
     .sort()
     .flatMap((n) => JSON.parse(readFileSync(join(dir, n), 'utf8')) as Session[]);
+}
+
+/** 메인의 펫 배치 handshake 순서 로그 (lesson 004, 개발 실행에서만 남고 드래그 start마다 새로 시작) */
+function petLayoutLog(): Promise<PetLayoutLogEntry[]> {
+  return app.evaluate(() => (globalThis as { __bhdPetLayoutLog?: PetLayoutLogEntry[] }).__bhdPetLayoutLog ?? []);
+}
+
+/** 펫 창 opacity */
+function petOpacity(): Promise<number | null> {
+  return app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/windows/pet/'));
+    return w ? w.getOpacity() : null;
+  });
+}
+
+/**
+ * 마지막으로 placement로 바뀐 handshake가 끝날 때까지 기다리고 순서를 확인한다 (lesson 004).
+ * 숨김(opacity 0) → [이동] → pet:layout 보냄 → 펫이 그린 data-placement가 새 값 → 다시 보임(applied, opacity 1).
+ * 숨김과 펫의 답 사이에는 어떤 show도 없다.
+ */
+async function expectHiddenSwap(placement: PetPlacement, opts: { moved: boolean }): Promise<void> {
+  const lastHide = (log: PetLayoutLogEntry[]) => log.filter((e) => e.type === 'hide' && e.placement === placement).at(-1);
+  await expect
+    .poll(async () => {
+      const log = await petLayoutLog();
+      const hide = lastHide(log);
+      return hide ? log.some((e) => e.type === 'show' && e.seq === hide.seq) : false;
+    })
+    .toBe(true);
+  const log = await petLayoutLog();
+  const hide = lastHide(log)!;
+  const iHide = log.indexOf(hide);
+  const at = (type: PetLayoutLogEntry['type']) => log.findIndex((e, i) => i > iHide && e.type === type && e.seq === hide.seq);
+  const iBounds = at('bounds');
+  const iSend = at('send');
+  const iApplied = at('applied');
+  const iShow = at('show');
+  expect(hide.opacity).toBe(0);
+  if (opts.moved) expect(iBounds).toBeGreaterThan(iHide);
+  expect(iSend).toBeGreaterThan(opts.moved ? iBounds : iHide);
+  expect(iApplied).toBeGreaterThan(iSend);
+  expect(log[iApplied]!.placement).toBe(placement);
+  expect(iShow).toBeGreaterThan(iApplied);
+  expect(log[iShow]).toMatchObject({ by: 'applied', opacity: 1 });
+  // 숨긴 뒤 펫이 새 배치를 그렸다고 답하기 전에는 다시 보이지 않았다
+  expect(log.slice(iHide + 1, iApplied).filter((e) => e.type === 'show')).toEqual([]);
+  expect(await petOpacity()).toBe(1);
 }
 
 /** 창 개수 (URL이 아직 없는 창도 센다) */
@@ -312,6 +362,35 @@ test('펫 드래그 (task-06): 창 전체가 workArea 안으로 제한되고, �
   expect({ x: moved.bounds.x, y: moved.bounds.y }).toEqual({ x: workArea.x, y: workArea.y });
   await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-placement', 'below');
   expect({ width: moved.content.width, height: moved.content.height }).toEqual({ width: size.width, height: size.height });
+  // lesson 004: above → below 경계를 넘을 때 숨긴 채 옮기고, 새 배치를 그린 뒤에 보인다
+  await expectHiddenSwap('below', { moved: true });
+
+  // 반대로 경계 밖으로 끌어 내리면(below → above) 같은 순서
+  const top = { x: workArea.x + 50, y: workArea.y + 50 };
+  const down = thresholds.pet.windowDip.height;
+  await pet.evaluate(
+    ([p, dy]) => {
+      window.api!.pet.drag({ phase: 'start', screenX: p.x, screenY: p.y });
+      window.api!.pet.drag({ phase: 'end', screenX: p.x, screenY: p.y + dy });
+    },
+    [top, down] as const,
+  );
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-placement', 'above');
+  await expectHiddenSwap('above', { moved: true });
+
+  // 다시 왼쪽 위 끝으로 (below)
+  const back = (await windowInfo('pet'))!;
+  const backStart = { x: back.bounds.x + size.width / 2, y: back.bounds.y + size.height - 60 };
+  await pet.evaluate(
+    ([s, f]) => {
+      window.api!.pet.drag({ phase: 'start', screenX: s.x, screenY: s.y });
+      window.api!.pet.drag({ phase: 'end', screenX: f.x, screenY: f.y });
+    },
+    [backStart, { x: backStart.x - 100_000, y: backStart.y - 100_000 }] as const,
+  );
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-placement', 'below');
+  await expect.poll(async () => (await windowInfo('pet'))?.bounds ?? null).toMatchObject({ x: workArea.x, y: workArea.y });
+  await expectHiddenSwap('below', { moved: true });
 
   // 조금만 끌면(오른쪽 아래로 40 DIP) 그만큼 움직인다
   const small = { x: workArea.x + 50, y: workArea.y + 50 };
@@ -332,5 +411,8 @@ test('펫 드래그 (task-06): 창 전체가 workArea 안으로 제한되고, �
   await expect(again.getByTestId('pet')).toBeVisible();
   await expect.poll(async () => (await windowInfo('pet'))?.bounds ?? null).toMatchObject(saved);
   await expect(again.getByTestId('pet-view')).toHaveAttribute('data-placement', 'below');
+  // lesson 004: 첫 렌더부터 below(메인이 PLACEMENT_ARG로 넘긴 복원 방향)이고, 로드 handshake(숨김 → pet:layout → 답 → 보임)를 거친다
+  await expect(again.getByTestId('pet-view')).toHaveAttribute('data-initial-placement', 'below');
+  await expectHiddenSwap('below', { moved: false });
   await expect(again.getByTestId('pet-view')).toHaveAttribute('data-dev', 'false');
 });

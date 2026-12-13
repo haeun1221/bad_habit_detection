@@ -1,8 +1,10 @@
 // 창 옵션 (DEC-002, SPEC 8장). electron은 타입만 쓴다.
+// lesson 004: 펫 창은 opacity 0으로 만들고(첫 배치 handshake 뒤 보인다), 복원 방향을 PLACEMENT_ARG로 preload에 넘긴다.
 import type { BrowserWindowConstructorOptions, Rectangle } from 'electron';
 import { thresholds } from '../../src/config/thresholds';
 import { windowTitle } from '../../src/content/advice';
-import { DEV_ARG } from '../../src/shared/ipc';
+import { DEV_ARG, PLACEMENT_ARG } from '../../src/shared/ipc';
+import type { PetPlacement } from '../../src/shared/types';
 
 /** 펫 기본 위치: 주 디스플레이 workArea 오른쪽 아래에서 떨어지는 거리 (SPEC 8.2) */
 export const PET_EDGE_MARGIN_DIP = 16;
@@ -11,13 +13,13 @@ export const DASHBOARD_SIZE_DIP = { width: 960, height: 720 } as const;
 /** 녹화 도구 창 크기 (개발 모드 전용) */
 export const RECORDER_SIZE_DIP = { width: 1040, height: 820 } as const;
 
-function secureWebPreferences(preload: string, devBuild: boolean) {
+function secureWebPreferences(preload: string, devBuild: boolean, extraArgs: string[] = []) {
   return {
     preload,
     contextIsolation: true,
     nodeIntegration: false,
     sandbox: true,
-    additionalArguments: devBuild ? [DEV_ARG] : [],
+    additionalArguments: [...(devBuild ? [DEV_ARG] : []), ...extraArgs],
   };
 }
 
@@ -29,9 +31,16 @@ export function detectorWindowOptions(preload: string, devBuild: boolean): Brows
   };
 }
 
-export function petWindowOptions(preload: string, devBuild: boolean, position: { x: number; y: number }): BrowserWindowConstructorOptions {
+export function petWindowOptions(
+  preload: string,
+  devBuild: boolean,
+  position: { x: number; y: number },
+  placement: PetPlacement,
+): BrowserWindowConstructorOptions {
   return {
     ...position,
+    // 첫 배치가 그려질 때까지 보이지 않게 (pet:layoutApplied를 받으면 1로, lesson 004). show:false는 rAF가 멈춰 쓰지 않는다
+    opacity: 0,
     width: thresholds.pet.windowDip.width,
     height: thresholds.pet.windowDip.height,
     title: windowTitle.pet,
@@ -46,7 +55,7 @@ export function petWindowOptions(preload: string, devBuild: boolean, position: {
     minimizable: false,
     fullscreenable: false,
     focusable: false,
-    webPreferences: secureWebPreferences(preload, devBuild),
+    webPreferences: secureWebPreferences(preload, devBuild, [`${PLACEMENT_ARG}${placement}`]),
   };
 }
 

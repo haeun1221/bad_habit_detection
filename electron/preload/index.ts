@@ -2,6 +2,7 @@
 // dev(녹화 도구, "아니에요")와 devMode.set은 개발 실행(devBuild)일 때만 노출한다. 메인도 개발 실행이 아니면 dev 핸들러를 등록하지 않고,
 // 개발 실행이어도 개발 모드(스위치)가 꺼져 있으면 실제 동작을 막는다 (SPEC 1.1, 6장, DEC-051).
 // task-06 검수 반영: pet.onLayout(DEC-050, 마지막 값을 기억해 늦게 구독해도 받는다), devBuild(이전 isDev), devMode.get|set|onChanged.
+// lesson 004: pet.initialPlacement(메인이 PLACEMENT_ARG로 넘긴 복원 방향, 첫 렌더용), pet.layoutApplied.
 // task-05: settings, session, detector.event|alert|onControl, records.clear.
 // task-06: pet.drag|mouseRegion|onAlert, detector.faceNotice, faceNotice.onChanged, report.get, dev.falsePositive|onSnapshotRequest.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
@@ -9,6 +10,7 @@ import type { Api, DevApi, Unsubscribe } from '../../src/shared/api';
 import {
   DEV_ARG,
   IPC,
+  PLACEMENT_ARG,
   type DetectorStatusPayload,
   type FalsePositivePayload,
   type PetLayoutPayload,
@@ -16,9 +18,11 @@ import {
   type SaveFixtureResult,
   type SnapshotReplyPayload,
 } from '../../src/shared/ipc';
-import type { Fixture } from '../../src/shared/types';
+import type { Fixture, PetPlacement } from '../../src/shared/types';
 
 const devBuild = process.argv.includes(DEV_ARG);
+// 펫 창만 받는 인자. 없으면(다른 창) above
+const initialPlacement: PetPlacement = process.argv.includes(`${PLACEMENT_ARG}below`) ? 'below' : 'above';
 
 /** 메인 → 렌더러 채널 구독 (정해진 채널만) */
 function subscribe<C extends keyof PushChannels>(channel: C, cb: (payload: PushChannels[C]) => void): Unsubscribe {
@@ -75,6 +79,10 @@ const api: Api = {
     onLayout(cb) {
       if (lastLayout) cb(lastLayout);
       return subscribe(IPC.petLayout, cb);
+    },
+    initialPlacement,
+    layoutApplied(payload) {
+      ipcRenderer.send(IPC.petLayoutApplied, payload);
     },
   },
   settings: {
