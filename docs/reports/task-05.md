@@ -50,7 +50,7 @@
 DEC-041 autosaveMs 30000 · DEC-042 `sessionState?` · DEC-043 `session:get`, start boolean · DEC-044 세션 중 0개 변경 거부 · DEC-045 발생 끝 시각 · DEC-046 `BHD_USER_DATA_DIR`(설치본 무시) · DEC-047 `records:clear` 범위 · DEC-048 쿨다운이 세션을 넘어 이어짐
 
 ## 남은 위험 (reviewer 주의)
-1. 정지 직후 즉시 재시작하면 이전 세션 flush 이벤트가 새 세션에 붙을 수 있음 (SPEC 4.4 알려진 한계, task-06 후보)
+1. 정지 직후 즉시 재시작하면 이전 세션 flush 이벤트가 새 세션에 붙을 수 있음 (SPEC 4.4 알려진 한계, 사용자 결정으로 그대로 둠 — DEC-049)
 2. 체크박스 연속 클릭 시 이전 응답의 `settings:changed`로 잠깐 깜빡일 수 있음. 최종값은 맞음
 3. 설정 요청 실패 경로의 `settings.get()` 반영에 순번 확인 없음(영향 작음)
 4. electron 2차 실행의 창 개수 단언이 폴링 없이 즉시 확인
