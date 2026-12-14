@@ -32,7 +32,7 @@ export function DashboardContent({ api, title, footer }: { api: Api; title?: str
       <DashboardThemeContext.Provider value={themeValue}>
         <header className="dash-header">
           {title && <h1>{title}</h1>}
-          <ThemeControl pref={pref} onChange={setPref} />
+          <ThemeControl pref={pref} theme={theme} onChange={setPref} />
         </header>
         <div className="dash-grid">
           <SessionControls api={api} />

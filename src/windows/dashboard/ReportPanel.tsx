@@ -41,7 +41,7 @@ function MetricChart({ title, testId, data }: { title: string; testId: string; d
         <XAxis dataKey="habit" tickFormatter={(h: Habit) => habitName[h]} interval={0} fontSize={11} stroke={c.axis} tick={c.tick} />
         <YAxis allowDecimals={false} fontSize={11} stroke={c.axis} tick={c.tick} />
         <Tooltip labelFormatter={(h) => habitName[h as Habit] ?? String(h)} {...c.tooltip} />
-        <Bar dataKey="value" name={title} isAnimationActive={false}>
+        <Bar dataKey="value" name={title} radius={c.barRadius} isAnimationActive={false}>
           {data.map((d) => (
             <Cell key={d.habit} fill={tokens.habit[d.habit]} />
           ))}
@@ -62,8 +62,9 @@ function StackedTimeline({ data, xKey, tick, testId }: { data: object[]; xKey: s
         <YAxis allowDecimals={false} fontSize={11} stroke={c.axis} tick={c.tick} />
         <Tooltip labelFormatter={(v) => (typeof v === 'number' ? tick(v) : String(v))} {...c.tooltip} />
         <Legend labelStyle={c.legendLabel} />
-        {HABITS.map((h) => (
-          <Bar key={h} dataKey={h} name={habitName[h]} stackId="habits" fill={tokens.habit[h]} isAnimationActive={false} />
+        {/* 둥근 모서리는 쌓기의 맨 위 습관에만 (아래 칸까지 둥글면 막대가 끊겨 보인다) */}
+        {HABITS.map((h, i) => (
+          <Bar key={h} dataKey={h} name={habitName[h]} stackId="habits" fill={tokens.habit[h]} radius={i === HABITS.length - 1 ? c.barRadius : undefined} isAnimationActive={false} />
         ))}
       </BarChart>
     </div>

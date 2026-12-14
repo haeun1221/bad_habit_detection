@@ -398,22 +398,40 @@ function rgb(hex: string): string {
   return `rgb(${n(0)}, ${n(1)}, ${n(2)})`;
 }
 
-test('테마 (task-08): 시스템 따름(다크 → 라이트) → 다크 고정 → 라이트 고정, 루트 배경 = 토큰 bg', async ({ page }) => {
+test('테마 (task-08): 시스템 칸 없음, 미선택이면 OS(다크 → 라이트)를 따라 칸 선택 → 고르면 고정, 루트 배경 = 토큰 bg', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const root = page.getByTestId('dashboard-root');
+  const control = page.getByTestId('theme-control');
+  const dark = page.getByTestId('theme-option-dark');
+  const light = page.getByTestId('theme-option-light');
+  await expect(control.getByRole('radio')).toHaveCount(2);
+  await expect(page.getByTestId('theme-option-system')).toHaveCount(0);
+  // 미선택(system): OS 다크 → 다크 칸 선택
   await expect(root).toHaveAttribute('data-theme-pref', 'system');
   await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(dark).toHaveAttribute('aria-checked', 'true');
+  await expect(light).toHaveAttribute('aria-checked', 'false');
+  // 미선택이면 OS 모드 변경을 따라간다
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(root).toHaveAttribute('data-theme', 'light');
-  await page.getByTestId('theme-option-dark').click();
-  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(light).toHaveAttribute('aria-checked', 'true');
+  await expect(dark).toHaveAttribute('aria-checked', 'false');
+  await expect(root).toHaveAttribute('data-theme-pref', 'system');
+  // 고르면 고정: OS가 라이트여도 다크
+  await dark.click();
   await expect(root).toHaveAttribute('data-theme-pref', 'dark');
-  await expect(page.getByTestId('theme-option-dark')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('theme-control')).toHaveAttribute('data-theme-pref', 'dark');
+  await expect(control).toHaveAttribute('data-theme-pref', 'dark');
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(dark).toHaveAttribute('aria-checked', 'true');
   await expect(root).toHaveCSS('background-color', rgb(themeTokens.dark.bg));
-  await page.getByTestId('theme-option-light').click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await light.click();
+  await expect(root).toHaveAttribute('data-theme-pref', 'light');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.emulateMedia({ colorScheme: 'dark' });
   await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(light).toHaveAttribute('aria-checked', 'true');
   await expect(root).toHaveCSS('background-color', rgb(themeTokens.light.bg));
 });
 

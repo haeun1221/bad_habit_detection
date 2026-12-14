@@ -706,7 +706,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 
 ### 8.3.1 디자인·테마 (task-08, FR-22, NFR-22, DEC-061, DEC-062)
 
-> **구현 반영 (task-08, 2026-12-14)**: 아래 표의 토큰 이름은 CSS 변수로 kebab-case로 쓴다(`--surface2`, `--text-muted`, `--accent-text`, `--on-accent`, `--habit-chin-rest` 등, 모션은 `--motion-segment`/`--motion-modal`/`--motion-toast-in`/`--motion-toast-out`, 거리 `--modal-rise`는 `--motion-*` 밖). `dashboardMotion`에는 이번 범위(B1~B3) 값만 둔다. `themeStyle(tokens, motion, reduced)` 인자 3개. reduce에서 토스트는 움직임만 0이고 유지 2s는 같다. 감지 모드·오늘 현황 줄은 flex-wrap(약 696 DIP보다 좁으면 세로). 상태 카드 안내 줄은 CSS `order`로 첫 줄 아래(DOM 순서 유지). 토스트 위치(아래 24px)·올라옴 거리(16px)는 지금 CSS에 있다 — 다음 가벼운 수정 때 `theme.ts`로 옮긴다(reviewer 주의).
+> **구현 반영 (task-08, 2026-12-14)**: 아래 표의 토큰 이름은 CSS 변수로 kebab-case로 쓴다(`--surface2`, `--text-muted`, `--accent-text`, `--on-accent`, `--habit-chin-rest` 등, 모션은 `--motion-segment`/`--motion-modal`/`--motion-toast-in`/`--motion-toast-out`, 거리 `--modal-rise`는 `--motion-*` 밖). `dashboardMotion`에는 이번 범위(B1~B3) 값만 둔다. `themeStyle(tokens, motion, reduced)` 인자 3개. reduce에서 토스트는 움직임만 0이고 유지 2s는 같다. 감지 모드·오늘 현황 줄은 flex-wrap(약 696 DIP보다 좁으면 세로). 상태 카드 안내 줄은 CSS `order`로 첫 줄 아래(DOM 순서 유지). **검수 반영**: 테마 세그먼트 2칸(다크/라이트, 'system' = 미선택 → OS 따름). 토큰 값은 theme.ts가 기준(다크 = Figma 실측, 라이트 = 연두·ink 중심 재구성, 새 토큰 textMuted2 = 카드 안 요소 위 보조 글자). 모양 값 `dashboardShape`(막대 4, 토스트 아래 24)·`dashboardMotion.toastRiseDip`(16). 글꼴 'Pretendard' 우선, 번들은 사용자 승인 후. 토스트 위치·거리는 검수 반영 때 `theme.ts`로 옮겼다.
 참고: `docs/design/dashboard-reference.md`(키트의 색 근사값·배치·모션 값). **문구·아이콘·레이아웃을 복제하지 않는다.** 펫·감지·녹화 도구 창은 범위 밖이다(바뀌지 않음). 위 1~6번의 기능과 DOM은 그대로 두고 모양과 배치만 바꾼다.
 
 구분: **A = 필수**, **B = 미룰 수 있음**(번호가 우선순위). B를 어디까지 할지는 task 시작 때 사용자가 정한다(task-08 문서).

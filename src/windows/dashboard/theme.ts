@@ -1,7 +1,8 @@
 // 대시보드 테마 토큰·모션 값 (SPEC 8.3.1, FR-22, NFR-22, DEC-061, DEC-062, task-08).
 // 대시보드의 색과 모션 시간은 이 파일에만 둔다(판정·동작값이 아니므로 thresholds.ts가 아님, SPEC 5장 예외).
 // DOM·React를 import하지 않는 데이터와 순수 함수다(unit 테스트, 메인 프로세스에서도 읽을 수 있게).
-// 다크는 참고 키트(docs/design/dashboard-reference.md)의 근사값, 라이트는 연두를 면으로만 쓰고 글자 강조는 올리브.
+// 다크는 참고 키트 실측값(docs/design/dashboard-reference.md "실측값" 절) 그대로, 라이트는 키트의 연두 #CCF074·ink #15210A를
+// 중심으로 만든 밝은 버전(연두는 면으로만, 글자 강조는 진한 올리브).
 import type { Habit, ThemePreference } from '../../shared/types';
 
 export type ThemeName = 'dark' | 'light';
@@ -11,14 +12,16 @@ export interface ThemeTokens {
   bg: string;
   /** 카드 */
   surface: string;
-  /** 카드 안 요소(표 머리, 세그먼트 바탕, 칩, 세션 칩) */
+  /** 카드 안 요소(표 머리, 세그먼트 트랙, 칩, 세션 칩, 모달 카드) */
   surface2: string;
-  /** 필요한 곳의 1px 선(표 줄, 모달 카드) */
+  /** 카드 테두리(2.5px), 표 줄, 모달 카드 테두리 */
   border: string;
   /** 본문·제목 */
   text: string;
-  /** 보조 문구, 표 머리, 축 글자 */
+  /** 보조 문구, 축 글자 (카드·배경 위) */
   textMuted: string;
+  /** surface2 위 보조 글자(비선택 세그먼트 라벨, 표 머리, 오늘 현황 이름). 다크의 실측 sub(#A1A1AA)는 surface2 위 4.4라 조금 밝힌다 */
+  textMuted2: string;
   /** 연두 면(선택 세그먼트, 칩 채움, running 알약, 시작 버튼). 글자색으로 쓰지 않는다 */
   accent: string;
   /** accent 면 위 글자 */
@@ -48,45 +51,55 @@ export interface ThemeTokens {
 export const themeTokens: Record<ThemeName, ThemeTokens> = {
   dark: {
     bg: '#111113',
-    surface: '#1C1C1F',
-    surface2: '#2A2A2E',
-    border: '#3A3A3F',
-    text: '#F2F2F2',
-    textMuted: '#A0A0A6',
-    accent: '#C8F06A',
-    onAccent: '#111113',
-    accentText: '#C8F06A',
-    accentBorder: '#C8F06A',
+    surface: '#232327',
+    surface2: '#3A3A42',
+    border: '#4C4C55',
+    text: '#FAFAFA',
+    textMuted: '#A1A1AA',
+    textMuted2: '#A8A8B0',
+    accent: '#CCF074',
+    onAccent: '#15210A',
+    accentText: '#CCF074',
+    accentBorder: '#CCF074',
     danger: '#FF6B5A',
     onDanger: '#111113',
     dangerText: '#FF8A7A',
     warnBg: '#3A3016',
     warnText: '#F5D48A',
-    overlay: 'rgba(0, 0, 0, 0.6)',
-    chartGrid: '#3A3A3F',
+    overlay: 'rgba(0, 0, 0, 0.55)',
+    chartGrid: '#4C4C55',
     habit: { chinRest: '#F2B84B', nailBiting: '#6FA0F0', lipBiting: '#F07A93' },
   },
   light: {
-    bg: '#F5F6F2',
+    bg: '#F4F6EC',
     surface: '#FFFFFF',
-    surface2: '#ECEEE8',
-    border: '#D9DCD3',
-    text: '#16161A',
-    textMuted: '#5C5F57',
-    accent: '#C8F06A',
-    onAccent: '#16161A',
-    accentText: '#4F6B00',
-    accentBorder: '#4F6B00',
+    surface2: '#EDF1E0',
+    border: '#DDE2CF',
+    text: '#15210A',
+    textMuted: '#5B6150',
+    textMuted2: '#5B6150',
+    accent: '#CCF074',
+    onAccent: '#15210A',
+    accentText: '#4A6A12',
+    accentBorder: '#4A6A12',
     danger: '#B3412F',
     onDanger: '#FFFFFF',
     dangerText: '#B3412F',
-    warnBg: '#FFF3D6',
-    warnText: '#7A4B00',
-    overlay: 'rgba(22, 22, 26, 0.4)',
-    chartGrid: '#D9DCD3',
+    warnBg: '#FBF0D2',
+    warnText: '#6E4A00',
+    overlay: 'rgba(21, 33, 10, 0.55)',
+    chartGrid: '#D3D9C2',
     habit: { chinRest: '#B7791F', nailBiting: '#3D6DB8', lipBiting: '#B8475F' },
   },
 };
+
+/** 모양 값 (DIP). 모서리 반지름 등 나머지는 dashboard.css. 차트 막대는 SVG 속성이라 여기서 Recharts에 넘긴다 */
+export const dashboardShape = {
+  /** 차트 막대 위쪽 모서리 반지름 (키트 실측 4) */
+  barRadiusDip: 4,
+  /** 토스트: 화면 아래에서 떨어진 거리 */
+  toastBottomDip: 24,
+} as const;
 
 /** 모션 값 (SPEC 8.3.1 모션 표, B1~B3만. ms, 거리는 DIP) */
 export const dashboardMotion = {
@@ -99,6 +112,8 @@ export const dashboardMotion = {
   toastInMs: 350,
   toastHoldMs: 2000,
   toastOutMs: 250,
+  /** 토스트가 올라오는 거리 (DIP) */
+  toastRiseDip: 16,
 } as const;
 
 export type DashboardMotion = { readonly [K in keyof typeof dashboardMotion]: number };
@@ -109,7 +124,7 @@ export function motionFor(reduced: boolean, motion: DashboardMotion = dashboardM
   return { ...motion, segmentMs: 0, modalMs: 0, toastInMs: 0, toastOutMs: 0 };
 }
 
-/** 'system'이면 OS 다크 여부, 아니면 고른 값 그대로 */
+/** 'system'(아직 고르지 않음)이면 OS 다크 여부를 따르고, 고른 값('dark'/'light')이면 그대로 */
 export function resolveTheme(pref: ThemePreference, systemDark: boolean): ThemeName {
   if (pref === 'system') return systemDark ? 'dark' : 'light';
   return pref;
@@ -155,7 +170,7 @@ const dip = (v: number) => `${v}px`;
 
 /**
  * 토큰·모션 → 루트 인라인 style의 CSS 변수. 색은 `--<kebab 이름>`(습관은 `--habit-<kebab>`),
- * 모션 시간은 `--motion-*`(ms, reduce면 모두 0ms), 거리는 `--modal-rise`.
+ * 모션 시간은 `--motion-*`(ms, reduce면 모두 0ms), 거리는 `--modal-rise`·`--toast-rise`·`--toast-bottom`.
  */
 export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced: boolean): Record<string, string> {
   const style: Record<string, string> = {};
@@ -169,6 +184,8 @@ export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced
   style['--motion-toast-in'] = ms(m.toastInMs);
   style['--motion-toast-out'] = ms(m.toastOutMs);
   style['--modal-rise'] = dip(m.modalRiseDip);
+  style['--toast-rise'] = dip(m.toastRiseDip);
+  style['--toast-bottom'] = dip(dashboardShape.toastBottomDip);
   return style;
 }
 
@@ -185,5 +202,7 @@ export function chartColors(tokens: ThemeTokens) {
       cursor: { fill: tokens.surface2 },
     },
     legendLabel: { color: tokens.text },
+    /** 막대 위쪽 두 모서리만 둥글게 (왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래) */
+    barRadius: [dashboardShape.barRadiusDip, dashboardShape.barRadiusDip, 0, 0] as [number, number, number, number],
   };
 }

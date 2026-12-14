@@ -1,5 +1,6 @@
 // 대시보드 테마 훅 (SPEC 8.3.1, FR-22, NFR-22, DEC-061, task-08).
 // 테마 선택(settings.theme) + 시스템 다크 여부(prefers-color-scheme) + reduced motion(prefers-reduced-motion)을 구독한다.
+// settings.theme 'system'은 "아직 고르지 않음"이다: OS 설정을 따르고, OS 모드가 바뀌면 따라간다. 사용자가 고르면 'dark'/'light'를 저장한다.
 // 루트(DashboardContent)가 한 번만 부르고, 하위 컴포넌트는 DashboardThemeContext로 토큰·모션을 받는다(구독을 늘리지 않는다).
 // 저장은 기존 settings:set. 화면 값은 SessionControls의 update와 같은 규칙: 낙관 반영 → 응답·settings:changed로 확정,
 // 요청 번호로 늦게 온 이전 응답 무시, 실패하면 settings:get으로 되돌린다. 설정을 읽기 전 첫 그림은 'system' 기준.

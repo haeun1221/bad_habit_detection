@@ -1,6 +1,6 @@
 // 대시보드 테마 (SPEC 8.3.1, 11.4, FR-22, NFR-22, DEC-061, task-08): resolveTheme, WCAG 대비, CSS 변수.
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, dashboardMotion, motionFor, resolveTheme, themeStyle, themeTokens, type ThemeName, type ThemeTokens } from '../../src/windows/dashboard/theme';
+import { chartColors, contrastRatio, dashboardMotion, dashboardShape, motionFor, resolveTheme, themeStyle, themeTokens, type ThemeName, type ThemeTokens } from '../../src/windows/dashboard/theme';
 import type { ThemePreference } from '../../src/shared/types';
 
 const THEMES: ThemeName[] = ['dark', 'light'];
@@ -15,9 +15,12 @@ const TEXT_PAIRS: [ColorKey, ColorKey][] = [
   ['text', 'surface'],
   ['text', 'surface2'],
   ['textMuted', 'surface'],
-  ['textMuted', 'surface2'],
+  ['textMuted', 'bg'],
+  ['textMuted2', 'surface'],
+  ['textMuted2', 'surface2'],
   ['accentText', 'bg'],
   ['accentText', 'surface'],
+  ['accentText', 'surface2'],
   ['onAccent', 'accent'],
   ['onDanger', 'danger'],
   ['dangerText', 'surface'],
@@ -28,7 +31,34 @@ const UI_PAIRS: [ColorKey, ColorKey][] = [
   ['accentBorder', 'surface'],
 ];
 
-describe('resolveTheme', () => {
+describe('다크 = 키트 실측값 (docs/design/dashboard-reference.md)', () => {
+  it('bg·카드·카드 안 요소·line·lime·ink·text·sub', () => {
+    const t = themeTokens.dark;
+    expect(t).toMatchObject({
+      bg: '#111113',
+      surface: '#232327',
+      surface2: '#3A3A42',
+      border: '#4C4C55',
+      accent: '#CCF074',
+      onAccent: '#15210A',
+      text: '#FAFAFA',
+      textMuted: '#A1A1AA',
+      overlay: 'rgba(0, 0, 0, 0.55)',
+    });
+  });
+});
+
+describe('라이트: 키트의 연두·ink 중심', () => {
+  it('연두 면은 다크와 같은 #CCF074, 그 위 글자와 본문은 ink #15210A, 카드는 흰색', () => {
+    const t = themeTokens.light;
+    expect(t.accent).toBe(themeTokens.dark.accent);
+    expect(t.onAccent).toBe('#15210A');
+    expect(t.text).toBe('#15210A');
+    expect(t.surface).toBe('#FFFFFF');
+  });
+});
+
+describe('resolveTheme (system = 아직 고르지 않음 → OS를 따름)', () => {
   const cases: [ThemePreference, boolean, ThemeName][] = [
     ['system', true, 'dark'],
     ['system', false, 'light'],
@@ -84,6 +114,15 @@ describe('themeStyle', () => {
     for (const k of colorKeys(t)) expect(style[`--${kebab(k)}`]).toBe(t[k as ColorKey]);
     for (const [habit, color] of Object.entries(t.habit)) expect(style[`--habit-${kebab(habit)}`]).toBe(color);
     expect(style['--motion-segment']).toBe(`${dashboardMotion.segmentMs}ms`);
+  });
+
+  it('토스트 거리·차트 막대 모서리도 theme.ts 값에서 나온다', () => {
+    const style = themeStyle(themeTokens.dark, dashboardMotion, true);
+    expect(style['--toast-bottom']).toBe(`${dashboardShape.toastBottomDip}px`);
+    expect(style['--toast-rise']).toBe(`${dashboardMotion.toastRiseDip}px`);
+    expect(style['--modal-rise']).toBe(`${dashboardMotion.modalRiseDip}px`);
+    const r = dashboardShape.barRadiusDip;
+    expect(chartColors(themeTokens.light).barRadius).toEqual([r, r, 0, 0]);
   });
 
   it('reduce면 --motion-* 가 모두 0ms (full이면 0이 아님)', () => {

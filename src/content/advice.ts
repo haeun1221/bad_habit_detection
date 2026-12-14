@@ -158,7 +158,6 @@ export const reportText = {
 /** 대시보드 테마 선택 세그먼트 (SPEC 8.3.1, FR-22, DEC-061, task-08) */
 export const themeText = {
   label: '화면 테마',
-  system: '시스템',
   dark: '다크',
   light: '라이트',
 };
