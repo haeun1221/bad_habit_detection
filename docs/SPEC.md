@@ -99,6 +99,10 @@ src/session/                      알림 쿨다운, 이벤트 조립, 세션 구
 src/report/                       리포트·제안 계산 (summary 등 task-06, peakHour·trend·topHabits·meetsCustomMinimum·buildAdvice task-07, 10장)
 src/windows/detector|pet|dashboard/  각 창의 React 진입점
 src/windows/dashboard/AdvicePanel.tsx  해결 방법 제안 영역 + 면책 문구 (8.3 5번, task-07)
+src/windows/dashboard/theme.ts    대시보드 테마 토큰(다크/라이트 색)·모션 값·resolveTheme·contrastRatio·themeStyle (DOM import 없는 데이터·순수 함수, 8.3.1, task-08)
+src/windows/dashboard/useTheme.ts 테마 선택(settings)·시스템 다크 여부·reduced-motion 구독 → 루트 속성·토큰 (8.3.1, task-08)
+src/windows/dashboard/ThemeControl.tsx  테마 세그먼트(시스템/다크/라이트) (8.3.1, task-08)
+src/windows/dashboard/Toast.tsx   토스트 (8.3.1 B3, task-08)
 src/windows/useDevMode.ts         useDevMode(api) → [on, set]: devMode 지금 값 훅 (펫·대시보드 공용, 1.1, 8.2, 8.3)
 src/dev/recorder/                 좌표 녹화 도구(별도 창, 개발 모드)
 src/dev/ringBuffer.ts             최근 3초 프레임
@@ -157,10 +161,14 @@ interface Settings {
   selectedHabits: Habit[];
   petPosition: { x: number; y: number; displayId: number } | null;   // DIP. DEC-050부터 **펫 영역의 왼쪽 위**(창 왼쪽 위가 아님, 8.2)
   firstRunDone: boolean;
+  theme: ThemePreference;                       // task-08, DEC-061. 기본 'system'
 }
+
+type ThemePreference = 'system' | 'dark' | 'light';   // 대시보드 테마 선택 (FR-22, 8.3.1)
 
 type PetPlacement = 'above' | 'below';   // 말풍선이 펫 위(normal) / 아래(flipped). DEC-050, 8.2
 ```
+- `theme`(task-08, DEC-061): 대시보드만 쓴다. `defaultSettings()`는 `'system'`. `mergeSettings`는 세 값 중 하나일 때만 반영하고 그 밖의 값은 무시한다. `Settings.version`은 1 그대로이며 theme가 없는 이전 파일은 `parseSettings`에서 `'system'`이 된다(마이그레이션 없음). 테마 변경은 세션 구간과 무관하다(아래 "세션 중 설정 변경"의 "다른 필드").
 - `Frame.hands`는 **공급자 원본 그대로**다(DEC-058, lesson 008). MediaPipe가 한 프레임에 handedness가 같은 손을 둘 돌려주는 경우(같은 손을 한 번 더 잡은 "유령 손")도 그대로 들어 있고, 녹화 도구도 이 중복을 걸러 내지 않고 저장한다. 중복은 특징 계산 입구에서만 거른다(4.2). 그래서 녹화 픽스처를 재생해도 같은 규칙이 적용된다.
 - `petPosition`의 뜻 변경(DEC-050): 창 위치만 저장하면 "창이 workArea 맨 위 + 말풍선 위"와 "창이 맨 위 + 말풍선 아래(펫이 맨 위)"를 구분할 수 없어서 펫 영역 위치를 저장한다. `Settings.version`은 1 그대로다. 이전에 저장된 값(창 왼쪽 위)은 그대로 펫 위치로 읽는다. 펫이 최대 200 DIP 위로 옮겨질 수 있지만 workArea 제한(8.2)으로 화면 안에 남는다(마이그레이션 없음).
 - 세션 중 설정 변경(task-05, DEC-023·DEC-044): 모드나 감지 습관이 바뀔 때만 같은 세션에 새 구간을 연다(펫 위치 등 다른 필드는 구간과 무관). 결과가 감지 습관 0개가 되는 변경은 모드·선택만 이전 값으로 되돌리고 나머지 필드는 반영한다. 대시보드는 세션 중 남은 마지막 체크박스와, 선택 0개일 때 "선택" 라디오를 비활성화한다.
@@ -475,6 +483,7 @@ export const thresholds = {
 export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.cooldownMs, alert.balloonMs, faceNotice.afterMs)에만 fastFactor 적용한 사본 반환 (DEC-033) */ }
 ```
 초기값이다. 숫자는 이 파일에만 둔다. 조정은 가벼운 수정 절차(WORKFLOW 16).
+- 예외(task-08, DEC-061): 대시보드의 색·모션 시간 같은 **화면 값**은 판정·동작값이 아니므로 이 파일에 넣지 않고 `src/windows/dashboard/theme.ts` 한 곳에 둔다(8.3.1). 크기·간격(DIP)은 지금처럼 CSS에 둔다. `?fast=1`은 화면 모션을 줄이지 않는다.
 - `perf.fpsWindowMs`, `camera.*`, `model.*`, `recorder.*`는 판정 기준값이 아니라 동작값이지만, 숫자 규칙에 따라 이 파일에 둔다(task-02). `?fast=1`은 이 값들을 줄이지 않는다.
 - `camera.framePollMs`: 숨김 창에서 rVFC가 멈출 때 다음 프레임을 확인하는 타이머 간격(4.1).
 - `recorder`: 녹화 카운트다운, 최대 길이, 저장 시 좌표·blendshape 반올림 자릿수(9장).
@@ -691,9 +700,143 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
      - 영역 `data-testid="advice"`: `data-range="today|7d"`, `data-state="loading|empty|ready"`(데이터 읽기 전 `loading`, 제안 0개 `empty`, 그 밖 `ready`), `data-count`(제안 습관 수). `empty`이면 `adviceText.noHabits` 문구.
      - 습관마다 `data-testid="advice-<habit>"`: `data-personalized="true|false"`. 안에 맞춤일 때만 `data-testid="advice-custom"`(목록, 제목 `customHeading`), 항상 `data-testid="advice-general"`(목록 2개, 제목 `generalHeading`), 맞춤이 아닐 때만 `data-testid="advice-more"`.
      - 면책 `data-testid="disclaimer"`: 영역 맨 아래, 상태와 상관없이 항상 표시.
-6. **기록 전체 삭제** 버튼(확인 단계는 앱 안 인라인 확인, 브라우저 confirm 사용 안 함).
+6. **기록 전체 삭제** 버튼(확인 단계는 앱 안 확인, 브라우저 confirm 사용 안 함). task-08 B2부터 확인은 모달(`<dialog>`), B3부터 완료 알림은 토스트(8.3.1).
 
 리포트 다시 읽기(task-06, `useReport.ts`): 대시보드는 `report:get`으로 오늘·최근 7일 두 기간을 늘 함께 읽는다. 다시 읽는 때: 처음 열 때, 기간 탭 변경, `session:state` 알림을 받을 때(감지 중에는 fps 갱신마다 약 1초 간격), 창 포커스(`focus`), 기록 삭제 직후. 리포트 계산의 now는 읽은 시각(`Date.now()`)이다. 이벤트·세션 변경을 따로 알리는 push 채널은 없다.
+
+### 8.3.1 디자인·테마 (task-08, FR-22, NFR-22, DEC-061, DEC-062)
+참고: `docs/design/dashboard-reference.md`(키트의 색 근사값·배치·모션 값). **문구·아이콘·레이아웃을 복제하지 않는다.** 펫·감지·녹화 도구 창은 범위 밖이다(바뀌지 않음). 위 1~6번의 기능과 DOM은 그대로 두고 모양과 배치만 바꾼다.
+
+구분: **A = 필수**, **B = 미룰 수 있음**(번호가 우선순위). B를 어디까지 할지는 task 시작 때 사용자가 정한다(task-08 문서).
+
+**배치 (A)**: 한 페이지 세로 스크롤, 카드 그리드. 최상위 탭은 쓰지 않는다(DEC-062).
+```
+┌ 헤더: 제목 h1(대시보드 창만) ························ 테마 [시스템 | 다크 | 라이트] ┐
+├ 상태 카드(전체 폭): 모델 상태 알약 · fps · [감지 시작/정지] · (개발) 개발 모드 스위치   │
+│    cameraHint 1줄 / 녹화 안내 2줄(hidden 규칙 그대로) / 얼굴 미인식 안내                │
+├ 감지 모드 카드(좁은 열) ──┬── 오늘 현황 카드(넓은 열, 습관 카드 3개)                  │
+├ 리포트 카드(전체 폭): 제목 + 기간 세그먼트 [오늘 | 최근 7일] / 표 / 지표 차트 3개 /     │
+│    오늘 시간대별 / 오늘 세션 칩 → 고르면 세션 상세                                     │
+├ 해결 방법 카드(전체 폭): 습관 항목들 + 면책                                            │
+├ 기록 관리 줄: [기록 전체 삭제]   (개발 모드) [좌표 녹화 도구 열기]                     │
+└ (떠 있음) 토스트: 화면 아래 가운데                                                     ┘
+```
+- DOM 순서와 화면 위→아래 순서는 지금과 같다: 상태 → 감지 모드 → 오늘 현황 → 리포트 → 해결 방법(+면책) → 기록 삭제. 감지 모드와 오늘 현황만 한 줄에 나란히 두고, 루트 콘텐츠 폭이 좁으면(약 720 DIP 미만) 세로로 쌓는다.
+- 리포트와 해결 방법은 각각 전체 폭이고 해결 방법이 리포트 **아래**다(e2e가 상자 위치를 비교한다).
+- 카드: 둥근 모서리 약 14 DIP, 그림자 없이 `surface` 밝기로 층을 나눈다. 카드 사이 간격 일정(약 16 DIP). 카드 제목은 굵게. 강조 숫자(오늘 현황 횟수 등)는 `accentText`, 습관 구분은 습관 색 점/막대.
+- 상태 카드: 모델 상태를 알약(pill)으로. running이면 `accent` 면 + `onAccent` 글자, loading은 `surface2`, error는 `danger` 면 + `onDanger`. 지금의 상태 바 배경색 바꾸기(`.status-bar[data-session-state=…]`)는 이 알약으로 대신한다. 시작 버튼은 `accent` 면(주 동작), 정지는 `danger` 면.
+- 선택 감지 습관 3개는 칩 모양(A): `<label>` 칩 안에 **진짜 체크박스를 보이게** 둔다(`appearance` 변경은 가능하지만 크기 0·투명·화면 밖 숨기기는 금지, e2e `.check()`가 눌러야 한다). 선택된 칩은 `accent` 면. 전체/선택 라디오도 진짜 라디오를 보이게 두고 `accent-color` 토큰을 쓴다.
+- 대시보드 창(`main[data-testid='dashboard']`)은 페이지 전체(여백 포함)가 테마 배경이다(흰 테두리 없음). 브라우저 하네스에서는 대시보드 루트 상자만 테마를 입는다(펫·감지 표시는 그대로).
+- 지표 차트 3개(270 DIP)와 타임라인(860 DIP) 크기는 그대로 두고, 960 DIP 창에서 가로 스크롤이 생기지 않게 카드 안쪽 여백을 맞춘다.
+- 글꼴은 지금(`'Segoe UI', 'Malgun Gothic'`) 그대로. 글꼴 파일을 추가하지 않는다.
+
+**컴포넌트 선택 (DEC-062)**
+| 키트 컴포넌트 | 결정 | 어디에 | 근거 | 구분 |
+|---|---|---|---|---|
+| 탭(최상위) | 안 씀 | – | 주 용도는 상태·오늘 현황을 한눈에 보고 바로 시작/정지. 탭은 한 번 더 누르게 하고, 해결 방법이 리포트 기간을 따르는 관계(5번)를 가린다. 기존 e2e도 한 화면 동시 표시를 전제 | – |
+| 세그먼트 | 씀 | 리포트 기간(오늘/최근 7일), 테마 선택 | 같은 데이터를 다른 기간으로 보기 = 키트 쓰임 그대로. 지금의 알약 탭을 바꾼다 | 모양 A, 선택 배경 이동 B1 |
+| 모달 | 씀 | 기록 전체 삭제 확인 | 되돌릴 수 없는 삭제를 화면 가운데에서 한 번 더 확인. 네이티브 `<dialog>` `showModal()`로 포커스 가두기·Esc·딤을 새 의존성 없이 | B2 |
+| 토스트 | 씀 | 기록 삭제 완료 | 짧은 결과 알림 = 키트 쓰임. 테마 변경은 화면이 바로 바뀌므로 토스트 없음 | B3 |
+| 칩 | 씀 | 선택 감지 습관 | 여러 개 선택 = 키트 쓰임 | 모양 A, 채움·체크 모션 B4 |
+| 배지 | 선택 | 오늘 현황 숫자가 바뀔 때 살짝 커짐 | 감지 중 새 확정을 알아채기 쉬움 | B5 |
+| 아코디언 | 추천 안 함 | (하게 되면) 해결 방법 습관 항목, **기본 펼침** | 제안은 최대 2개, 항목당 5~6줄이라 접을 이유가 적다. 기본 접힘이면 맞춤 제안을 놓친다 | B6 |
+| 스낵바(실행취소) | 안 씀 | – | 기록 삭제는 파일을 바로 지워 되돌릴 수 없다(DEC-047) | – |
+| 툴팁 | 안 씀 | – | 아이콘만 있는 버튼이 없다. Recharts 툴팁은 색만 테마로 | – |
+| 스켈레톤 | 안 씀 | – | 리포트는 로컬 IPC로 거의 바로 읽힌다. 다시 읽는 동안에는 이전 값을 유지한다 | – |
+| 차트 막대 높이 애니메이션 | 안 씀 | – | 감지 중 약 1초마다 다시 읽어 막대가 계속 다시 움직인다. `isAnimationActive={false}` 유지 | – |
+
+**테마 선택과 저장 (A, DEC-061)**
+- 선택값은 `Settings.theme`(3장). 해석은 순수 함수 `resolveTheme(pref: ThemePreference, systemDark: boolean): 'dark' | 'light'`(`theme.ts`): `system`이면 `systemDark`, 아니면 pref 그대로.
+- `systemDark`는 `matchMedia('(prefers-color-scheme: dark)')`이고 `change`를 구독한다(앱을 켠 채 Windows 앱 모드를 바꾸면 system일 때 바로 따름). 메인은 `nativeTheme.themeSource`를 바꾸지 않는다.
+- 저장은 기존 `settings:set({ theme })`(새 IPC 없음). 화면 값은 SessionControls의 `update`와 같은 규칙: 로컬에 바로(낙관적으로) 반영하고, 응답이나 `settings:changed` 값으로 확정, 요청 번호로 늦게 온 이전 응답은 무시, 실패하면 `settings:get`으로 되돌린다.
+- 설정을 읽기 전 첫 그림은 `system` 기준이다.
+- 훅 `useTheme(api)`(`useTheme.ts`)가 `{ pref, setPref, theme, tokens, reducedMotion }`을 돌려준다. 루트가 한 번 부르고, 차트 등 하위 컴포넌트는 React context로 `tokens`를 받는다(훅을 여러 번 불러 구독을 늘리지 않는다).
+
+**토큰 (A)**: `theme.ts`의 `themeTokens: Record<'dark' | 'light', ThemeTokens>`가 **유일한 색 정의**다.
+- 대시보드 루트가 `themeStyle(tokens, motion)`(순수 함수, 토큰 → `{ '--bg': '#111113', … }`)을 React 인라인 style로 넣는다. `dashboard.css`는 `var(--…)`만 쓰고 색 hex·rgb를 직접 쓰지 않는다(하네스 전용 `.harness-*` 줄은 예외). CSP는 이미 `style-src 'unsafe-inline'`을 허용한다(DEC-034).
+- Recharts는 SVG 속성에 `var()`를 쓸 수 없으므로 같은 `tokens` 객체의 값을 props로 넘긴다(막대 `fill`, `CartesianGrid` stroke, 축 tick 색, `Tooltip`의 `contentStyle`·`labelStyle`·`itemStyle`, `cursor`, `Legend` 글자색). prop 이름은 설치된 recharts 타입 정의로 확인한다(WORKFLOW 27).
+- 지금의 `habitColors.ts`는 토큰의 `habit` 항목으로 옮긴다(파일은 지우거나 토큰을 다시 내보내기만 한다). 습관 색은 두 테마에서 따로 정한다.
+- 루트 요소에 `color-scheme: dark | light`를 준다(스크롤바·체크박스·`<dialog>` 기본 색이 맞게).
+- 시작값(키트 근사값 기준. 아래 대비 테스트를 통과하는 범위에서 generator가 조정할 수 있고, 검수 후 조정은 가벼운 수정):
+
+| 토큰 | 쓰임 | dark | light |
+|---|---|---|---|
+| `bg` | 페이지 배경 | #111113 | #F5F6F2 |
+| `surface` | 카드 | #1C1C1F | #FFFFFF |
+| `surface2` | 카드 안 요소(표 머리, 세그먼트 바탕, 칩, 세션 칩) | #2A2A2E | #ECEEE8 |
+| `border` | 필요한 곳의 1px 선(표 줄, 모달 카드) | #3A3A3F | #D9DCD3 |
+| `text` | 본문·제목 | #F2F2F2 | #16161A |
+| `textMuted` | 보조 문구, 표 머리, 축 글자 | #A0A0A6 | #5C5F57 |
+| `accent` | 연두 **면**(선택 세그먼트, 칩 채움, running 알약, 시작 버튼) | #C8F06A | #C8F06A |
+| `onAccent` | accent 면 위 글자 | #111113 | #16161A |
+| `accentText` | 글자 강조(오늘 현황 숫자, 선택된 텍스트 강조) | #C8F06A | #4F6B00 |
+| `accentBorder` | 선택 상태 테두리, 포커스 링 | #C8F06A | #4F6B00 |
+| `danger` | 정지·삭제 확인 버튼 면 | #FF6B5A | #B3412F |
+| `onDanger` | danger 면 위 글자 | #111113 | #FFFFFF |
+| `dangerText` | "기록 전체 삭제" 같은 글자 버튼, 경고 글자 | #FF8A7A | #B3412F |
+| `warnBg` / `warnText` | 얼굴 미인식·녹화 안내 | #3A3016 / #F5D48A | #FFF3D6 / #7A4B00 |
+| `overlay` | 모달 딤 | rgba(0, 0, 0, 0.6) | rgba(22, 22, 26, 0.4) |
+| `chartGrid` | 차트 격자선 | #3A3A3F | #D9DCD3 |
+| `habit.chinRest` / `nailBiting` / `lipBiting` | 습관 색(차트 막대, 점) | #F2B84B / #6FA0F0 / #F07A93 | #B7791F / #3D6DB8 / #B8475F |
+
+- **연두 글자 금지(라이트)**: CSS에서 `color: var(--accent)`를 쓰지 않는다(글자 강조는 늘 `--accent-text`). 다크에서는 `accentText`가 연두라 결과적으로 키트처럼 연두 숫자가 된다.
+- **선택 상태는 색 면만으로 나타내지 않는다**: 선택된 세그먼트·칩은 `accent` 면 + `accentBorder` 테두리(또는 굵은 글자)를 함께 쓴다. 라이트에서 연두 면은 흰 카드와 대비가 낮기 때문이다(NFR-22의 3:1은 `accentBorder`가 맡는다).
+- 포커스: `:focus-visible`에 `accentBorder` 2 DIP 외곽선. 마우스 클릭에는 보이지 않는다.
+
+**대비 (A, NFR-22)**: `contrastRatio(a, b)`(`theme.ts`, WCAG 상대 휘도 공식, `#RRGGBB`만)로 unit 테스트한다. 두 테마 모두:
+- 4.5 이상: `text`/`bg`, `text`/`surface`, `text`/`surface2`, `textMuted`/`surface`, `textMuted`/`surface2`, `accentText`/`bg`, `accentText`/`surface`, `onAccent`/`accent`, `onDanger`/`danger`, `dangerText`/`surface`, `warnText`/`warnBg`
+- 3 이상: `accentBorder`/`bg`, `accentBorder`/`surface`, 습관 색 3개 각각/`surface`
+- 라이트: `accentText` ≠ `accent`, `contrastRatio(accent, surface)` < 3(연두가 흰 바탕 글자로는 못 쓴다는 것을 테스트로 남김)
+
+**모션 (B, DEC-062)**: 값은 `theme.ts`의 `dashboardMotion` 한 곳. 루트 인라인 style의 CSS 변수(`--motion-segment` 등, ms 단위 문자열)로 넣고 CSS는 변수만 쓴다. JS 타이머(토스트)도 같은 객체를 읽는다.
+
+| 이름 | 값 | easing | 쓰임 | 구분 |
+|---|---|---|---|---|
+| `segmentMs` | 350 | ease-in-out | 세그먼트 선택 배경(thumb)이 옆으로 이동. 칸 너비가 같은 세그먼트에서 `transform: translateX(칸 번호 × 100%)` | B1 |
+| `modalMs` / `modalRiseDip` | 300 / 12 | ease-out | 모달: 딤 페이드 + 카드가 12 DIP 아래에서 올라오며 페이드인. 닫힘은 모션 없이 바로 | B2 |
+| `toastInMs` / `toastHoldMs` / `toastOutMs` | 350 / 2000 / 250 | ease-out / – / ease-in | 토스트: 아래에서 올라옴 → 유지 → 페이드아웃 후 제거. 키트는 유지 1.4s지만 한국어 문장을 읽을 시간으로 2s(가벼운 수정 대상) | B3 |
+| `fastMs` | 200 | ease-out | 칩 채움·체크, 버튼 hover 색 전환 | B4 |
+| `badgePopMs` / `badgePopScale` | 200 / 1.08 | ease-out | 오늘 현황 숫자가 바뀔 때 살짝 커졌다 돌아옴(같은 값으로 다시 그릴 때는 안 함) | B5 |
+| `accordionMs` | 350 | ease-in-out | 아코디언 펼침 + 아이콘 45° 회전 | B6 |
+
+- **reduced motion (A)**: `matchMedia('(prefers-reduced-motion: reduce)')`를 구독해 루트 `data-motion="reduce|full"`. `reduce`면 `themeStyle`이 모든 `--motion-*` 값을 `0ms`로 넣는다. CSS에도 안전장치로 `@media (prefers-reduced-motion: reduce)`에서 대시보드 루트 아래 transition·animation을 끈다. 토스트는 reduce에서도 보였다가 유지 시간 뒤 사라진다(움직임만 없음).
+- 토스트·모달의 열림/닫힘은 React 상태와 타이머로 정하고 `transitionend`/`animationend`에 기대지 않는다(0ms면 이벤트가 오지 않을 수 있다).
+- 테마를 바꿀 때 색 전환 애니메이션은 넣지 않는다(바로 바뀜).
+
+**모달 (B2)**: `ClearRecords.tsx`
+- "기록 전체 삭제"(`records-clear`) → `<dialog data-testid="records-clear-dialog">`를 `showModal()`로 연다. 안: 제목(`reportText.clear`), 설명(`reportText.clearConfirm`), `records-clear-cancel`(처음 포커스, 안전한 쪽), `records-clear-confirm`(`danger`).
+- Esc(`cancel` 이벤트)와 취소는 닫고 아무것도 지우지 않는다. 배경 클릭으로는 닫지 않는다. 처리 중(busy)에는 두 버튼 비활성.
+- 확인 성공 → 닫고 `data-cleared="true"`(지금 규칙 그대로, 다음 `records-clear` 클릭 때 false) → 토스트(B3). 실패는 지금처럼 콘솔 로그, 모달은 열린 채.
+- B2를 하지 않으면 지금의 인라인 확인을 테마 색만 입혀 둔다.
+
+**토스트 (B3)**: `Toast.tsx`
+- `data-testid="toast"`, `role="status"`, 화면 아래 가운데 `position: fixed`, **`pointer-events: none`**(아래 버튼 클릭을 막지 않는다. e2e가 바로 다음 버튼을 누른다).
+- 지금 쓰는 곳은 기록 삭제 완료(`reportText.cleared`) 하나. 떠 있는 동안 새 토스트가 오면 내용을 바꾸고 유지 시간을 다시 센다. 사라지면 요소를 제거한다.
+- 지금의 인라인 `.clear-done` 문구는 토스트로 옮긴다(B3를 하지 않으면 그대로 둔다).
+
+**DOM (A, 테스트가 기다리는 속성)**
+- 대시보드 루트: `DashboardContent`가 맨 바깥에 `<div className="dash" data-testid="dashboard-root" data-theme="dark|light" data-theme-pref="system|dark|light" data-motion="full|reduce">`를 그린다. 대시보드 창과 하네스 모두 이 요소가 있다.
+- `DashboardContent`는 선택 prop `title`(있으면 헤더에 h1)과 `footer`(기록 관리 줄 옆에 붙일 요소)를 받는다. `DashboardApp`은 `title={appTitle}`, `footer`로 녹화 도구 버튼을 넘긴다. 하네스는 넘기지 않는다(하네스에 h1이 둘 생기지 않게). 대시보드 창의 h1은 지금처럼 하나이고 글자는 `appTitle`이다.
+- 테마 세그먼트: `role="radiogroup"`(`aria-label` = `themeText.label`) `data-testid="theme-control"` `data-theme-pref`. 버튼 3개 `role="radio"` `aria-checked` `data-testid="theme-option-system|dark|light"`.
+- 리포트 기간 세그먼트: 지금 `role="tablist"`/`role="tab"`/`aria-selected`/`data-testid="report-tab-today|7d"`를 그대로 둔다. B1의 이동 배경은 `data-testid="report-range-thumb"`(장식, `aria-hidden`).
+- 문구는 모두 `advice.ts`: 새로 `themeText = { label: '화면 테마', system: '시스템', dark: '다크', light: '라이트' }`. 모달·토스트는 기존 `reportText.clear`·`clearConfirm`·`clearYes`·`clearNo`·`cleared`를 쓴다.
+
+**유지 목록 (e2e가 기대는 것, 바꾸지 않는다)**
+| 어디 | 지킬 것 |
+|---|---|
+| 대시보드 창 | `main[data-testid="dashboard"]`, h1 하나(글자 `appTitle`) |
+| 상태 | `status-bar`의 `data-session-state`·`data-provider-status`·`data-fps`·`data-recorder-camera`·`data-recorder-stopped`. `session-start`/`session-stop`(둘 중 하나만 그림, 비활성 규칙 그대로). `dev-mode-switch`(개발 실행에서만, 클릭 가능한 체크박스, `data-dev-mode`). `open-recorder`(devMode에서만). `recorder-blocks-start`·`recorder-stopped`·`face-notice`(`hidden` 규칙, `data-face-notice`) |
+| 감지 모드 | `detection-mode`의 `data-mode`, `mode-all`·`mode-selected`(라디오 `.check()`), `habit-check-<habit>`(체크박스 `.check()`/`.uncheck()`, 보이고 가려지지 않음), `select-hint`(선택 0개일 때만 존재) |
+| 오늘 현황 | `today-<habit>`의 `data-count`·`data-detecting` |
+| 리포트 | `report`의 `data-range`·`data-total`, `report-tab-today`·`report-tab-7d`(클릭), `report-<habit>`의 `data-count`·`data-total-ms`·`data-avg-ms`, `chart-count`·`chart-total`·`chart-avg`, `chart-hourly`(안에 보이는 `svg`), `session-list`·`session-item`(`data-count`)·`chart-session` |
+| 해결 방법 | `advice`의 `data-range`·`data-state`·`data-count`, 글자 `adviceText.noHabits`, `advice-<habit>`의 `data-personalized`, `advice-general`의 `li` 글자, `advice-more` 글자, `advice-custom`, `disclaimer`(보이고 글자 `disclaimer`). 위치: `advice-<habit>` 상자 위 ≥ `report` 상자 아래, `disclaimer` 위 ≥ 항목 상자 아래 |
+| 기록 삭제 | `clear-records`의 `data-cleared`, `records-clear`·`records-clear-confirm`·`records-clear-cancel`(클릭) |
+| 하네스 | `main[data-testid="harness"]`, body `data-*` 전부, 펫 DOM(`pet-view` 등)은 대시보드 루트 밖이고 테마를 입지 않는다 |
+- 떠 있는 요소(토스트, 닫힌 모달)는 위 요소의 클릭을 가리면 안 된다.
+
+**알려진 한계 (task-08)**
+- 창 제목 표시줄(Windows 기본 테두리)은 OS 앱 모드 색을 따른다. 앱 테마를 OS와 다르게 고르면 제목 표시줄만 다른 색이다(DEC-061).
+- 대시보드 창을 열 때 설정을 읽기 전 첫 그림은 system 기준이라, 저장값이 OS와 다르면 아주 잠깐 반대 색이 보일 수 있다. 창 바탕색도 아직 흰색 기본값이다. 줄이려면 B7: 메인이 대시보드 창을 만들 때 저장된 theme(system이면 `nativeTheme.shouldUseDarkColors`, 읽기만)로 `backgroundColor`를 `bg` 토큰 값으로 준다(`theme.ts`의 토큰을 import, 메인은 DOM 없음).
 
 ### 8.4 좌표 녹화 도구 창 (개발 모드, `src/dev/recorder`)
 - 대시보드의 녹화 도구 버튼(devMode 켬)으로 연다. 자기 창에서 웹캠과 Face·Hand 모델을 따로 열고 4.1 루프로 좌표를 받아 9장 형식으로 저장한다. 판정 표시는 8.1 "판정 상태 (개발)".
@@ -944,6 +1087,22 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 
 - 맞춤 제안이 실제 화면에 뜨는 경우(감지 10분 이상)는 e2e로 확인하지 않는다(unit에서만). 사용자 검수 항목이다.
 
+### 11.4 task-08 대시보드 디자인·테마 테스트
+판정 로직은 바뀌지 않으므로 혼동 행렬은 대상이 아니다(reviewer의 unit 전체 실행에 들어 있는 혼동 행렬 결과가 이전과 같으면 된다). e2e는 기존 파일에 테스트를 더하고, Electron smoke는 **새 테스트를 만들지 않고** 기존 테스트에 몇 줄만 더한다(WORKFLOW 7). sleep 금지.
+
+| 근거 | 종류 | 확인 내용 |
+|---|---|---|
+| DEC-061 | unit (`tests/unit/segments.test.ts`의 `settings` describe, 저장 왕복은 `tests/unit/store.test.ts`) | `defaultSettings().theme === 'system'`. theme 없는 version 1 파일 → `'system'`. `mergeSettings`: `'dark'`·`'light'`·`'system'` 반영, `'blue'`·숫자·null은 무시(이전 값 유지). store 쓰기 → 새 store 읽기에서 `'dark'` 유지. 테마만 바꾸는 `setSettings`는 세션 구간을 늘리지 않는다 |
+| DEC-061 | unit (`tests/unit/theme.test.ts`) | `resolveTheme` 6가지(pref 3 × systemDark 2). `contrastRatio('#000000', '#FFFFFF')` = 21, 같은 색 = 1. 8.3.1 대비 표의 쌍 전부(두 테마). 라이트 `accentText` ≠ `accent`. `themeStyle`: 모든 토큰이 `--` 변수로 나오고, reduce면 `--motion-*`가 모두 `0ms` |
+| FR-22 | e2e 하네스 | `page.emulateMedia({ colorScheme: 'dark' })` → `?mock=synthetic/chinrest&fast=1` → `dashboard-root` `data-theme-pref="system"`·`data-theme="dark"` → `emulateMedia({ colorScheme: 'light' })` → `data-theme="light"`(시스템 따라감) → `theme-option-dark` 클릭 → `data-theme="dark"`, `data-theme-pref="dark"`, `theme-option-dark` `aria-checked="true"` → 루트 계산된 `background-color`가 `themeTokens.dark.bg`와 같음 → `theme-option-light` → `data-theme="light"`, 배경이 `themeTokens.light.bg`. 하네스 메모리 api는 새로고침하면 처음으로 돌아가므로 저장 유지는 Electron에서 확인 |
+| NFR-22 | e2e 하네스 | `emulateMedia({ reducedMotion: 'reduce' })` → `data-motion="reduce"`, 루트의 `--motion-segment` 계산값 `0ms`(B1을 했으면 `report-range-thumb`의 `transition-duration`이 `0s`) → `no-preference`로 바꾸면 `data-motion="full"`(B1이면 `0.35s`) |
+| B2·B3 (했을 때) | e2e 하네스 | 기존 "펫 말풍선·리포트" 테스트의 삭제 흐름이 모달로 그대로 통과. 새로: `records-clear` → `records-clear-dialog` 보임 → Esc → 닫힘, `data-cleared="false"`, 기록 그대로 → 다시 열어 확인 → `toast` 보이고 글자 `reportText.cleared` → 토스트가 사라짐(요소 0개, 기본 expect 대기 안) |
+| FR-22 저장 | e2e Electron (기존 "1차 실행"에 추가) | 대시보드에서 `theme-option-dark` 클릭 → `readSettings()?.theme`가 `'dark'`가 될 때까지 poll, `dashboard-root` `data-theme="dark"` |
+| FR-22 저장 | e2e Electron (기존 "펫 클릭 → 대시보드 열림"에 추가) | 2차 실행에서 펫 클릭으로 연 대시보드의 `dashboard-root`가 `data-theme="dark"`·`data-theme-pref="dark"` |
+| 회귀 | e2e 전체 | 8.3.1 유지 목록의 기존 테스트 전부 그대로 통과(테스트 수정 없이. B2로 삭제 흐름이 바뀌어도 testid가 같으므로 고치지 않는다) |
+
+- 사용자 검수(눈으로): 두 테마의 색감·배치, 라이트에서 글자 대비, 세그먼트·모달·토스트 모션 속도, Windows 설정 > 접근성 > 시각 효과 > "애니메이션 효과" 끔에서 모션이 멈추는지, 제목 표시줄 색 차이(알려진 한계).
+
 ---
 
 ## 12. FR → task 매핑
@@ -957,3 +1116,6 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 | 05 세션·저장·모드 | FR-01, FR-03, FR-14, FR-19 | NFR-02, NFR-19 |
 | 06 펫·대시보드 | FR-08, FR-09~13, FR-15, FR-16 | NFR-10~14, 18, 21 |
 | 07 제안·마무리 | FR-17, FR-18 | NFR-15~17 |
+| 08 대시보드 디자인·다크 모드 | FR-22 (FR-01~03, 08, 15~19 화면 재배치, 기능 그대로) | NFR-22 |
+| 09 시스템 트레이 (예정) | – | – |
+| 10 Windows 설치 파일 (예정) | – | – |
