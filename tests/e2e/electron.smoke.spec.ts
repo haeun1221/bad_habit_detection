@@ -194,7 +194,9 @@ test('1차 실행 (task-05): 첫 실행 대시보드 자동 열림 → 선택 �
   await expect(status).toHaveAttribute('data-session-state', 'running', { timeout: MODEL_LOAD_TIMEOUT_MS });
   expect(cspViolations).toEqual([]);
   // 대시보드 리포트·오늘 현황이 CSP 아래에서 그려진다 (Recharts 인라인 스타일)
+  await dashboard.getByTestId('open-report').click();
   await expect(dashboard.getByTestId('chart-hourly').locator('svg').first()).toBeVisible();
+  await dashboard.getByTestId('back-home').click();
   await expect(dashboard.getByTestId('today-chinRest')).toHaveAttribute('data-count', '0');
   await expect(detector.locator('body')).toHaveAttribute('data-camera', 'on');
   await expect.poll(() => readSessions().length).toBe(1);

@@ -12,6 +12,8 @@ export interface ThemeTokens {
   bg: string;
   /** 카드 */
   surface: string;
+  /** 기본 화면 칸(Cell) 배경 (Figma Cover color/card). 칸에는 테두리가 없다 */
+  card: string;
   /** 카드 안 요소(표 머리, 세그먼트 트랙, 칩, 세션 칩, 모달 카드) */
   surface2: string;
   /** 카드 테두리(2.5px), 모달 카드 테두리, 차트 축 (카드 안 요소에는 테두리를 쓰지 않는다) */
@@ -52,6 +54,7 @@ export const themeTokens: Record<ThemeName, ThemeTokens> = {
   dark: {
     bg: '#111113',
     surface: '#232327',
+    card: '#1C1C1F',
     surface2: '#3A3A42',
     border: '#4C4C55',
     text: '#FAFAFA',
@@ -68,11 +71,14 @@ export const themeTokens: Record<ThemeName, ThemeTokens> = {
     warnText: '#F5D48A',
     overlay: 'rgba(0, 0, 0, 0.55)',
     chartGrid: '#4C4C55',
-    habit: { chinRest: '#F2B84B', nailBiting: '#6FA0F0', lipBiting: '#F07A93' },
+    // 연두(#CCF074, 색상각 약 78°)와 어울리게 초록 쪽에서 파랑·보라로 이어지는 민트(158°)·하늘(209°)·라일락(259°).
+    // 연두는 선택·활성 표시라 습관 색으로 쓰지 않는다. 세 색은 색상각이 45° 넘게 떨어지고 밝기도 다르다(민트 > 라일락 > 하늘)
+    habit: { chinRest: '#86E5C2', nailBiting: '#4A9BE6', lipBiting: '#C3A8FF' },
   },
   light: {
     bg: '#F4F6EC',
     surface: '#FFFFFF',
+    card: '#FFFFFF',
     surface2: '#EDF1E0',
     border: '#DDE2CF',
     text: '#15210A',
@@ -89,7 +95,8 @@ export const themeTokens: Record<ThemeName, ThemeTokens> = {
     warnText: '#6E4A00',
     overlay: 'rgba(21, 33, 10, 0.55)',
     chartGrid: '#D3D9C2',
-    habit: { chinRest: '#B7791F', nailBiting: '#3D6DB8', lipBiting: '#B8475F' },
+    // 다크와 같은 색상 계열을 흰 카드 위 3:1 이상이 되게 어둡게
+    habit: { chinRest: '#1A7F60', nailBiting: '#2563B0', lipBiting: '#A06CE0' },
   },
 };
 
@@ -139,7 +146,56 @@ export const dashboardSpacing = {
   pillPadX: 12,
   /** 모달 카드 안 패딩·요소 간격 (키트 14~16) */
   modal: 16,
+  // ---- 기본 화면 (Figma Cover 실측 × 약 0.5, docs/design/dashboard-reference.md "Cover 레이아웃 실측") ----
+  /** 페이지 왼쪽 패딩 (Cover 120) */
+  homePadLeft: 60,
+  /** 페이지 오른쪽 패딩 (Cover 100) */
+  homePadRight: 50,
+  /** 두 열 사이 (Cover 80) */
+  homeColumnGap: 40,
+  /** 왼쪽 열 요소 사이 (Cover 28) */
+  homeCopyGap: 14,
+  /** 왼쪽 열이 이보다 좁아지면 두 열이 세로로 쌓인다 */
+  homeCopyMin: 240,
+  /** 오른쪽 칸 그리드가 이보다 좁아지면 두 열이 세로로 쌓인다 */
+  homeGridMin: 320,
+  /** 연두 태그 패딩 상하 / 좌우 (Cover 8 / 18 비율, 글자 12에 맞춤) */
+  tagPadY: 5,
+  tagPadX: 11,
+  /** 칸 사이 (Cover 14 × 0.5 → 4 단위) */
+  cellGap: 8,
+  /** 칸 안 세로 간격 (Cover 10) */
+  cellInner: 10,
+  /** 칸 안쪽 패딩 */
+  cellPad: 16,
+  /** 칸 라벨 안 간격 (Cover 6) */
+  labelGap: 6,
 } as const;
+
+/**
+ * 기본 화면에서 창 폭을 따라 비율대로 줄어드는 값. 앱 창 기준 폭(960 DIP)에서 최대값이고,
+ * 좁아지면 같은 비율(vw)로 줄다가 minScale에서 멈춘다. themeStyle이 `--fluid-<kebab>`으로 내보낸다.
+ */
+export const dashboardHome = {
+  /** 앱 대시보드 창 기준 폭 (DIP) */
+  designWidthDip: 960,
+  /** 가장 작게 줄었을 때 비율 */
+  minScale: 0.5,
+  /** 큰 제목 글자 크기 (Cover 92 × 0.5, 굵기 800) */
+  titleSizeDip: 46,
+  /** 큰 제목 행간 (Cover 118%) */
+  titleLineHeight: 1.18,
+  /** 창 폭을 따라 줄어드는 dashboardSpacing 키 */
+  fluidSpacing: ['homePadLeft', 'homePadRight', 'homeColumnGap'] as const,
+} as const;
+
+const PERCENT = 100;
+const VW_DIGITS = 4;
+/** 창 폭을 따라 줄어드는 길이: clamp(최소, vw, 최대) */
+export function fluidDip(value: number, home: typeof dashboardHome = dashboardHome): string {
+  const vw = Number(((value / home.designWidthDip) * PERCENT).toFixed(VW_DIGITS));
+  return `clamp(${value * home.minScale}px, ${vw}vw, ${value}px)`;
+}
 
 /** 모션 값 (SPEC 8.3.1 모션 표, B1~B3만. ms, 거리는 DIP) */
 export const dashboardMotion = {
@@ -154,6 +210,9 @@ export const dashboardMotion = {
   toastOutMs: 250,
   /** 토스트가 올라오는 거리 (DIP) */
   toastRiseDip: 16,
+  /** 기본 화면 ↔ 리포트 화면 전환: 새 화면이 아래에서 올라오며 페이드인 */
+  viewMs: 200,
+  viewRiseDip: 8,
 } as const;
 
 export type DashboardMotion = { readonly [K in keyof typeof dashboardMotion]: number };
@@ -161,7 +220,7 @@ export type DashboardMotion = { readonly [K in keyof typeof dashboardMotion]: nu
 /** 실제로 쓰는 모션 값. reduce면 움직임 시간만 0이고, 토스트 유지 시간과 거리는 그대로(보였다가 사라지는 것은 같다) */
 export function motionFor(reduced: boolean, motion: DashboardMotion = dashboardMotion): DashboardMotion {
   if (!reduced) return motion;
-  return { ...motion, segmentMs: 0, modalMs: 0, toastInMs: 0, toastOutMs: 0 };
+  return { ...motion, segmentMs: 0, modalMs: 0, toastInMs: 0, toastOutMs: 0, viewMs: 0 };
 }
 
 /** 'system'(아직 고르지 않음)이면 OS 다크 여부를 따르고, 고른 값('dark'/'light')이면 그대로 */
@@ -211,7 +270,8 @@ const dip = (v: number) => `${v}px`;
 /**
  * 토큰·모션 → 루트 인라인 style의 CSS 변수. 색은 `--<kebab 이름>`(습관은 `--habit-<kebab>`),
  * 모션 시간은 `--motion-*`(ms, reduce면 모두 0ms), 거리는 `--modal-rise`·`--toast-rise`·`--toast-bottom`,
- * 간격은 `--space-<kebab>`(dashboardSpacing).
+ * 간격은 `--space-<kebab>`(dashboardSpacing), 기본 화면에서 창 폭을 따라 줄어드는 값은 `--fluid-<kebab>`·`--home-title-*`,
+ * 화면 전환은 `--motion-view`·`--view-rise`.
  */
 export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced: boolean): Record<string, string> {
   const style: Record<string, string> = {};
@@ -224,10 +284,15 @@ export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced
   style['--motion-modal'] = ms(m.modalMs);
   style['--motion-toast-in'] = ms(m.toastInMs);
   style['--motion-toast-out'] = ms(m.toastOutMs);
+  style['--motion-view'] = ms(m.viewMs);
+  style['--view-rise'] = dip(m.viewRiseDip);
   style['--modal-rise'] = dip(m.modalRiseDip);
   style['--toast-rise'] = dip(m.toastRiseDip);
   style['--toast-bottom'] = dip(dashboardShape.toastBottomDip);
   for (const [name, value] of Object.entries(dashboardSpacing)) style[`--space-${kebab(name)}`] = dip(value);
+  for (const name of dashboardHome.fluidSpacing) style[`--fluid-${kebab(name)}`] = fluidDip(dashboardSpacing[name]);
+  style['--home-title-size'] = fluidDip(dashboardHome.titleSizeDip);
+  style['--home-title-line-height'] = String(dashboardHome.titleLineHeight);
   return style;
 }
 

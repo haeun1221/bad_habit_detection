@@ -5,7 +5,9 @@
 // task-06 검수 반영(DEC-051): 개발 실행(api.devBuild)일 때만 상태 바에 "개발 모드" 스위치. data-testid=dev-mode-switch, data-dev-mode=on|off.
 // lesson 007(DEC-055): 녹화 도구가 카메라를 쓰는 동안 시작 버튼을 막고 이유 1줄, 녹화 도구가 감지를 멈췄으면 1줄(카메라가 꺼지면 지움).
 //   상태 바 data-recorder-camera=in-use|off, data-recorder-stopped=true|false. 안내 data-testid=recorder-stopped, recorder-blocks-start.
-// task-08(SPEC 8.3.1): 모양만 바뀜. 상태 바·감지 모드는 카드(card), 모델 상태는 알약(status-pill), 선택 감지 습관은 칩(chip, 진짜 체크박스를 보이게).
+// task-08(SPEC 8.3.1): 모양만 바뀜. 모델 상태는 알약(status-pill), 선택 감지 습관은 칩(chip, 진짜 체크박스를 보이게).
+// 기본 화면 분리: 상태·버튼(StatusBlock)은 왼쪽 열 설명 아래, 감지 모드(ModeCell)는 오른쪽 칸 그리드에 따로 놓는다.
+//   두 조각이 같은 설정·세션 상태를 쓰므로 useSessionControls 한 번의 결과를 둘에 넘긴다(기능·DOM 속성은 그대로).
 import { useEffect, useRef, useState } from 'react';
 import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
@@ -40,7 +42,10 @@ function DevModeSwitch({ api }: { api: Api }) {
   );
 }
 
-export function SessionControls({ api }: { api: Api }) {
+export type SessionControlsState = ReturnType<typeof useSessionControls>;
+
+/** 상태 바·감지 모드가 함께 쓰는 설정·세션 상태와 동작 */
+export function useSessionControls(api: Api) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [state, setState] = useState<SessionStatePayload>(INITIAL_STATE);
   const [busy, setBusy] = useState(false);
@@ -105,99 +110,109 @@ export function SessionControls({ api }: { api: Api }) {
     void api.session.stop().finally(() => setBusy(false));
   };
 
-  return (
-    <>
-      <section
-        className="card status-bar"
-        data-testid="status-bar"
-        aria-label={t.statusHeading}
-        data-session-state={state.state}
-        data-provider-status={state.providerStatus ?? ''}
-        data-fps={state.fps.toFixed(FPS_DIGITS)}
-        data-recorder-camera={recorder.inUse ? 'in-use' : 'off'}
-        data-recorder-stopped={String(recorder.stoppedSession)}
-      >
-        <span className="status-model status-pill" data-testid="model-status">
-          {t.modelLabel}: {modelStatusLabel(state)}
-        </span>
-        <span className="status-fps" data-testid="fps">
-          {t.fps(state.fps)}
-        </span>
-        {active ? (
-          <button type="button" className="session-button stop" data-testid="session-stop" disabled={busy} onClick={onStop}>
-            {t.stop}
-          </button>
-        ) : (
-          <button type="button" className="session-button start" data-testid="session-start" disabled={busy || !startable} onClick={onStart}>
-            {t.start}
-          </button>
-        )}
-        <span className="status-hint">{t.cameraHint}</span>
-        {api.devBuild && <DevModeSwitch api={api} />}
-        <p className="recorder-notice" data-testid="recorder-stopped" role="status" hidden={!recorder.stoppedSession}>
-          {recorder.stoppedSession ? t.recorderStoppedSession : ''}
-        </p>
-        <p className="recorder-notice" data-testid="recorder-blocks-start" role="status" hidden={!recorder.inUse}>
-          {recorder.inUse ? t.recorderBlocksStart : ''}
-        </p>
-        <p className="face-notice" data-testid="face-notice" data-face-notice={active && notice ? notice : ''} role="status" hidden={!active || !notice}>
-          {active && notice ? faceNoticeText[notice] : ''}
-        </p>
-      </section>
+  return { api, settings, state, busy, notice, recorder, active, startable, selectedMode, selected, noneSelected, update, toggleHabit, onStart, onStop };
+}
 
-      <section className="card mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
-        <h2>{t.modeHeading}</h2>
-        <div className="mode-options" role="radiogroup" aria-label={t.modeHeading}>
-          <label>
-            <input
-              type="radio"
-              name="detection-mode"
-              data-testid="mode-all"
-              checked={settings?.detectionMode === 'all'}
-              disabled={!settings}
-              onChange={() => update({ detectionMode: 'all' })}
-            />
-            {t.modeAll}
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="detection-mode"
-              data-testid="mode-selected"
-              checked={selectedMode}
-              // 세션 중에는 감지 습관이 0개가 되는 변경을 막는다 (DEC-023)
-              disabled={!settings || (active && selected.length === 0)}
-              onChange={() => update({ detectionMode: 'selected' })}
-            />
-            {t.modeSelected}
-          </label>
+/** 상태 바: 모델 상태 알약, fps, 감지 시작/정지, 안내 줄, 개발 모드 스위치 */
+export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
+  const { api, state, busy, notice, recorder, active, startable, onStart, onStop } = ctl;
+  return (
+    <section
+      className="status-bar"
+      data-testid="status-bar"
+      aria-label={t.statusHeading}
+      data-session-state={state.state}
+      data-provider-status={state.providerStatus ?? ''}
+      data-fps={state.fps.toFixed(FPS_DIGITS)}
+      data-recorder-camera={recorder.inUse ? 'in-use' : 'off'}
+      data-recorder-stopped={String(recorder.stoppedSession)}
+    >
+      <span className="status-model status-pill" data-testid="model-status">
+        {t.modelLabel}: {modelStatusLabel(state)}
+      </span>
+      <span className="status-fps" data-testid="fps">
+        {t.fps(state.fps)}
+      </span>
+      {active ? (
+        <button type="button" className="session-button stop" data-testid="session-stop" disabled={busy} onClick={onStop}>
+          {t.stop}
+        </button>
+      ) : (
+        <button type="button" className="session-button start" data-testid="session-start" disabled={busy || !startable} onClick={onStart}>
+          {t.start}
+        </button>
+      )}
+      <span className="status-hint">{t.cameraHint}</span>
+      {api.devBuild && <DevModeSwitch api={api} />}
+      <p className="recorder-notice" data-testid="recorder-stopped" role="status" hidden={!recorder.stoppedSession}>
+        {recorder.stoppedSession ? t.recorderStoppedSession : ''}
+      </p>
+      <p className="recorder-notice" data-testid="recorder-blocks-start" role="status" hidden={!recorder.inUse}>
+        {recorder.inUse ? t.recorderBlocksStart : ''}
+      </p>
+      <p className="face-notice" data-testid="face-notice" data-face-notice={active && notice ? notice : ''} role="status" hidden={!active || !notice}>
+        {active && notice ? faceNoticeText[notice] : ''}
+      </p>
+    </section>
+  );
+}
+
+/** 감지 모드 칸: 전체/선택, 선택 습관 칩 */
+export function ModeCell({ ctl }: { ctl: SessionControlsState }) {
+  const { settings, active, selectedMode, selected, noneSelected, update, toggleHabit } = ctl;
+  return (
+    <section className="cell mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
+      <h2 className="cell-label">{t.modeHeading}</h2>
+      <div className="mode-options" role="radiogroup" aria-label={t.modeHeading}>
+        <label>
+          <input
+            type="radio"
+            name="detection-mode"
+            data-testid="mode-all"
+            checked={settings?.detectionMode === 'all'}
+            disabled={!settings}
+            onChange={() => update({ detectionMode: 'all' })}
+          />
+          {t.modeAll}
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="detection-mode"
+            data-testid="mode-selected"
+            checked={selectedMode}
+            // 세션 중에는 감지 습관이 0개가 되는 변경을 막는다 (DEC-023)
+            disabled={!settings || (active && selected.length === 0)}
+            onChange={() => update({ detectionMode: 'selected' })}
+          />
+          {t.modeSelected}
+        </label>
+      </div>
+      {selectedMode && (
+        <div className="mode-habits">
+          {HABITS.map((habit) => {
+            const checked = selected.includes(habit);
+            return (
+              <label key={habit} className={`chip${checked ? ' selected' : ''}`}>
+                <input
+                  type="checkbox"
+                  data-testid={`habit-check-${habit}`}
+                  checked={checked}
+                  disabled={active && checked && selected.length === 1}
+                  onChange={(e) => toggleHabit(habit, e.target.checked)}
+                />
+                {habitName[habit]}
+              </label>
+            );
+          })}
         </div>
-        {selectedMode && (
-          <div className="mode-habits">
-            {HABITS.map((habit) => {
-              const checked = selected.includes(habit);
-              return (
-                <label key={habit} className={`chip${checked ? ' selected' : ''}`}>
-                  <input
-                    type="checkbox"
-                    data-testid={`habit-check-${habit}`}
-                    checked={checked}
-                    disabled={active && checked && selected.length === 1}
-                    onChange={(e) => toggleHabit(habit, e.target.checked)}
-                  />
-                  {habitName[habit]}
-                </label>
-              );
-            })}
-          </div>
-        )}
-        {noneSelected && (
-          <p className="mode-warning" role="alert" data-testid="select-hint">
-            {t.selectAtLeastOne}
-          </p>
-        )}
-        <p className="mode-hint">{t.modeChangeHint}</p>
-      </section>
-    </>
+      )}
+      {noneSelected && (
+        <p className="mode-warning" role="alert" data-testid="select-hint">
+          {t.selectAtLeastOne}
+        </p>
+      )}
+      <p className="mode-hint">{t.modeChangeHint}</p>
+    </section>
   );
 }

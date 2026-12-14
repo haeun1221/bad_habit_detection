@@ -69,3 +69,4 @@
 | 2026-12-14 | task-08 검수 반영: Figma 실측 토큰·라이트 재구성·시스템 칸 삭제·토스트 값 이동 (가벼운 수정) | 가벼운 수정 | 12:40 | 12:56 | 약 16분 | Figma 실측(Chrome) 약 8분, generator 4분. theme unit 50, typecheck·lint, 전체 e2e 23/23 |
 | 2026-12-14 | task-08 검수: Pretendard 글꼴 번들(DEC-063, 사용자 승인 의존성) | 가벼운 수정 | 14:09 | 14:17 | 약 8분 | harness 글꼴 e2e 추가, typecheck·lint, 전체 e2e 24/24 |
 | 2026-12-14 | task-08 검수: 간격 단위·안쪽 테두리 제거·◼ 기호·오늘 현황 이름 색·버튼 굵기(+ 버튼 굵기 선택자 버그, 시간대 차트 넘침) | 가벼운 수정 | 14:19 | 14:30 | 약 11분 | theme unit 51, typecheck·lint, 하네스 e2e 17/17 (수정 후 재실행) |
+| 2026-12-14 | task-08 검수: 기본/리포트 두 화면, Cover 레이아웃, 습관 색 연두 조화 (DEC-064) | 검수 반영 | 14:36 | 15:35 | 약 60분 | Figma Cover 실측 약 6분, generator 13분(사용자 대기 포함). theme unit 64, typecheck·lint, 전체 e2e 25/25 |

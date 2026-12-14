@@ -155,6 +155,25 @@ export const reportText = {
   cleared: '기록을 모두 지웠어요',
 };
 
+/**
+ * 대시보드 두 화면 (기본 화면 = Figma Cover 레이아웃, 리포트 화면). 기본 화면 큰 제목은 두 줄이고 두 번째 줄(titleAccent)만 연두.
+ * 두 줄을 공백으로 이으면 appTitle과 같다(창 제목·e2e h1 확인).
+ */
+export const homeText = {
+  /** 제목 위 연두 알약 태그 */
+  tag: '기기 안에서만 감지',
+  titleLead: '나쁜 습관',
+  titleAccent: '교정기',
+  /** 제목 아래 설명 두 줄 */
+  description: ['웹캠으로 턱 괴기·손톱·입술 습관을 알아채고', '펫이 말풍선으로 살짝 알려 줘요.'],
+  /** 기본 화면 → 리포트 화면 */
+  openReport: '리포트 보기',
+  /** 리포트 화면 → 기본 화면 */
+  backHome: '← 기본 화면',
+  /** 리포트 화면 제목 */
+  reportTitle: '리포트와 해결 방법',
+};
+
 /** 대시보드 테마 선택 세그먼트 (SPEC 8.3.1, FR-22, DEC-061, task-08) */
 export const themeText = {
   label: '화면 테마',

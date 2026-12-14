@@ -1,6 +1,6 @@
 // 대시보드 테마 (SPEC 8.3.1, 11.4, FR-22, NFR-22, DEC-061, task-08): resolveTheme, WCAG 대비, CSS 변수.
 import { describe, expect, it } from 'vitest';
-import { chartColors, contrastRatio, dashboardMotion, dashboardShape, dashboardSpacing, motionFor, resolveTheme, themeStyle, themeTokens, type ThemeName, type ThemeTokens } from '../../src/windows/dashboard/theme';
+import { chartColors, contrastRatio, dashboardHome, dashboardMotion, dashboardShape, dashboardSpacing, fluidDip, motionFor, resolveTheme, themeStyle, themeTokens, type ThemeName, type ThemeTokens } from '../../src/windows/dashboard/theme';
 import type { ThemePreference } from '../../src/shared/types';
 
 const THEMES: ThemeName[] = ['dark', 'light'];
@@ -8,6 +8,18 @@ const AA_TEXT = 4.5;
 const AA_UI = 3;
 
 type ColorKey = Exclude<keyof ThemeTokens, 'habit'>;
+
+const MIN_HUE_GAP = 45;
+/** '#RRGGBB' → HSL 색상각(0~360) */
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+const hueDistance = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
 /** SPEC 8.3.1 대비 표 */
 const TEXT_PAIRS: [ColorKey, ColorKey][] = [
@@ -18,6 +30,12 @@ const TEXT_PAIRS: [ColorKey, ColorKey][] = [
   ['textMuted', 'bg'],
   ['textMuted2', 'surface'],
   ['textMuted2', 'surface2'],
+  // 기본 화면 칸(card) 위 글자: 칸 라벨·감지 모드 문구·오늘 횟수·감지 안 함
+  ['text', 'card'],
+  ['textMuted', 'card'],
+  ['textMuted2', 'card'],
+  ['accentText', 'card'],
+  ['text', 'surface2'],
   ['accentText', 'bg'],
   ['accentText', 'surface'],
   ['accentText', 'surface2'],
@@ -37,6 +55,7 @@ describe('다크 = 키트 실측값 (docs/design/dashboard-reference.md)', () =>
     expect(t).toMatchObject({
       bg: '#111113',
       surface: '#232327',
+      card: '#1C1C1F',
       surface2: '#3A3A42',
       border: '#4C4C55',
       accent: '#CCF074',
@@ -91,8 +110,18 @@ describe.each(THEMES)('대비 (NFR-22): %s', (name) => {
   it.each(UI_PAIRS)('%s / %s ≥ 3', (a, b) => {
     expect(contrastRatio(t[a], t[b])).toBeGreaterThanOrEqual(AA_UI);
   });
-  it('습관 색 3개 각각 / surface ≥ 3', () => {
-    for (const color of Object.values(t.habit)) expect(contrastRatio(color, t.surface)).toBeGreaterThanOrEqual(AA_UI);
+  it('습관 색 3개 각각 / surface(리포트 카드)·card(기본 화면 칸) ≥ 3', () => {
+    for (const color of Object.values(t.habit)) {
+      expect(contrastRatio(color, t.surface)).toBeGreaterThanOrEqual(AA_UI);
+      expect(contrastRatio(color, t.card)).toBeGreaterThanOrEqual(AA_UI);
+    }
+  });
+  it('습관 색 3개는 서로 구분된다: 색상각 45° 이상 차이, 연두(accent)와도 45° 이상', () => {
+    const hues = Object.values(t.habit).map(hue);
+    for (let i = 0; i < hues.length; i++) {
+      expect(hueDistance(hues[i]!, hue(t.accent))).toBeGreaterThanOrEqual(MIN_HUE_GAP);
+      for (let j = i + 1; j < hues.length; j++) expect(hueDistance(hues[i]!, hues[j]!)).toBeGreaterThanOrEqual(MIN_HUE_GAP);
+    }
   });
 });
 
@@ -129,6 +158,19 @@ describe('themeStyle', () => {
     const style = themeStyle(themeTokens.dark, dashboardMotion, false);
     for (const [k, v] of Object.entries(dashboardSpacing)) expect(style[`--space-${kebab(k)}`]).toBe(`${v}px`);
     expect(dashboardSpacing.segmentItem + 2 * dashboardSpacing.segmentPad).toBe(34);
+  });
+
+  it('기본 화면: Cover 값 × 0.5 (패딩 60/50, 열 간격 40, 요소 간격 14, 제목 46/행간 1.18), 창이 좁아지면 비율대로 줄어드는 clamp', () => {
+    expect(dashboardSpacing).toMatchObject({ homePadLeft: 60, homePadRight: 50, homeColumnGap: 40, homeCopyGap: 14 });
+    expect(dashboardHome.titleSizeDip).toBe(46);
+    expect(fluidDip(60)).toBe('clamp(30px, 6.25vw, 60px)');
+    const style = themeStyle(themeTokens.light, dashboardMotion, false);
+    expect(style['--fluid-home-pad-left']).toBe(fluidDip(dashboardSpacing.homePadLeft));
+    expect(style['--fluid-home-pad-right']).toBe(fluidDip(dashboardSpacing.homePadRight));
+    expect(style['--fluid-home-column-gap']).toBe(fluidDip(dashboardSpacing.homeColumnGap));
+    expect(style['--home-title-size']).toBe(fluidDip(dashboardHome.titleSizeDip));
+    expect(style['--home-title-line-height']).toBe('1.18');
+    expect(style['--card']).toBe(themeTokens.light.card);
   });
 
   it('reduce면 --motion-* 가 모두 0ms (full이면 0이 아님)', () => {

@@ -1,5 +1,6 @@
 // 오늘 현황 (SPEC 8.3 3번, FR-10): 습관별 오늘 횟수 카드 3개. 지금 감지 모드에서 감지하지 않는 습관은 "감지 안 함".
 // DOM: 카드마다 data-testid="today-<habit>", data-count, data-detecting.
+// 기본 화면: 칸 그리드의 한 줄. 습관마다 칸(cell) 하나 = 큰 횟수 + 라벨(색 점, 이름)(Figma Cover의 Cell = 미리보기 + 라벨).
 import { useEffect, useState } from 'react';
 import { habitName, reportText } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
@@ -28,7 +29,7 @@ export function TodayCards({ api, data }: { api: Api; data: ReportData | null })
 
   return (
     <section className="today" data-testid="today" aria-label={reportText.todayHeading}>
-      <h2>{reportText.todayHeading}</h2>
+      <h2 className="today-heading">{reportText.todayHeading}</h2>
       <div className="today-cards">
         {HABITS.map((h) => {
           const on = detecting.includes(h);
@@ -36,16 +37,16 @@ export function TodayCards({ api, data }: { api: Api; data: ReportData | null })
           return (
             <div
               key={h}
-              className={`today-card${on ? '' : ' off'}`}
+              className={`cell today-card${on ? '' : ' off'}`}
               data-testid={`today-${h}`}
               data-count={count}
               data-detecting={String(on)}
             >
-              <span className="today-name">
+              <span className="today-count">{reportText.todayCount(count)}</span>
+              <span className="cell-label today-name">
                 <span className="habit-dot" style={{ background: tokens.habit[h] }} />
                 {habitName[h]}
               </span>
-              <span className="today-count">{reportText.todayCount(count)}</span>
               {!on && <span className="today-off">{reportText.notDetecting}</span>}
             </div>
           );

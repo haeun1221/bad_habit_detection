@@ -3,7 +3,7 @@
 // task-06 검수 반영: lesson 003(클릭 통과 hit 영역은 칠해진 도형), DEC-050(?placement=below), DEC-051(?devBuild=1 스위치).
 // task-07: 리포트 아래 해결 방법 제안 영역과 면책 문구.
 import { expect, test } from '@playwright/test';
-import { adviceText, disclaimer, reportText } from '../../src/content/advice';
+import { adviceText, disclaimer, homeText, reportText } from '../../src/content/advice';
 import { themeTokens } from '../../src/windows/dashboard/theme';
 
 test('하네스 페이지가 data-session-state="idle"을 표시한다 (?dev=1은 개발 실행 + 개발 모드 켬으로 시작)', async ({ page }) => {
@@ -191,22 +191,26 @@ test('펫 말풍선·리포트 (task-06): 시작 → 확정 → 말풍선 1개 �
   const shown = (await balloonLog(page)).find((s) => s.count === 1)!;
   expect(shown.balloons).toEqual([{ habit: 'chinRest', confidence: expect.any(Number), tail: 'down', notMine: false, confidenceText: false }]);
   await expect(pet).toHaveAttribute('data-balloon-count', '0');
-  // 리포트(오늘)와 오늘 현황에 1회
-  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
+  // 리포트(오늘)와 오늘 현황에 1회 (오늘 현황은 기본 화면, 리포트는 리포트 화면)
   await expect(page.getByTestId('today-chinRest')).toHaveAttribute('data-count', '1');
+  await page.getByTestId('open-report').click();
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
   await expect(page.getByTestId('report-nailBiting')).toHaveAttribute('data-count', '0');
   await expect(page.getByTestId('report')).toHaveAttribute('data-range', 'today');
   await page.getByTestId('report-tab-7d').click();
   await expect(page.getByTestId('report')).toHaveAttribute('data-range', '7d');
   await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
+  await page.getByTestId('back-home').click();
   await page.getByTestId('session-stop').click();
   await expect(page.locator('body')).toHaveAttribute('data-session-state', 'idle');
+  await page.getByTestId('open-report').click();
   await expect(page.getByTestId('session-item')).toHaveCount(1);
   // 기록 전체 삭제: 인라인 확인 → 0회
   await page.getByTestId('records-clear').click();
   await page.getByTestId('records-clear-confirm').click();
   await expect(page.getByTestId('clear-records')).toHaveAttribute('data-cleared', 'true');
   await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
+  await page.getByTestId('back-home').click();
   await expect(page.getByTestId('today-chinRest')).toHaveAttribute('data-count', '0');
 });
 
@@ -229,10 +233,13 @@ test('개발 모드 말풍선 (task-06): ?dev=1 두 습관 → 말풍선 2개, �
   await expect(page.locator('body')).toHaveAttribute('data-false-positive-count', '1');
   await expect(pet).toHaveAttribute('data-balloon-count', '0');
   // 리포트: 오탐 표시한 턱 괴기는 빠지고 손톱만 1회
+  await page.getByTestId('open-report').click();
   await expect(page.getByTestId('report-nailBiting')).toHaveAttribute('data-count', '1');
   await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
+  await page.getByTestId('back-home').click();
   await page.getByTestId('session-stop').click();
   await expect(page.locator('body')).toHaveAttribute('data-session-state', 'idle');
+  await page.getByTestId('open-report').click();
   await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
   await expect(page.locator('body')).toHaveAttribute('data-last-session-events', /chinRest:closed/);
 });
@@ -362,12 +369,15 @@ test('해결 방법 제안 (task-07): 0회 → "아직 감지된 습관이 없�
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const advice = page.getByTestId('advice');
   const notice = page.getByTestId('disclaimer');
+  await page.getByTestId('open-report').click();
   await expect(advice).toHaveAttribute('data-state', 'empty');
   await expect(advice).toContainText(adviceText.noHabits);
   await expect(notice).toBeVisible();
   await expect(notice).toHaveText(disclaimer);
+  await page.getByTestId('back-home').click();
   await page.getByTestId('session-start').click();
   await expect(page.locator('[data-habit="chinRest"][data-habit-state]')).toHaveAttribute('data-habit-state', 'chinRest:confirmed', { timeout: 10_000 });
+  await page.getByTestId('open-report').click();
   await expect(advice).toHaveAttribute('data-state', 'ready');
   await expect(advice).toHaveAttribute('data-count', '1');
   const item = page.getByTestId('advice-chinRest');
@@ -387,6 +397,7 @@ test('해결 방법 제안 (task-07): 0회 → "아직 감지된 습관이 없�
   await page.getByTestId('report-tab-7d').click();
   await expect(advice).toHaveAttribute('data-range', '7d');
   await expect(advice).toHaveAttribute('data-state', 'ready');
+  await page.getByTestId('back-home').click();
   await page.getByTestId('session-stop').click();
   await expect(page.locator('body')).toHaveAttribute('data-session-state', 'idle');
 });
@@ -440,6 +451,7 @@ test('reduced motion (task-08): reduce → data-motion="reduce"·--motion-segmen
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const root = page.getByTestId('dashboard-root');
   const thumb = page.getByTestId('report-range-thumb');
+  await page.getByTestId('open-report').click();
   await expect(root).toHaveAttribute('data-motion', 'reduce');
   await expect.poll(() => root.evaluate((el) => getComputedStyle(el).getPropertyValue('--motion-segment').trim())).toBe('0ms');
   await expect(thumb).toHaveCSS('transition-duration', '0s');
@@ -453,6 +465,7 @@ test('기록 삭제 모달·토스트 (task-08 B2·B3): Esc → 닫힘·안 지�
   await page.getByTestId('session-start').click();
   await expect(page.locator('[data-habit="chinRest"][data-habit-state]')).toHaveAttribute('data-habit-state', 'chinRest:confirmed', { timeout: 10_000 });
   await page.getByTestId('session-stop').click();
+  await page.getByTestId('open-report').click();
   await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
   const dialog = page.getByTestId('records-clear-dialog');
   await page.getByTestId('records-clear').click();
@@ -474,7 +487,7 @@ test('기록 삭제 모달·토스트 (task-08 B2·B3): Esc → 닫힘·안 지�
   await expect(toast).toHaveCount(0);
 });
 
-test('글꼴 (task-08): 앱 안의 Pretendard 400·600·700이 로드되고 외부 글꼴 요청이 없다', async ({ page }) => {
+test('글꼴 (task-08): 앱 안의 Pretendard 400·500·600·700·800이 로드되고 외부 글꼴 요청이 없다', async ({ page }) => {
   const external: string[] = [];
   page.on('request', (req) => {
     const u = new URL(req.url());
@@ -483,13 +496,49 @@ test('글꼴 (task-08): 앱 안의 Pretendard 400·600·700이 로드되고 외�
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   await expect(page.getByTestId('dashboard-root')).toBeVisible();
   const loaded = await page.evaluate(async () => {
-    await Promise.all(['400', '600', '700'].map((w) => document.fonts.load(`${w} 16px Pretendard`, '가')));
+    await Promise.all(['400', '500', '600', '700', '800'].map((w) => document.fonts.load(`${w} 16px Pretendard`, '가')));
     // check()는 맞는 FontFace가 없어도 true라서, 실제로 로드된 Pretendard FontFace의 굵기를 본다
     return [...document.fonts]
       .filter((f) => f.family.replace(/['"]/g, '') === 'Pretendard' && f.status === 'loaded')
       .map((f) => f.weight)
       .sort();
   });
-  expect(loaded).toEqual(['400', '600', '700']);
+  expect(loaded).toEqual(['400', '500', '600', '700', '800']);
   expect(external).toEqual([]);
+});
+
+test('두 화면: 기본 화면은 상태·감지 모드·오늘 현황만 → 리포트 보기 → 리포트·해결 방법·기록 삭제 → 돌아가기', async ({ page }) => {
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  const root = page.getByTestId('dashboard-root');
+  await expect(root).toHaveAttribute('data-dashboard-view', 'home');
+  // 기본 화면: 제목, 상태·시작 버튼, 감지 모드, 오늘 현황, 테마, 리포트 보기
+  await expect(page.getByRole('heading', { name: `${homeText.titleLead} ${homeText.titleAccent}`, exact: true })).toBeVisible();
+  await expect(page.getByTestId('status-bar')).toBeVisible();
+  await expect(page.getByTestId('session-start')).toBeVisible();
+  await expect(page.getByTestId('detection-mode')).toBeVisible();
+  await expect(page.getByTestId('today')).toBeVisible();
+  await expect(page.getByTestId('today-chinRest')).toBeVisible();
+  await expect(page.getByTestId('theme-control')).toBeVisible();
+  // 두 열: 상태(왼쪽)와 감지 모드(오른쪽)가 가로로 나란히
+  const statusBox = (await page.getByTestId('status-bar').boundingBox())!;
+  const modeBox = (await page.getByTestId('detection-mode').boundingBox())!;
+  expect(modeBox.x).toBeGreaterThanOrEqual(statusBox.x + statusBox.width);
+  // 리포트 요소는 없다
+  for (const id of ['report', 'advice', 'disclaimer', 'clear-records', 'records-clear', 'back-home']) await expect(page.getByTestId(id)).toHaveCount(0);
+  // 리포트 보기 → 리포트 화면
+  await page.getByTestId('open-report').click();
+  await expect(root).toHaveAttribute('data-dashboard-view', 'report');
+  await expect(page.getByTestId('report')).toBeVisible();
+  await expect(page.getByTestId('advice')).toBeVisible();
+  await expect(page.getByTestId('disclaimer')).toBeVisible();
+  await expect(page.getByTestId('records-clear')).toBeVisible();
+  await expect(page.getByTestId('theme-control')).toBeVisible();
+  await expect(page.getByTestId('back-home')).toBeFocused();
+  for (const id of ['status-bar', 'detection-mode', 'today', 'open-report']) await expect(page.getByTestId(id)).toHaveCount(0);
+  // 돌아가기
+  await page.getByTestId('back-home').click();
+  await expect(root).toHaveAttribute('data-dashboard-view', 'home');
+  await expect(page.getByTestId('open-report')).toBeFocused();
+  await expect(page.getByTestId('report')).toHaveCount(0);
+  await expect(page.getByTestId('detection-mode')).toBeVisible();
 });
