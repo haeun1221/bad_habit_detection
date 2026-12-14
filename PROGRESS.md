@@ -83,3 +83,4 @@
 | 2026-12-14 | task-09 펫 배경 효과 (planner → generator → reviewer PASS) | task | 17:31 | 17:39 | 약 8분 | planner 1.5분, generator 4분, reviewer 1분. unit 423(+1 skip), petEffect 5, typecheck·lint, 전체 e2e 1회 26/26 |
 | 2026-12-14 | task-09 검수: 펫 배경 효과 라디오 → 드롭다운(개발 모드 알약 모양) | 가벼운 수정 | 17:40 | 17:44 | 약 4분 | typecheck·lint, electron+harness e2e 25/25 |
 | 2026-12-14 | task-10 Windows 설치 파일 (planner → generator → reviewer FAIL(e2e 근거·보고서 없음) → 메인이 전체+packaged e2e 1회·보고서 → reviewer 재검증) | task | 17:43 | 17:58 | 약 15분 | generator 7.5분(dist 2회: 1회차 스마트 앱 컨트롤 차단, 2회차 142초), packaged e2e 2회, 전체+packaged e2e 1회 27/27, unit 423 |
+| 2026-12-14 | README·guide.md 정리 (Mo’ Steady, task-08~10 반영, guide는 어느 컴퓨터에서든 clone/pull로 이어서 작업) | 문서 | 17:59 | 18:06 | 약 7분 | 테스트 없음(문서만) |
