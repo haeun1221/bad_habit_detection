@@ -21,7 +21,7 @@ import {
 const AA_TEXT = 4.5;
 const AA_UI = 3;
 
-type ColorKey = Exclude<keyof ThemeTokens, 'habit' | 'overlay'>;
+type ColorKey = Exclude<keyof ThemeTokens, 'habit' | 'chartBar' | 'overlay'>;
 
 /** 글자 / 바탕 (글자 4.5:1) */
 const TEXT_PAIRS: [ColorKey, ColorKey][] = [
@@ -121,6 +121,15 @@ describe('대비 (NFR-22): 단일 팔레트', () => {
       expect(contrastRatio(color, tokens.surface)).toBeGreaterThanOrEqual(AA_UI);
       expect(contrastRatio(color, tokens.cell)).toBeGreaterThanOrEqual(AA_UI);
     }
+  });
+  it('차트 막대 색: 흑백 계열(R=G=B 근처), 카드·칸 대비 ≥ 3, 서로 다름', () => {
+    for (const color of Object.values(tokens.chartBar)) {
+      const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+      expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThanOrEqual(16);
+      expect(contrastRatio(color, tokens.surface)).toBeGreaterThanOrEqual(AA_UI);
+      expect(contrastRatio(color, tokens.cell)).toBeGreaterThanOrEqual(AA_UI);
+    }
+    expect(new Set(Object.values(tokens.chartBar)).size).toBe(3);
   });
   it('습관 색 3개는 서로 다르다', () => {
     expect(new Set(Object.values(tokens.habit)).size).toBe(3);

@@ -46,7 +46,7 @@ function MetricChart({ title, testId, data }: { title: string; testId: string; d
         <Tooltip labelFormatter={(h) => habitName[h as Habit] ?? String(h)} {...c.tooltip} />
         <Bar dataKey="value" name={title} radius={c.barRadius} isAnimationActive={false}>
           {data.map((d) => (
-            <Cell key={d.habit} fill={tokens.habit[d.habit]} />
+            <Cell key={d.habit} fill={tokens.chartBar[d.habit]} />
           ))}
         </Bar>
       </BarChart>
@@ -67,7 +67,7 @@ function StackedTimeline({ data, xKey, tick, testId }: { data: object[]; xKey: s
         <Legend labelStyle={c.legendLabel} />
         {/* 둥근 모서리는 쌓기의 맨 위 습관에만 (아래 칸까지 둥글면 막대가 끊겨 보인다) */}
         {HABITS.map((h, i) => (
-          <Bar key={h} dataKey={h} name={habitName[h]} stackId="habits" fill={tokens.habit[h]} radius={i === HABITS.length - 1 ? c.barRadius : undefined} isAnimationActive={false} />
+          <Bar key={h} dataKey={h} name={habitName[h]} stackId="habits" fill={tokens.chartBar[h]} radius={i === HABITS.length - 1 ? c.barRadius : undefined} isAnimationActive={false} />
         ))}
       </BarChart>
     </div>

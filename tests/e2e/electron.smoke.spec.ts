@@ -308,6 +308,14 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
   await expect(pet.getByTestId('dev-badge')).toBeVisible();
   await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-dev', 'true');
   await expect(detector.locator('body')).toHaveAttribute('data-dev-mode', 'on');
+  // 녹화 도구 버튼: [리포트 보기]와 같은 모양·높이, 같은 가로선, 왼쪽 열 왼쪽 끝 (2026-12-14 검수)
+  const rec = await dashboard.getByTestId('open-recorder').boundingBox();
+  const rep = await dashboard.getByTestId('open-report').boundingBox();
+  const status = await dashboard.getByTestId('status-bar').boundingBox();
+  expect(rec && rep && status).toBeTruthy();
+  expect(Math.abs(rec!.y + rec!.height / 2 - (rep!.y + rep!.height / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(rec!.height - rep!.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rec!.x - status!.x)).toBeLessThanOrEqual(1);
   await dashboard.getByTestId('open-recorder').click();
   await expect.poll(recorderCount).toBe(1);
   // 끔 → 녹화 도구 창이 닫히고 일반 실행과 같아진다

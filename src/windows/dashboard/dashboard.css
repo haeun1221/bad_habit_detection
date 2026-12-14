@@ -290,17 +290,13 @@ main[data-testid='harness'] .dash {
   white-space: nowrap;
 }
 
-/* 좌표 녹화 도구 (개발 모드만): 목업에 없어 왼쪽 열 안내 아래 더 작은 보조 알약 */
-.dash .small-pill.open-recorder {
-  padding: var(--space-micro) var(--space-chip-pad-x);
-  color: var(--text-soft);
-  font-size: var(--font-small);
-}
-
+/* 좌표 녹화 도구 (개발 모드만): [리포트 보기]와 같은 알약. 왼쪽 열 맨 아래로 밀어(margin-top: auto)
+   두 열 높이가 같으니(.home align-items: stretch) [리포트 보기]와 같은 가로선, 왼쪽 끝 */
 .home-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-chip-gap);
+  margin-top: auto;
 }
 
 /* ---- 개발 모드 알약 토글 (개발 실행에서만, DEC-051). 꺼짐 = 목업 알약, 켜짐 = 포인트 면 + 점.
@@ -994,7 +990,7 @@ main[data-testid='harness'] .dash {
 .advice-item h4 {
   margin: var(--space-heading) 0 var(--space-micro);
   color: var(--accent);
-  font-size: var(--font-small);
+  font-size: var(--font-advice-heading);
   font-weight: 700;
 }
 
@@ -1002,14 +998,14 @@ main[data-testid='harness'] .dash {
   margin: 0;
   padding-left: var(--space-cell-pad-x);
   color: var(--text-description);
-  font-size: var(--font-hint);
+  font-size: var(--font-advice-body);
   line-height: 1.7;
 }
 
 .dash .advice-empty,
 .dash .advice-more {
   color: var(--text-muted);
-  font-size: var(--font-hint);
+  font-size: var(--font-advice-body);
 }
 
 .dash .advice-empty {
@@ -1185,6 +1181,11 @@ main[data-testid='harness'] .dash {
   display: flex;
   gap: 16px;
   align-items: flex-end;
+  /* 하네스 전용: 대시보드(1400 폭)가 길어 [감지 시작] 클릭이 페이지를 스크롤해도 펫·말풍선 위치가 변하지 않게 (말풍선 hit 프로브 안정) */
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 1;
 }
 
 .harness-pet {

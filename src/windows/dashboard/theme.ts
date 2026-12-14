@@ -59,8 +59,10 @@ export interface ThemeTokens {
   /** 차트 격자·축 선 / 축 글자 */
   chartGrid: string;
   chartTick: string;
-  /** 습관 색(점, 차트 막대) */
+  /** 습관 색(점) */
   habit: Record<Habit, string>;
+  /** 차트 막대 색: 흑백 계열 (2026-12-14 검수). 습관마다 밝기만 다르게 */
+  chartBar: Record<Habit, string>;
 }
 
 /** 유일한 색 정의 (목업 인라인 style 값) */
@@ -97,6 +99,7 @@ export const tokens: ThemeTokens = {
   chartGrid: '#2A342B',
   chartTick: '#8E988D',
   habit: { chinRest: '#8FCB7A', nailBiting: '#E8C07D', lipBiting: '#F2A6A6' },
+  chartBar: { chinRest: '#EEF2EC', nailBiting: '#B4BAB2', lipBiting: '#7C837B' },
 };
 
 /** 목업 아트보드 크기 (DIP). 창이 다르면 이 크기로 그린 뒤 같은 비율로 통째로 줄이거나 키운다 */
@@ -254,6 +257,9 @@ export const dashboardFont = {
   cardTitle: 18,
   /** 안내·카드 설명 */
   hint: 15,
+  /** 해결 방법 제안 본문 / 소제목 (2026-12-14 검수: 15·14 → 17·16) */
+  adviceBody: 17,
+  adviceHeading: 16,
   /** 작은 힌트·태그 */
   small: 14,
   /** 알약·칩·습관 이름 */
@@ -343,6 +349,7 @@ export function themeStyle(t: ThemeTokens, motion: DashboardMotion, reduced: boo
     if (typeof value === 'string') style[`--${kebab(name)}`] = value;
   }
   for (const [habit, value] of Object.entries(t.habit)) style[`--habit-${kebab(habit)}`] = value;
+  for (const [habit, value] of Object.entries(t.chartBar)) style[`--chart-bar-${kebab(habit)}`] = value;
   const m = motionFor(reduced, motion);
   style['--motion-segment'] = ms(m.segmentMs);
   style['--motion-modal'] = ms(m.modalMs);
