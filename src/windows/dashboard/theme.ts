@@ -170,15 +170,14 @@ export const dashboardSpacing = {
   cellPad: 16,
   /** 칸 라벨 안 간격 (Cover 6) */
   labelGap: 6,
-  // ---- 개발 모드 토글 스위치 (트랙 + 손잡이, 모서리 999). 색: 꺼짐 트랙 surface2·손잡이 textMuted2, 켜짐 트랙 accent·손잡이 onAccent ----
-  /** 트랙 너비 */
-  switchWidth: 36,
-  /** 트랙 높이 */
-  switchHeight: 20,
-  /** 손잡이 지름 */
-  switchKnob: 14,
-  /** 트랙 안쪽 (손잡이와 트랙 가장자리 사이, (20 - 14) / 2) */
-  switchPad: 3,
+  // ---- 개발 모드 알약 토글 (높이 = 테마 세그먼트 트랙 segmentItem + segmentPad×2, 모서리 999).
+  //      색: 꺼짐 surface2 면 + text 글자, 켜짐 accent 면 + onAccent 글자 + 앞에 작은 점 ----
+  /** 알약 좌우 패딩 */
+  devPillPadX: 14,
+  /** 켜짐 점 지름 */
+  devPillDot: 6,
+  /** 점 ↔ 글자 */
+  devPillDotGap: 6,
 } as const;
 
 /**
@@ -222,7 +221,7 @@ export const dashboardMotion = {
   /** 기본 화면 ↔ 리포트 화면 전환: 새 화면이 아래에서 올라오며 페이드인 */
   viewMs: 200,
   viewRiseDip: 8,
-  /** 개발 모드 토글 스위치 손잡이 이동 */
+  /** 개발 모드 알약 토글 색·점 전환 */
   switchMs: 200,
 } as const;
 

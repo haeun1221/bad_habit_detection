@@ -9,7 +9,7 @@
 // 기본 화면 분리: 상태·버튼(StatusBlock)은 왼쪽 열 설명 아래, 감지 모드(ModeCell)는 오른쪽 칸 그리드에 따로 놓는다.
 //   두 조각이 같은 설정·세션 상태를 쓰므로 useSessionControls 한 번의 결과를 둘에 넘긴다(기능·DOM 속성은 그대로).
 // 검수 반영: 상태 줄 한 줄 = [감지 시작/정지] → "모델 상태 : 값"(틀 없는 글자). fps는 사용자에게 보이지 않음(data-fps 속성만 유지). 세 요소 높이(--space-control)·글자·굵기(--weight-status) 같음.
-//   개발 모드 스위치는 상태 줄에서 빠져 테마 세그먼트 아래(DashboardContent)에 토글 스위치 모양으로 놓인다(DevModeSwitch export).
+//   개발 모드 스위치는 상태 줄에서 빠져 테마 세그먼트 아래(DashboardContent)에 알약 토글 버튼 모양으로 놓인다(DevModeSwitch export).
 //   감지 모드 칸 제목 아래 설명(dashboardText.modeDescription).
 import { useEffect, useRef, useState } from 'react';
 import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
@@ -35,19 +35,25 @@ const INITIAL_STATE: SessionStatePayload = { state: 'idle', providerStatus: null
 const RECORDER_OFF: RecorderCameraPayload = { inUse: false, stoppedSession: false };
 
 /**
- * 개발 모드 스위치 (DEC-051). 기본 꺼짐, 저장하지 않음. 화면 값은 응답과 devMode:changed로만 정한다.
- * 진짜 checkbox(role="switch")를 트랙 위에 투명하게 겹쳐 두고(클릭·키보드·.check() 그대로), 트랙·손잡이는 그 옆 span으로 그린다.
+ * 개발 모드 알약 토글 (DEC-051). 기본 꺼짐, 저장하지 않음. 화면 값은 응답과 devMode:changed로만 정한다.
+ * 진짜 checkbox(role="switch")를 알약 전체 위에 투명하게 겹쳐 두고(클릭·키보드·.check() 그대로), 알약·점·글자는 그 뒤 span으로 그린다.
  */
 export function DevModeSwitch({ api }: { api: Api }) {
   const [on, set] = useDevMode(api);
   return (
-    <label className="dev-mode-switch">
-      {t.devModeSwitch}
-      <span className="switch">
-        <input type="checkbox" role="switch" data-testid="dev-mode-switch" data-dev-mode={on ? 'on' : 'off'} checked={on} onChange={(e) => set(e.target.checked)} />
-        <span className="switch-track" aria-hidden="true">
-          <span className="switch-knob" />
-        </span>
+    <label className="dev-mode-toggle" data-on={String(on)}>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={t.devModeSwitch}
+        data-testid="dev-mode-switch"
+        data-dev-mode={on ? 'on' : 'off'}
+        checked={on}
+        onChange={(e) => set(e.target.checked)}
+      />
+      <span className="dev-mode-pill" aria-hidden="true">
+        <span className="dev-mode-dot" />
+        {t.devModeSwitch}
       </span>
     </label>
   );

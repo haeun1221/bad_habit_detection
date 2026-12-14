@@ -48,8 +48,60 @@ export function petMotionStyle(): Record<string, string> {
 }
 
 /**
+ * 포즈 간 크기·위치 맞춤 (사용자 검수: 클릭 전후 크기가 묘하게 다름).
+ * 세 PNG(495x495)의 알파로 잰 몸통(새싹 제외 머리 꼭대기 ~ 발 바닥) 세로 범위와 머리 가로 중심(px, 이미지 좌표).
+ * idle을 기준으로 다른 포즈 이미지를 scale + translate해 몸통 높이·세로 중심·가로 중심을 idle에 맞춘다.
+ */
+export const PET_IMAGE_PX = 495;
+
+export const petPoseBody: Record<PetPose, { top: number; bottom: number; cx: number }> = {
+  idle: { top: 105, bottom: 458, cx: 245 },
+  greet: { top: 135, bottom: 480, cx: 243 },
+  alert: { top: 81, bottom: 433, cx: 244 },
+};
+
+export const PET_ALIGN_BASE: PetPose = 'idle';
+
+export interface PetAlign {
+  /** 배율 (transform-origin = 이미지 가운데) */
+  scale: number;
+  /** 이동 (이미지 한 변에 대한 %, viewBox 0~100 단위와 같다) */
+  dx: number;
+  dy: number;
+}
+
+/** 포즈 이미지에 거는 고정 보정. p' = 50 + scale*(p - 50) + d (viewBox 0~100, 가운데 기준) */
+export function petPoseAlign(pose: PetPose): PetAlign {
+  const base = petPoseBody[PET_ALIGN_BASE];
+  const b = petPoseBody[pose];
+  const unit = 100 / PET_IMAGE_PX;
+  const mid = 50;
+  const scale = (base.bottom - base.top) / (b.bottom - b.top);
+  const cy = ((b.top + b.bottom) / 2) * unit;
+  const baseCy = ((base.top + base.bottom) / 2) * unit;
+  return {
+    scale,
+    dx: base.cx * unit - (mid + scale * (b.cx * unit - mid)),
+    dy: baseCy - (mid + scale * (cy - mid)),
+  };
+}
+
+/** 보정을 CSS transform 문자열로 (translate %는 이미지 박스 기준, origin은 CSS에서 가운데) */
+export function petPoseAlignTransform(pose: PetPose): string {
+  const a = petPoseAlign(pose);
+  return `translate(${a.dx}%, ${a.dy}%) scale(${a.scale})`;
+}
+
+/** 이미지 좌표(viewBox 0~100)의 점을 화면(보정 후) 좌표로 */
+export function alignPoint(pose: PetPose, x: number, y: number): { x: number; y: number } {
+  const a = petPoseAlign(pose);
+  const mid = 50;
+  return { x: mid + a.scale * (x - mid) + a.dx, y: mid + a.scale * (y - mid) + a.dy };
+}
+
+/**
  * 클릭 통과 hit 영역 (lesson 003): 이미지 박스가 아니라 마리모 몸에 맞춘 타원·원.
- * 좌표는 정사각형 이미지(495x495)를 viewBox 0~100으로 본 값이다. 포즈마다 몸통 타원 + 팔 2 + 발 2.
+ * 좌표는 정사각형 이미지(495x495)를 viewBox 0~100으로 본 값이다(보정 전 이미지 좌표, 그릴 때 alignedHitShapes로 포즈 보정을 반영). 포즈마다 몸통 타원 + 팔 2 + 발 2.
  * 새싹(가는 줄기)과 투명 여백은 hit에서 뺀다. 값은 세 PNG의 알파 마스크를 5% 격자로 재어 맞췄다.
  */
 export interface HitEllipse {
@@ -85,7 +137,16 @@ export const petHitShapes: Record<PetPose, readonly HitEllipse[]> = {
   ],
 };
 
-/** 점(viewBox 0~100)이 그 포즈의 hit 영역 안인지 (unit 테스트용, 브라우저 hit test와 같은 모양) */
+/** 그 포즈의 hit 타원을 화면 좌표(이미지와 같은 보정 적용 후)로. PetFigure가 그리는 값 */
+export function alignedHitShapes(pose: PetPose): HitEllipse[] {
+  const s = petPoseAlign(pose).scale;
+  return petHitShapes[pose].map((e) => {
+    const c = alignPoint(pose, e.cx, e.cy);
+    return { cx: c.x, cy: c.y, rx: e.rx * s, ry: e.ry * s };
+  });
+}
+
+/** 점(화면 좌표, viewBox 0~100)이 그 포즈의 hit 영역 안인지 (unit 테스트용, 브라우저 hit test와 같은 모양) */
 export function inPetHit(pose: PetPose, x: number, y: number): boolean {
-  return petHitShapes[pose].some((e) => ((x - e.cx) / e.rx) ** 2 + ((y - e.cy) / e.ry) ** 2 <= 1);
+  return alignedHitShapes(pose).some((e) => ((x - e.cx) / e.rx) ** 2 + ((y - e.cy) / e.ry) ** 2 <= 1);
 }

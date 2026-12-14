@@ -48,6 +48,9 @@
 main[data-testid='dashboard'],
 main[data-testid='harness'] {
   font-family: 'Pretendard', 'Segoe UI', 'Malgun Gothic', sans-serif;
+  /* 한국어는 어절 단위로 줄바꿈("케/어 펫"처럼 단어 중간에서 끊기지 않게) */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 main[data-testid='harness'] {
@@ -153,6 +156,21 @@ main[data-testid='dashboard'] > .dash > .home-view {
   flex-direction: column;
 }
 
+/* 기본 화면 위 줄(테마·개발 모드)은 흐름에서 빼서 오른쪽 위에 겹쳐 띄운다. 본문(두 열 + 하단 줄)은 창 전체 높이 기준 세로 가운데.
+   본문 위아래에 같은 여백(세그먼트 트랙 + 간격 + 알약 높이)을 둬 창이 낮아도 위 줄과 겹치지 않고 가운데는 그대로.
+   대시보드 창에만 적용한다(하네스는 페이지 흐름 그대로: 위 줄이 본문 위) */
+main[data-testid='dashboard'] > .dash[data-dashboard-view='home'] {
+  position: relative;
+}
+
+main[data-testid='dashboard'] .home-view > .dash-topbar {
+  position: absolute;
+  top: var(--space-page);
+  right: var(--fluid-home-pad-right);
+  z-index: 1;
+  margin: 0;
+}
+
 .home {
   display: flex;
   flex: 1 0 auto;
@@ -160,6 +178,31 @@ main[data-testid='dashboard'] > .dash > .home-view {
   align-items: center;
   align-content: center;
   gap: var(--space-card-gap) var(--fluid-home-column-gap);
+}
+
+main[data-testid='dashboard'] .home {
+  padding: calc(2 * (var(--space-segment-item) + 2 * var(--space-segment-pad)) + var(--space-tight)) 0;
+}
+
+/* 두 열 아래 공통 하단 줄: 왼쪽 열 너비 = 녹화 도구(개발 모드만), 오른쪽 열 너비 = [리포트 보기] 오른쪽 정렬.
+   열과 같은 flex 비율·최소 폭·간격이라 각 칸이 위 열과 같은 너비. 녹화 도구가 없어도 줄(높이)은 그대로 */
+.home-footer {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-tight) var(--fluid-home-column-gap);
+  margin-top: calc(var(--space-cell-gap) - var(--space-card-gap));
+}
+
+.home-footer > .home-actions {
+  flex: 574 1 0;
+  min-width: var(--space-home-copy-min);
+}
+
+.home-footer > .home-grid-actions {
+  flex: 986 1 0;
+  min-width: var(--space-home-grid-min);
 }
 
 .home-copy {
@@ -226,7 +269,7 @@ main[data-testid='dashboard'] > .dash > .home-view {
   gap: var(--space-tight);
 }
 
-/* 오른쪽 열 맨 아래(오늘 현황 마지막 칸 아래): [리포트 보기] 오른쪽 정렬. 녹화 도구 버튼(왼쪽 열)과 화면 양쪽에 놓인다 */
+/* 하단 줄 오른쪽 칸: [리포트 보기] 오른쪽 정렬. 녹화 도구 버튼(왼쪽 칸)과 같은 가로선 */
 .home-grid-actions {
   display: flex;
   justify-content: flex-end;
@@ -366,11 +409,6 @@ main[data-testid='dashboard'] > .dash > .home-view {
   white-space: pre;
 }
 
-/* 투명 input 자체에는 포커스 링을 그리지 않는다(트랙에 그림) */
-.dash .switch input:focus-visible {
-  outline: none;
-}
-
 /* .dash button의 font: inherit보다 앞서야 굵기가 먹는다(.dash 접두) */
 .dash .session-button {
   min-height: var(--space-control);
@@ -395,28 +433,19 @@ main[data-testid='dashboard'] > .dash > .home-view {
   color: var(--text-muted2);
 }
 
-/* 개발 모드 스위치 (개발 실행에서만, DEC-051). 테마 세그먼트 아래 오른쪽. 토글 모양: 트랙 + 손잡이, 테두리 없음.
-   진짜 checkbox를 트랙 위에 투명하게 겹친다(클릭·키보드는 input이 받는다). 크기·색은 theme.ts */
-.dev-mode-switch {
+/* 개발 모드 알약 토글 (개발 실행에서만, DEC-051). 테마 세그먼트 아래 오른쪽. 높이는 세그먼트 트랙과 같다.
+   꺼짐: 테두리 없는 surface2 알약 + text 글자. 켜짐: accent 알약 + on-accent 글자 + 앞에 작은 점.
+   진짜 checkbox를 알약 전체 위에 투명하게 겹친다(클릭·키보드는 input이 받는다). 전환 시간 --motion-switch(reduce면 0) */
+.dev-mode-toggle {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  gap: var(--space-tight);
-  color: var(--danger-text);
-  font-size: 13px;
-  font-weight: 600;
   cursor: pointer;
 }
 
-.switch {
-  position: relative;
-  display: inline-flex;
-  width: var(--space-switch-width);
-  height: var(--space-switch-height);
-}
-
-.switch input {
+.dev-mode-toggle input {
   position: absolute;
   inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -424,37 +453,57 @@ main[data-testid='dashboard'] > .dash > .home-view {
   cursor: pointer;
 }
 
-.switch-track {
+.dash .dev-mode-toggle input:focus-visible {
+  outline: none;
+}
+
+.dev-mode-pill {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  width: 100%;
-  height: 100%;
-  padding: var(--space-switch-pad);
+  height: calc(var(--space-segment-item) + 2 * var(--space-segment-pad));
+  padding: 0 var(--space-dev-pill-pad-x);
   border-radius: 999px;
   background: var(--surface2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   pointer-events: none;
+  transition:
+    background-color var(--motion-switch) ease-in-out,
+    color var(--motion-switch) ease-in-out;
 }
 
-.switch-knob {
-  width: var(--space-switch-knob);
-  height: var(--space-switch-knob);
+/* 점: 꺼짐이면 너비 0(자리 없음), 켜짐이면 지름만큼 나타난다 */
+.dev-mode-dot {
+  flex: none;
+  width: 0;
+  height: var(--space-dev-pill-dot);
+  margin-right: 0;
   border-radius: 999px;
-  background: var(--text-muted2);
-  transition: transform var(--motion-switch) ease-in-out;
+  background: currentColor;
+  opacity: 0;
+  transition:
+    width var(--motion-switch) ease-in-out,
+    margin-right var(--motion-switch) ease-in-out,
+    opacity var(--motion-switch) ease-in-out;
 }
 
-.switch input:checked + .switch-track {
+.dev-mode-toggle input:checked + .dev-mode-pill {
   background: var(--accent);
+  color: var(--on-accent);
 }
 
-.switch input:checked + .switch-track .switch-knob {
-  background: var(--on-accent);
-  transform: translateX(calc(var(--space-switch-width) - var(--space-switch-knob) - 2 * var(--space-switch-pad)));
+.dev-mode-toggle input:checked + .dev-mode-pill .dev-mode-dot {
+  width: var(--space-dev-pill-dot);
+  margin-right: var(--space-dev-pill-dot-gap);
+  opacity: 1;
 }
 
-/* 포커스 링은 투명 input 대신 트랙에 */
-.switch input:focus-visible + .switch-track {
+/* 포커스 링은 투명 input 대신 알약에 */
+.dev-mode-toggle input:focus-visible + .dev-mode-pill {
   outline: 2px solid var(--accent-border);
   outline-offset: 2px;
 }
