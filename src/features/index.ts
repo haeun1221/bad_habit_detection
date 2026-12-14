@@ -43,6 +43,11 @@ export interface Features {
   blendshapes: Record<string, number>;
   /** 말하는 중 여부 (task-04) */
   mouth: MouthActivity;
+  /**
+   * 이 프레임의 손이 재사용한 결과인지 (frame.meta.handsReused, DEC-056). 참이면 손 움직임 창에 표본을 넣지 않았고
+   * (움직임 값은 직전 창 그대로), 판정기는 손 판정 근거를 새로 만들지 않고 직전 판정을 이어 간다
+   */
+  handsReused: boolean;
 }
 
 export interface FeatureHistory {
@@ -84,7 +89,9 @@ function windowOf<T>(map: Map<string, T>, key: string, make: () => T): T {
 
 export function computeFeatures(raw: Frame, history: FeatureHistory): Features | null {
   const { th } = history;
-  const frame = history.smoother.smooth(raw);
+  // DEC-056: 손을 재사용한 프레임은 손을 새 관측으로 세지 않는다 (공급자가 단 표시만 본다)
+  const handsReused = raw.meta?.handsReused === true;
+  const frame = history.smoother.smooth(raw, { handsReused });
   const aspect = imageAspect(th);
   const face = frame.face;
   const ff = face ? faceFrameOf(face.landmarks, aspect) : null;
@@ -109,11 +116,13 @@ export function computeFeatures(raw: Frame, history: FeatureHistory): Features |
     seen.add(h.handedness);
     const newWindow = () => new MotionWindow(th.motion.windowMs);
     const win = windowOf(history.hands, h.handedness, newWindow);
-    win.push(frame.t, shape.palm);
     const tipWins = windowOf(history.tips, h.handedness, () => shape.tips.map(newWindow));
-    shape.tips.forEach((p, i) => tipWins[i]!.push(frame.t, p));
     const pinchWin = windowOf(history.pinch, h.handedness, newWindow);
-    pinchWin.push(frame.t, shape.pinchMid);
+    if (!handsReused) {
+      win.push(frame.t, shape.palm);
+      shape.tips.forEach((p, i) => tipWins[i]!.push(frame.t, p));
+      pinchWin.push(frame.t, shape.pinchMid);
+    }
     return {
       ...shape,
       side: shape.palm[0] >= 0 ? 1 : -1,
@@ -135,6 +144,7 @@ export function computeFeatures(raw: Frame, history: FeatureHistory): Features |
     hands,
     blendshapes: face.blendshapes,
     mouth: mouthActivity(history.mouth, frame.t, face.blendshapes, th),
+    handsReused,
   };
 }
 

@@ -2,6 +2,8 @@
 // 카메라·모델 시작 → 미리보기(랜드마크 점 오버레이, fps) → 이름·라벨 입력 → 3초 카운트다운 → 녹화(최대 30초)
 // → 메인이 tests/fixtures/recorded/<이름>.json으로 저장. 영상·이미지는 저장하지 않는다.
 // task-03: 미리보기 중 판정 상태(data-habit-state)와 턱 괴기 점수·머무름을 개발용으로 보여 준다(알림·기록 없음).
+// lesson 007(DEC-055): 카메라·모델 시작/끄기를 메인에 알린다(dev:recorderCamera). 메인이 진행 중 감지 세션을 멈췄으면 1줄 안내
+//   (data-testid=recorder-stopped-session). 창이 닫히면 메인이 알아서 사용 끝으로 처리한다.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createMediapipeProvider, mediapipeDeps } from '../../camera/mediapipeProvider';
 import { modelPaths } from '../../camera/modelPaths';
@@ -36,6 +38,7 @@ export function RecorderApp() {
   const [countdown, setCountdown] = useState(0);
   const [progress, setProgress] = useState({ sec: 0, frames: 0 });
   const [message, setMessage] = useState('');
+  const [stoppedSession, setStoppedSession] = useState(false);
 
   const [name, setName] = useState('');
   const [habit, setHabit] = useState<Habit | ''>('');
@@ -115,6 +118,8 @@ export function RecorderApp() {
     pipelineRef.current = createHabitPipeline({ fast: false, dev: true });
     habitKeyRef.current = '';
     setHabitStates(initialHabitStates());
+    // DEC-055: 감지 세션과 동시에 돌지 않게 메인에 알린다 (메인이 진행 중 세션을 멈춤)
+    void api.dev?.recorderCamera(true).then((r) => setStoppedSession(r.stoppedSession));
     const provider = createMediapipeProvider(mediapipeDeps(modelPaths(window.location.href)));
     detectionRef.current = startDetection({
       provider,
@@ -125,17 +130,19 @@ export function RecorderApp() {
         exposeStatus(s, document.body.dataset);
       },
     });
-  }, [onFrame]);
+  }, [api, onFrame]);
 
   const stopPreview = useCallback(() => {
     recordingRef.current = false;
     framesRef.current = [];
+    if (detectionRef.current) void api.dev?.recorderCamera(false);
+    setStoppedSession(false);
     detectionRef.current?.stop();
     detectionRef.current = null;
     setRecState('idle');
     const ctx = canvasRef.current?.getContext('2d');
     if (ctx) drawOverlay(ctx, null);
-  }, []);
+  }, [api]);
 
   useEffect(() => stopPreview, [stopPreview]);
 
@@ -235,6 +242,7 @@ export function RecorderApp() {
             {t.previewStop}
           </button>
         )}
+        {stoppedSession && <div data-testid="recorder-stopped-session">{t.stoppedSession}</div>}
 
         {status && (
           <div className="status" data-testid="status">

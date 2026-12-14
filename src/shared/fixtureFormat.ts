@@ -78,6 +78,7 @@ function checkFrame(frame: unknown, i: number, prevT: number, errors: string[]):
     else {
       if (meta['brightness'] !== undefined && !isFiniteNumber(meta['brightness'])) errors.push(`${where}.meta.brightness: 숫자가 아님`);
       if (meta['cameraError'] !== undefined && typeof meta['cameraError'] !== 'string') errors.push(`${where}.meta.cameraError: 문자열이 아님`);
+      if (meta['handsReused'] !== undefined && typeof meta['handsReused'] !== 'boolean') errors.push(`${where}.meta.handsReused: 참/거짓이 아님`);
     }
   }
   return isFiniteNumber(t) ? t : prevT;

@@ -159,7 +159,9 @@ export function createMediapipeProvider(deps: MediapipeDeps): MediapipeProvider 
       const timestamp = t >= lastTimestamp + MIN_TIMESTAMP_STEP_MS ? t : lastTimestamp + MIN_TIMESTAMP_STEP_MS;
       lastTimestamp = timestamp;
       const faceResult = toFaceResult(face.detectForVideo(video, timestamp));
-      if (!options?.reuseHands) lastHands = toHandResults(hand.detectForVideo(video, timestamp));
+      // DEC-056: 재사용한 프레임에는 표시를 단다(좌표가 같은지로 추측하지 않게)
+      if (options?.reuseHands) return { t, face: faceResult, hands: lastHands, meta: { handsReused: true } };
+      lastHands = toHandResults(hand.detectForVideo(video, timestamp));
       return { t, face: faceResult, hands: lastHands };
     },
 

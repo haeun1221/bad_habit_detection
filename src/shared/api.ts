@@ -5,8 +5,10 @@
 // task-06: pet.drag|mouseRegion|onAlert, detector.faceNotice, faceNotice.onChanged, report.get, dev.falsePositive|onSnapshotRequest.
 // task-06 검수 반영: pet.onLayout(DEC-050), devBuild(이전 isDev)·devMode.get|set|onChanged(DEC-051).
 // lesson 004: pet.initialPlacement(첫 렌더 방향), pet.layoutApplied(pet:layoutApplied).
+// lesson 007(DEC-055): recorder.get|onChanged(녹화 도구 카메라 사용 상태), dev.recorderCamera(녹화 도구 → 메인).
 import { buildFalsePositiveFixture } from '../dev/falsePositive';
 import { rangeBounds } from '../report/index';
+import { createRecorderGate } from '../session/recorderGate.pure';
 import { createSessionController } from '../session/sessionController.pure';
 import { withCurrentSession } from '../session/sessionRecord.pure';
 import { defaultSettings } from '../session/settings.pure';
@@ -20,6 +22,7 @@ import type {
   PetLayoutAppliedPayload,
   PetLayoutPayload,
   PetMouseRegionPayload,
+  RecorderCameraPayload,
   ReportGetPayload,
   SaveFixtureResult,
   SessionStatePayload,
@@ -35,6 +38,8 @@ export interface DevApi {
   falsePositive(payload: FalsePositivePayload): Promise<SaveFixtureResult>;
   /** dev:snapshot — 감지 창: 메인의 스냅샷 요청에 링 버퍼 프레임으로 답한다 (task-06) */
   onSnapshotRequest(handler: () => Frame[]): Unsubscribe;
+  /** dev:recorderCamera — 녹화 도구: 카메라·모델 시작(true, 진행 중 감지를 멈춤)/끔(false). 결과는 바뀐 뒤 상태 (DEC-055) */
+  recorderCamera(inUse: boolean): Promise<RecorderCameraPayload>;
 }
 
 /** 구독 해제 함수 */
@@ -111,6 +116,12 @@ export interface Api {
     /** records:clear — 세션 기록 전체 삭제 */
     clear(): Promise<void>;
   };
+  readonly recorder: {
+    /** recorder:get — 녹화 도구 카메라 사용 상태 (DEC-055, 창을 연 직후 한 번) */
+    get(): Promise<RecorderCameraPayload>;
+    /** recorder:camera — 바뀔 때 */
+    onChanged(cb: (state: RecorderCameraPayload) => void): Unsubscribe;
+  };
   /** 개발 실행에서만 있다 (preload가 개발 실행일 때만 노출). 실제 동작은 메인이 devMode로 막는다 */
   readonly dev?: DevApi;
 }
@@ -182,6 +193,7 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
   const petAlert = listeners<AlertPayload>();
   const faceNotice = listeners<FaceNoticeReason | null>();
   const devModeChanged = listeners<boolean>();
+  const recorderChanged = listeners<RecorderCameraPayload>();
   const devBuild = options.devBuild ?? false;
   // 메인의 devMode 상태와 같은 동작 (electron/main/devMode.ts): 개발 실행이 아니면 켤 수 없고, 바뀔 때만 알린다
   let devModeOn = devBuild && options.devMode === true;
@@ -231,6 +243,11 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
         if (snapshotHandler === handler) snapshotHandler = null;
       };
     },
+    recorderCamera(inUse) {
+      // 메인과 같은 규칙: 개발 모드가 꺼져 있으면 무시하고 지금 값
+      if (!devModeOn) return Promise.resolve(recorder.get());
+      return Promise.resolve(inUse ? recorder.cameraStart() : recorder.cameraEnd());
+    },
   };
 
   const controller = createSessionController({
@@ -250,6 +267,13 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       changed.emit();
       async(() => petAlert.emit(a));
     },
+  });
+
+  // DEC-055: 녹화 도구 카메라 사용 중에는 감지 시작을 막는다 (메인 electron/main/ipc.ts와 같은 흐름)
+  const recorder = createRecorderGate({
+    isSessionActive: () => controller.current() !== null,
+    stopSession: () => controller.stop(),
+    emit: (s) => async(() => recorderChanged.emit(s)),
   });
 
   return {
@@ -289,7 +313,7 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       onChanged: (cb) => settingsChanged.add(cb),
     },
     session: {
-      start: () => Promise.resolve(controller.start()),
+      start: () => Promise.resolve(recorder.canStartSession() && controller.start()),
       stop: () => {
         controller.stop();
         return Promise.resolve();
@@ -329,6 +353,10 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       falsePositives: () => [...falsePositives],
       onChange: (cb) => changed.add(cb),
       layoutAppliedSeq: () => layoutAppliedSeq,
+    },
+    recorder: {
+      get: () => Promise.resolve(recorder.get()),
+      onChanged: (cb) => recorderChanged.add(cb),
     },
     ...(devBuild ? { dev } : {}),
   };

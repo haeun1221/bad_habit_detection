@@ -5,6 +5,7 @@
 // lesson 004: pet.initialPlacement(메인이 PLACEMENT_ARG로 넘긴 복원 방향, 첫 렌더용), pet.layoutApplied.
 // task-05: settings, session, detector.event|alert|onControl, records.clear.
 // task-06: pet.drag|mouseRegion|onAlert, detector.faceNotice, faceNotice.onChanged, report.get, dev.falsePositive|onSnapshotRequest.
+// lesson 007(DEC-055): recorder.get|onChanged, dev.recorderCamera.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { Api, DevApi, Unsubscribe } from '../../src/shared/api';
 import {
@@ -15,6 +16,7 @@ import {
   type FalsePositivePayload,
   type PetLayoutPayload,
   type PushChannels,
+  type RecorderCameraPayload,
   type SaveFixtureResult,
   type SnapshotReplyPayload,
 } from '../../src/shared/ipc';
@@ -54,6 +56,9 @@ const dev: DevApi = {
       const reply: SnapshotReplyPayload = { requestId, frames: handler() };
       ipcRenderer.send(IPC.devSnapshot, reply);
     });
+  },
+  recorderCamera(inUse: boolean): Promise<RecorderCameraPayload> {
+    return ipcRenderer.invoke(IPC.devRecorderCamera, { inUse }) as Promise<RecorderCameraPayload>;
   },
 };
 
@@ -119,6 +124,10 @@ const api: Api = {
   },
   records: {
     clear: () => ipcRenderer.invoke(IPC.recordsClear) as ReturnType<Api['records']['clear']>,
+  },
+  recorder: {
+    get: () => ipcRenderer.invoke(IPC.recorderGet) as ReturnType<Api['recorder']['get']>,
+    onChanged: (cb) => subscribe(IPC.recorderCamera, cb),
   },
   ...(devBuild ? { dev } : {}),
 };

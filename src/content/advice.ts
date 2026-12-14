@@ -91,6 +91,10 @@ export const dashboardText = {
   modeSelected: '선택 감지',
   /** 선택 감지에서 하나도 고르지 않았을 때 (FR-03, DEC-023) */
   selectAtLeastOne: '습관을 1개 이상 골라 주세요',
+  /** DEC-055: 녹화 도구가 카메라를 쓰는 동안 감지 시작을 막은 이유 */
+  recorderBlocksStart: '좌표 녹화 도구가 카메라를 쓰는 중이라 감지를 시작할 수 없어요',
+  /** DEC-055: 녹화 도구가 진행 중이던 감지를 멈춤 (녹화 도구 카메라가 꺼지면 지움) */
+  recorderStoppedSession: '좌표 녹화 도구가 카메라를 써서 감지를 멈췄어요',
   /** 세션 중 모드·선택을 바꾸면 바로 반영된다 (DEC-023) */
   modeChangeHint: '감지 중에 바꾸면 바로 반영돼요.',
   /** 개발 모드 스위치 이름 (개발 실행에서만 보임, DEC-051) */
@@ -229,6 +233,8 @@ export const devText = {
     status: (session: string, provider: string, fps: number) => `상태: ${session} · 모델: ${provider} · fps ${fps.toFixed(1)}`,
     detected: (face: boolean, hands: number) => `얼굴 ${face ? '인식' : '없음'} · 손 ${hands}개`,
     handsEveryOther: 'fps가 낮아 손 추론을 격프레임으로 하고 있어요',
+    /** DEC-055: 카메라·모델을 시작하면서 진행 중이던 감지 세션을 멈춤 */
+    stoppedSession: '감지를 멈췄어요. 녹화 도구와 감지가 함께 돌면 둘 다 느려져요. 녹화를 마치면 대시보드에서 다시 시작해 주세요.',
     cameraError: (name: string) => `카메라 오류: ${name}`,
     invalidName: '이름은 소문자·숫자·하이픈만 쓸 수 있어요 (예: chinrest-01)',
     positiveNeedsHabit: 'positive이면 습관을 골라 주세요',

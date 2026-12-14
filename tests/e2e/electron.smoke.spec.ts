@@ -6,6 +6,7 @@
 //   끄면 열려 있던 녹화 도구 창이 닫힌다(DEC-051). 드래그로 펫을 맨 위로 끌면 말풍선 방향이 below(DEC-050).
 // lesson 004: 방향이 바뀔 때 숨김(opacity 0) → 이동 → pet:layout → 펫이 새 data-placement를 그린 뒤 pet:layoutApplied → 다시 보임(opacity 1).
 //   순서는 메인의 순서 로그(globalThis.__bhdPetLayoutLog, 개발 실행)로 확인한다. below로 저장 후 재실행하면 첫 렌더부터 below.
+// lesson 007(DEC-055): 감지 중 녹화 도구 카메라 시작 → 감지 idle·기록 닫힘·시작 버튼 막힘 → 녹화 창이 알림 없이 닫혀도 버튼만 풀림.
 // 실행 전에 electron-vite build가 필요하다 (npm run test:e2e가 먼저 빌드한다).
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { thresholds } from '../../src/config/thresholds';
@@ -415,4 +416,58 @@ test('펫 드래그 (task-06): 창 전체가 workArea 안으로 제한되고, �
   await expect(again.getByTestId('pet-view')).toHaveAttribute('data-initial-placement', 'below');
   await expectHiddenSwap('below', { moved: false });
   await expect(again.getByTestId('pet-view')).toHaveAttribute('data-dev', 'false');
+});
+
+test('녹화 도구와 감지 동시 실행 금지 (DEC-055, lesson 007): 감지 중 녹화 도구 카메라 시작 → 감지 idle·시작 막힘, 녹화 창 닫으면 버튼만 풀림', async () => {
+  test.setTimeout(FIRST_RUN_TIMEOUT_MS);
+  const pet = await waitPage('pet');
+  await pet.getByTestId('pet').click();
+  const dashboard = await waitPage('dashboard');
+  const status = dashboard.getByTestId('status-bar');
+  await expect(status).toHaveAttribute('data-recorder-camera', 'off');
+  const sw = dashboard.getByTestId('dev-mode-switch');
+  await sw.click();
+  await expect(sw).toHaveAttribute('data-dev-mode', 'on');
+
+  // 감지 시작 (가짜 카메라 + 실제 모델)
+  const sessionsBefore = readSessions().length;
+  await dashboard.getByTestId('session-start').click();
+  await expect(status).toHaveAttribute('data-session-state', 'running', { timeout: MODEL_LOAD_TIMEOUT_MS });
+  await expect.poll(() => readSessions().length).toBe(sessionsBefore + 1);
+
+  // 녹화 도구 열기 → 카메라·모델 시작
+  await dashboard.getByTestId('open-recorder').click();
+  await expect.poll(recorderCount).toBe(1);
+  await expect.poll(() => app.windows().find((p) => p.url().includes('/dev/recorder/'))?.url() ?? null).not.toBeNull();
+  const recorder = app.windows().find((p) => p.url().includes('/dev/recorder/'))!;
+  await recorder.getByTestId('preview-start').click();
+
+  // 감지는 정지와 같게 멈추고(기록 닫힘, 감지 창 카메라 꺼짐), 시작 버튼은 막히고 이유가 보인다
+  await expect(status).toHaveAttribute('data-session-state', 'idle');
+  await expect(status).toHaveAttribute('data-recorder-camera', 'in-use');
+  await expect(status).toHaveAttribute('data-recorder-stopped', 'true');
+  await expect(dashboard.getByTestId('session-start')).toBeDisabled();
+  await expect(dashboard.getByTestId('recorder-blocks-start')).toBeVisible();
+  await expect(dashboard.getByTestId('recorder-stopped')).toBeVisible();
+  await expect(recorder.getByTestId('recorder-stopped-session')).toBeVisible();
+  const detector = await waitPage('detector');
+  await expect(detector.locator('body')).toHaveAttribute('data-camera', 'off');
+  await expect.poll(() => readSessions().at(-1)?.endedAt ?? null).not.toBeNull();
+  // 메인도 시작을 거부한다 (session:start → false)
+  expect(await dashboard.evaluate(() => window.api!.session.start())).toBe(false);
+
+  // 녹화 창이 알림 없이 닫혀도(창 closed) 사용 끝: 버튼만 다시 풀리고 감지는 자동으로 켜지지 않는다
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((w) => w.webContents.getURL().includes('/dev/recorder/'))
+      ?.destroy();
+  });
+  await expect.poll(recorderCount).toBe(0);
+  await expect(status).toHaveAttribute('data-recorder-camera', 'off');
+  await expect(status).toHaveAttribute('data-recorder-stopped', 'false');
+  await expect(dashboard.getByTestId('session-start')).toBeEnabled();
+  await expect(dashboard.getByTestId('recorder-blocks-start')).toBeHidden();
+  await expect(status).toHaveAttribute('data-session-state', 'idle');
+  await sw.click();
+  await expect(sw).toHaveAttribute('data-dev-mode', 'off');
 });

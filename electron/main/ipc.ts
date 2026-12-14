@@ -5,9 +5,12 @@
 // task-06 검수 반영(DEC-051): devMode:get|set|changed. dev 핸들러 등록은 개발 실행(isDevBuild) 기준, 실제 동작은 개발 모드(isDevModeOn) 기준.
 //   개발 모드가 꺼지면 녹화 도구 창을 닫는다.
 // lesson 004: pet:layoutApplied(펫 창에서 온 것만) → 최신 seq면 펫 창을 다시 보인다.
+// lesson 007(DEC-055): 녹화 도구 카메라 사용 상태(recorderGate). dev:recorderCamera(녹화 창에서 온 것만) → 시작이면 진행 중 감지 세션 정지,
+//   그동안 session:start 거부. 녹화 창이 닫히면(알림 없이 닫혀도, 개발 모드 꺼짐 포함) 사용 끝. 상태는 recorder:get|camera로 알린다.
 import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { buildFalsePositiveFixture } from '../../src/dev/falsePositive';
 import { addLocalDays, rangeBounds, startOfLocalDay } from '../../src/report/index';
+import { createRecorderGate, type RecorderGate } from '../../src/session/recorderGate.pure';
 import { withCurrentSession } from '../../src/session/sessionRecord.pure';
 import { IPC, type DetectorStatusPayload, type InvokeChannels, type PushChannels, type SendChannels } from '../../src/shared/ipc';
 import type { FaceNoticeReason, Frame, Session } from '../../src/shared/types';
@@ -21,6 +24,7 @@ import {
   getWindow,
   movePet,
   onDashboardLoaded,
+  onRecorderClosed,
   openDashboard,
   openRecorder,
   petLayoutApplied,
@@ -44,6 +48,21 @@ function onInvoke<C extends keyof InvokeChannels>(
 
 let lastDetectorStatus: DetectorStatusPayload | null = null;
 let lastFaceNotice: FaceNoticeReason | null = null;
+let recorderGate: RecorderGate | null = null;
+
+/** 녹화 도구 카메라 사용 상태 (DEC-055). registerIpc 전에는 만들지 않는다 */
+function getRecorderGate(): RecorderGate {
+  recorderGate ??= createRecorderGate({
+    isSessionActive: () => getSessionController().current() !== null,
+    stopSession: () => getSessionController().stop(),
+    emit: (state) => {
+      for (const win of allWindows()) {
+        if (!win.webContents.isDestroyed()) win.webContents.send(IPC.recorderCamera, state);
+      }
+    },
+  });
+  return recorderGate;
+}
 
 function sendTo<C extends keyof PushChannels>(name: WindowName, channel: C, payload: PushChannels[C]): void {
   const win = getWindow(name);
@@ -115,11 +134,17 @@ export function registerIpc(): void {
     return getSessionController().setSettings(patch);
   });
 
-  onInvoke(IPC.sessionStart, async (event) => (isFrom(event, 'dashboard') ? getSessionController().start() : false));
+  // DEC-055: 녹화 도구가 카메라를 쓰는 동안에는 시작하지 않는다
+  onInvoke(IPC.sessionStart, async (event) =>
+    isFrom(event, 'dashboard') && getRecorderGate().canStartSession() ? getSessionController().start() : false,
+  );
   onInvoke(IPC.sessionStop, async (event) => {
     if (isFrom(event, 'dashboard')) getSessionController().stop();
   });
   onInvoke(IPC.sessionGet, async () => getSessionController().getState());
+  onInvoke(IPC.recorderGet, async () => getRecorderGate().get());
+  // 녹화 창이 닫히면 카메라 사용 끝 (창이 알리지 못한 경우, devMode 꺼짐으로 닫힌 경우 포함). 감지는 다시 켜지 않는다
+  onRecorderClosed(() => getRecorderGate().cameraEnd());
 
   onSend(IPC.detectorEvent, (event, payload) => {
     if (!isFrom(event, 'detector')) return;
@@ -205,6 +230,14 @@ export function registerIpc(): void {
     // 개발 모드가 꺼져 있으면 무시 (openRecorder 안에서도 확인한다)
     if (!isDevModeOn()) return;
     openRecorder();
+  });
+
+  // 녹화 도구 카메라·모델 시작/끔 (DEC-055). 녹화 창에서 온 것만. 개발 모드가 꺼져 있으면 시작은 받지 않는다(끔은 받는다)
+  onInvoke(IPC.devRecorderCamera, async (event, payload) => {
+    const gate = getRecorderGate();
+    if (!isFrom(event, 'recorder')) return gate.get();
+    if (payload?.inUse === true) return isDevModeOn() ? gate.cameraStart() : gate.get();
+    return gate.cameraEnd();
   });
 
   onInvoke(IPC.devSaveFixture, async (event, fixture) => {

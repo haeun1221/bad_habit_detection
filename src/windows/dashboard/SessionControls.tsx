@@ -3,12 +3,14 @@
 // DOM: 상태 바 data-session-state·data-provider-status·data-fps, 시작/정지 버튼 data-testid=session-start|session-stop.
 // task-06: 상태 바 아래 얼굴 미인식 안내 1줄(DEC-018, detector:faceNotice). data-testid=face-notice, data-face-notice=<이유|''>.
 // task-06 검수 반영(DEC-051): 개발 실행(api.devBuild)일 때만 상태 바에 "개발 모드" 스위치. data-testid=dev-mode-switch, data-dev-mode=on|off.
+// lesson 007(DEC-055): 녹화 도구가 카메라를 쓰는 동안 시작 버튼을 막고 이유 1줄, 녹화 도구가 감지를 멈췄으면 1줄(카메라가 꺼지면 지움).
+//   상태 바 data-recorder-camera=in-use|off, data-recorder-stopped=true|false. 안내 data-testid=recorder-stopped, recorder-blocks-start.
 import { useEffect, useRef, useState } from 'react';
 import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
 import { canStart } from '../../session/settings.pure';
 import type { Api } from '../../shared/api';
-import type { SessionStatePayload } from '../../shared/ipc';
+import type { RecorderCameraPayload, SessionStatePayload } from '../../shared/ipc';
 import type { FaceNoticeReason, Habit, Settings } from '../../shared/types';
 import { useDevMode } from '../useDevMode';
 
@@ -24,6 +26,7 @@ export function modelStatusLabel(s: SessionStatePayload): string {
 }
 
 const INITIAL_STATE: SessionStatePayload = { state: 'idle', providerStatus: null, fps: 0 };
+const RECORDER_OFF: RecorderCameraPayload = { inUse: false, stoppedSession: false };
 
 /** 개발 모드 스위치 (DEC-051). 기본 꺼짐, 저장하지 않음. 화면 값은 응답과 devMode:changed로만 정한다 */
 function DevModeSwitch({ api }: { api: Api }) {
@@ -41,24 +44,29 @@ export function SessionControls({ api }: { api: Api }) {
   const [state, setState] = useState<SessionStatePayload>(INITIAL_STATE);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<FaceNoticeReason | null>(null);
+  const [recorder, setRecorder] = useState<RecorderCameraPayload>(RECORDER_OFF);
 
   useEffect(() => {
     let alive = true;
     const offSettings = api.settings.onChanged((s) => setSettings(s));
     const offState = api.session.onState((s) => setState(s));
     const offNotice = api.faceNotice.onChanged((r) => setNotice(r));
+    const offRecorder = api.recorder.onChanged((r) => setRecorder(r));
     void api.settings.get().then((s) => alive && setSettings((cur) => cur ?? s));
     void api.session.get().then((s) => alive && setState(s));
+    void api.recorder.get().then((r) => alive && setRecorder(r));
     return () => {
       alive = false;
       offSettings();
       offState();
       offNotice();
+      offRecorder();
     };
   }, [api]);
 
   const active = state.state !== 'idle';
-  const startable = settings !== null && canStart(settings);
+  const startable = settings !== null && canStart(settings) && !recorder.inUse;
+
   const selectedMode = settings?.detectionMode === 'selected';
   const selected = settings?.selectedHabits ?? [];
   const noneSelected = selectedMode && selected.length === 0;
@@ -105,6 +113,8 @@ export function SessionControls({ api }: { api: Api }) {
         data-session-state={state.state}
         data-provider-status={state.providerStatus ?? ''}
         data-fps={state.fps.toFixed(FPS_DIGITS)}
+        data-recorder-camera={recorder.inUse ? 'in-use' : 'off'}
+        data-recorder-stopped={String(recorder.stoppedSession)}
       >
         <span className="status-model" data-testid="model-status">
           {t.modelLabel}: {modelStatusLabel(state)}
@@ -123,6 +133,12 @@ export function SessionControls({ api }: { api: Api }) {
         )}
         <span className="status-hint">{t.cameraHint}</span>
         {api.devBuild && <DevModeSwitch api={api} />}
+        <p className="recorder-notice" data-testid="recorder-stopped" role="status" hidden={!recorder.stoppedSession}>
+          {recorder.stoppedSession ? t.recorderStoppedSession : ''}
+        </p>
+        <p className="recorder-notice" data-testid="recorder-blocks-start" role="status" hidden={!recorder.inUse}>
+          {recorder.inUse ? t.recorderBlocksStart : ''}
+        </p>
         <p className="face-notice" data-testid="face-notice" data-face-notice={active && notice ? notice : ''} role="status" hidden={!active || !notice}>
           {active && notice ? faceNoticeText[notice] : ''}
         </p>

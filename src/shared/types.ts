@@ -28,6 +28,11 @@ export interface FrameMeta {
   brightness?: number;
   /** getUserMedia 오류 이름(NotAllowedError 등) 또는 'ended'(트랙 종료) */
   cameraError?: string;
+  /**
+   * 손 추론을 건너뛰고 직전 손 결과를 다시 쓴 프레임이면 true (DEC-056, lesson 007). 공급자만 단다.
+   * 특징 계산은 이 프레임의 손을 움직임 창에 넣지 않고, 판정기는 직전 판정을 이어 간다. 없으면 새 관측
+   */
+  handsReused?: boolean;
 }
 
 export interface Frame {

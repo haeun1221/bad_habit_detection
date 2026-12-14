@@ -4,6 +4,7 @@
 // task-06: pet:alert(펫 구독), pet:drag, pet:mouseRegion, detector:faceNotice, report:get, dev:falsePositive, dev:snapshot.
 // task-06 검수 반영: pet:layout(DEC-050), devMode:get|set|changed(DEC-051).
 // lesson 004: pet:layout에 seq, pet:layoutApplied(펫 → 메인), 시작 방향 명령줄 인자(PLACEMENT_ARG).
+// lesson 007(DEC-055): recorder:get|camera(녹화 도구 카메라 사용 상태, 메인 → 창), dev:recorderCamera(녹화 도구 → 메인).
 import type {
   FaceNoticeReason,
   Habit,
@@ -55,6 +56,12 @@ export const IPC = {
   devSaveFixture: 'dev:saveFixture',
   reportGet: 'report:get',
   recordsClear: 'records:clear',
+  /** 녹화 도구 카메라 사용 상태 읽기 (DEC-055, 모든 창) */
+  recorderGet: 'recorder:get',
+  /** 메인 → 모든 창: 녹화 도구 카메라 사용 상태가 바뀜 (DEC-055) */
+  recorderCamera: 'recorder:camera',
+  /** 녹화 도구 → 메인: 카메라·모델 시작/끔 (DEC-055, 개발 모드 전용) */
+  devRecorderCamera: 'dev:recorderCamera',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -117,6 +124,19 @@ export type SaveFixtureResult =
   | { ok: true; path: string; frames: number }
   | { ok: false; error: 'invalid' | 'invalidName' | 'exists' | 'io' | 'notDev'; detail?: string };
 
+/** 녹화 도구 카메라 사용 상태 (DEC-055). 메인이 보관한다 */
+export interface RecorderCameraPayload {
+  /** 녹화 도구가 카메라·모델을 쓰는 중 (감지 시작이 막힘) */
+  inUse: boolean;
+  /** 녹화 도구가 카메라를 시작하면서 진행 중이던 감지 세션을 멈췄음 (카메라가 꺼지면 지움) */
+  stoppedSession: boolean;
+}
+
+/** dev:recorderCamera 요청 */
+export interface RecorderCameraRequest {
+  inUse: boolean;
+}
+
 export interface ReportGetPayload {
   range: 'today' | '7d';
 }
@@ -141,6 +161,10 @@ export interface InvokeChannels {
   'dev:saveFixture': { req: Fixture; res: SaveFixtureResult };
   'report:get': { req: ReportGetPayload; res: Session[] };
   'records:clear': { req: void; res: void };
+  /** 녹화 도구 카메라 사용 상태 (DEC-055) */
+  'recorder:get': { req: void; res: RecorderCameraPayload };
+  /** 녹화 도구 → 메인: 카메라·모델 시작(inUse true, 진행 중 감지를 멈춤)/끔. 결과는 바뀐 뒤 상태 (개발 모드 전용, DEC-055) */
+  'dev:recorderCamera': { req: RecorderCameraRequest; res: RecorderCameraPayload };
 }
 
 /** 렌더러 → 메인, ipcRenderer.send / ipcMain.on */
@@ -171,6 +195,8 @@ export interface PushChannels {
   'pet:layout': PetLayoutPayload;
   /** 메인 → 모든 창: 개발 모드 변경 (DEC-051) */
   'devMode:changed': boolean;
+  /** 메인 → 모든 창: 녹화 도구 카메라 사용 상태 (DEC-055) */
+  'recorder:camera': RecorderCameraPayload;
   /** 메인 → 감지 창: 링 버퍼 스냅샷 요청 (개발 모드 전용, task-06) */
   'dev:snapshot': SnapshotRequestPayload;
 }

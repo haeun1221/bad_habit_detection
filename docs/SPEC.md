@@ -129,7 +129,10 @@ interface Frame {
     matrix: number[] | null;                    // 4x4 얼굴 변환 행렬(16개, column-major — task-03에서 녹화 픽스처로 확인)
   };
   hands: { handedness: 'Left' | 'Right'; landmarks: Vec3[] }[];   // 0~2개, 21점. handedness는 MediaPipe 출력(피사체 기준) 그대로
-  meta?: { brightness?: number; cameraError?: string };
+  meta?: {
+    brightness?: number; cameraError?: string;
+    handsReused?: boolean;                      // DEC-056, 4.1: 공급자가 Hand 추론을 건너뛰고 직전 손 결과를 돌려준 프레임에만 true
+  };
 }
 
 type Verdict = 'none' | 'candidate' | 'uncertain' | 'confirmed';
@@ -184,6 +187,16 @@ interface LandmarkProvider {
   - 예약: `frameIntervalMs`가 있으면 그 간격 타이머. 없으면 requestVideoFrameCallback과 `camera.framePollMs`(30ms) 타이머 중 먼저 오는 쪽. 감지 창은 숨김이라 rVFC가 멈출 수 있어 타이머가 받친다. `video.currentTime`이 직전과 같으면 그 tick은 건너뛴다(같은 프레임 두 번 처리 안 함).
   - 세션 상태 `running`은 모델 로드 직후가 아니라 **첫 프레임을 처리한 뒤**에 알린다(GPU 첫 추론이 수 초 걸릴 수 있음).
   - 처리 fps를 `perf.fpsWindowMs`마다 계산해 `perf.minFps` 미만이면 Hand 추론을 격프레임으로(`reuseHands`).
+  - **손 재사용 표시 (DEC-056, lesson 007)**: `reuseHands`로 Hand 추론을 건너뛰고 직전 손 결과를 돌려준 프레임에만 MediaPipe 공급자가 `meta.handsReused = true`를 단다(3장). 쓰는 쪽은 좌표 비교로 재사용을 추측하지 않고 이 표시만 본다. 표시가 없거나 거짓이면 새로 추론한 손이다. 얼굴은 매 프레임 새로 추론하므로 표시 대상이 아니다. Mock 공급자는 픽스처의 `meta`를 그대로 내보낸다(9장). 이 표시를 쓰는 곳은 4.2(움직임 창), 4.3(판정기), 9장(녹화 저장)이다.
+  - **녹화 도구와 감지 세션은 동시에 돌지 않는다 (DEC-055, lesson 007)**: 한 기기에서 MediaPipe를 두 창이 함께 돌리면 추론이 약 2배 느려진다(손 추론 프레임 다음 간격 p50 65~103ms, 혼자 돌 때 39ms). 그래서 처리 fps가 13~16으로 떨어지고 격프레임이 켜졌다 꺼졌다 한다.
+    - 순수 흐름 `src/session/recorderGate.pure.ts`(`createRecorderGate`)를 메인(`electron/main/ipc.ts`)과 브라우저 하네스 메모리 api(`src/shared/api.ts`)가 같이 쓴다. 상태는 `RecorderCameraPayload = { inUse, stoppedSession }`(6장).
+      - `cameraStart`: 감지 세션이 진행 중이면 대시보드 정지와 같은 경로(`SessionController.stop`, 기록 닫기·`detector:control stop`)로 멈추고 `stoppedSession = true`. `inUse = true`.
+      - `cameraEnd`: `inUse = false`, `stoppedSession = false`. 감지는 다시 켜지 않는다.
+      - `canStartSession`: `inUse`가 아니면 true. 상태가 실제로 바뀔 때만 알린다(`recorder:camera`).
+    - 녹화 도구가 카메라·모델을 시작하면 진행 중인 감지 세션을 멈춘다. 세션 기록은 대시보드의 정지와 같게 닫는다(열린 이벤트 닫기, 4.4·7장).
+    - 녹화 도구가 카메라를 쓰는 동안 대시보드의 감지 시작을 막는다(8.3). 메인의 세션 시작도 같은 조건에서 거부한다(`session:start` → false).
+    - 녹화 도구가 카메라를 끄거나 창을 닫아도 감지는 **자동으로 다시 켜지지 않는다**(앱 실행 때 자동 감지 안 함과 같은 원칙). 사용자가 대시보드에서 다시 시작한다.
+    - 화면 표시와 문구는 8.3·8.4, 문구는 `advice.ts`.
   - 상태는 `data-session-state`, `data-provider-status`, `data-fps`, `data-hands-every-other`, `data-camera-error`로 노출한다.
   - 감지 창이 `detector:control`을 받아 이 루프를 돌리는 연결은 task-05. task-02에서는 녹화 도구와 하네스가 쓴다.
 - 밝기: `camera.brightnessSample`(64×36)로 줄인 캔버스의 평균 휘도를 `camera.brightnessIntervalMs`마다 `meta.brightness`(0~1)로 넣는다.
@@ -210,6 +223,12 @@ interface LandmarkProvider {
 
 - `computeFeatures`는 얼굴이 없으면(또는 얼굴 좌표계를 못 만들면) **null**을 돌려주고 움직임 기록(머리·손·손끝·집기 중점·입 움직임)을 모두 비운다. 손이 없으면 `hands`가 빈 배열이다.
 - `FeatureHistory`: 보정기 상태, 머리 움직임 창, 손(handedness별) 손바닥 움직임 창, 손별 손끝 5개 움직임 창(`tips`), 손별 집기 중점 움직임 창(`pinch`), 입 움직임 창(`mouth`). 호출 사이에 유지한다. 이번 프레임에 안 보인 손(handedness)의 창은 버린다.
+- **손 재사용 프레임 (DEC-056, lesson 007)**: 4.1의 손 재사용 표시가 있는 프레임에서는 손 움직임 창(손바닥 `relMotion`, 손끝 `tips`, 집기 중점 `pinch`)에 **표본을 넣지 않는다**. 재사용한 손 좌표는 직전 프레임의 영상 좌표라서, 이 프레임의 얼굴 좌표계로 다시 바꾸면 머리가 움직인 만큼 손이 계단처럼 움직인 것처럼 보이기 때문이다(측정하지 않은 값을 관측으로 세지 않는다, DEC-006·007).
+  - 손 창은 비우지도 않는다(재사용 손은 "안 보인 손"이 아니다). 창의 시간 범위(`motion.windowMs`)는 실제 표본 시각 기준 그대로다. 그래서 재사용 프레임의 손 움직임 값은 직전 창 그대로다.
+  - 손 보정기: `FrameSmoother.smooth(frame, { handsReused })`는 손 필터를 진행하지 않고 그 handedness의 직전에 거른 손을 돌려준다(거른 적이 없으면 들어온 값 그대로).
+  - 얼굴은 새로 추론한 값이므로 머리 움직임 창·입 움직임 창·보정기의 얼굴 상태는 평소대로 갱신한다.
+  - 판정기가 쓰도록 `Features.handsReused: boolean`(= `frame.meta?.handsReused === true`)을 내보낸다(4.3).
+  - 표시가 없는 예전 녹화의 프레임은 모두 새 관측으로 본다.
 - `Features.headMotion`: 얼굴 중심(234·454 중점)의 흩어짐 / 얼굴 너비. `HandFeatures.relMotion`(머리-손 상대 이동): 얼굴 좌표계에서 손바닥 중심의 흩어짐. `HandFeatures.side`: 손바닥이 얼굴 중심선의 +x 쪽이면 +1, 아니면 −1. 둘 다 표본 부족이면 null.
 - task-04에서 추가한 특징:
   - `HandFeatures.tipMotion: PointMotion[]`: 손끝 5개(엄지·검지·중지·약지·새끼) 각각의 움직임(얼굴 좌표계).
@@ -273,6 +292,12 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 - 머무름은 **연속한 match 프레임 사이의 시간만** 더한다. 끊김·보류 프레임 사이 시간은 더하지 않는다(끊김 뒤 첫 match 프레임은 0을 더함).
 - candidate·confirmed의 `since`는 **candidate 시작 시각**이다(이벤트 `startedAt`, 지속 시간에 머무름 포함). none 단계의 `since`는 같은 표시(none/uncertain)가 이어지는 동안 유지되고 바뀌면 그 프레임 시각이다.
 - `HabitState.confidence`는 **그 프레임의 signal 값**이다. 발생 동안의 최대값(`HabitEvent.confidence`)은 `eventAssembler`(task-05)가 계산한다.
+- **손 재사용 프레임 (DEC-056, lesson 007, `detectors/index.ts`)**: `f.handsReused`가 참이고 **직전 프레임에 특징이 있었으면**(얼굴 있음), 통합기는 판정 신호를 새로 계산하지 않는다. 습관마다 **직전 프레임에 상태 머신에 넣은 신호**(통합기 `combineMouth` 적용 뒤의 match·ambiguous·confidence)를 이 프레임 시각으로 다시 넣는다(`commit(signal, t)`, 턱 괴기 판정기에도 `commit`을 더했다).
+  - 머무름 시간과 gap은 평소대로 흐른다: 직전 신호가 match였으면 이 프레임도 match라 연속한 match 프레임 사이 시간을 더하고, 마지막 match 시각도 이 프레임으로 옮겨진다.
+  - 세 판정기(턱 괴기·손톱·입술)에 모두 적용한다. 판단 근거(`last`)는 직전 것 그대로이고, ambiguous_mouth는 새로 세지 않는다(카운터·콜백 없음).
+  - **얼굴 신호(머리 정지·말하는 중)도 새로 반영하지 않는다.** 얼굴 신호는 손 판정과 묶여 계산되어, 나누려면 손 좌표 신호(받침·손끝 깊이·집기 등)를 다시 계산해야 하기 때문이다. 특징 쪽의 얼굴·머리·입 창은 4.2대로 계속 갱신되므로, 다음 새 추론 프레임에서 반영된다.
+  - 직전 프레임에 얼굴이 없었으면(`f = null` 다음 프레임, 세션 첫 프레임) 재사용 표시가 있어도 평소처럼 계산한다. 이 프레임 자체에 얼굴이 없으면(`f = null`) 평소대로 입력 없음이다.
+  - 결과: 재사용 프레임이 match 사이를 이어 줘 끊김(gap)이 짧아진다. lip-06의 최대 머무름이 13fps 다운샘플 재생에서 11.1s(표시 없이 재생) → 19.7s(재사용 표시 적용)로 길어졌다(lesson 007 구현 측정). 저fps에서는 한 발생이 더 길게 이어질 수 있다.
 
 **턱 괴기 (`chinRest.ts`)** — 손별 점수 합산. **받침(baseInZone)은 필수 조건**이고(DEC-037), 나머지 신호는 점수에 더한다:
 | 신호 | 정의 (얼굴 좌표계) | 가중치 키 |
@@ -300,6 +325,8 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 > - 해결됨(lesson 001 추가 녹화): 휴대폰을 턱 바로 아래에 대고 보는 자세(neg-phone-chin)는 확정되지 않는다. 받침 거리 최소 0.378(> 2 × `zones.sideBand`).
 > - 해결됨(lesson 005, DEC-053): 입술을 집어 뜯는 손이 턱 괴기 받침으로 잡혀 교차 확정(lip-06)
 > - 해결됨(lesson 006, DEC-054): 얼굴이 옆을 향한 턱 괴기를 놓침(chinrest-05, 06). 머리 정지 조건을 넓혀 해결. 남은 위험: 더 큰 각도의 녹화가 생기면 엄지 끝 tipOnly(lesson 006 후보 A)를 다시 본다.
+> - 알려진 위험(lesson 007): chinrest-07(노트북 화면 젖힘, 왼손)은 엄지 끝–입술 거리 p50이 0.128로 `chinRest.tipMouthBand`(0.13) 경계에 걸려 tipOnly(−)가 켜졌다 꺼졌다 한다. 머무름이 끊겨 10.3s 대신 13.0s에 확정된다(확정은 됨). lesson 006 후보 A와 같은 원인이고 fps와 무관하다. 띠는 바꾸지 않았다.
+> - 알려진 위험(lesson 007): 노트북 화면을 뒤로 젖히면 턱 끝이 화면 아래로 잘린다(턱 끝 y > 1인 프레임 chinrest-07 100%, chinrest-08 23%). 이 좌표는 MediaPipe가 추정한 값이지만 받침은 확정 프레임 모두에서 잡혔고 부정 오판도 없어 따로 처리하지 않는다. 안내 문구는 데이터가 생기면 다시 본다.
 
 **작은 반복 움직임** (손톱과 입술 (b)의 공통 필수 조건, `confidence.ts`의 `repeatMotion`) — 점 하나의 `PointMotion`(4.2)으로 판단한다:
 - **작음(필수)**: 흩어짐 ≤ `motionMax`. 과자 먹기처럼 손끝이 크게 드나드는 동작을 막는 상한이다.
@@ -360,6 +387,13 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 > - nail-01 첫 확정이 약 2s 늦어진다(21.9s → 약 24.0s, 위의 task-04 위험과 겹침).
 > - 입술을 넓게 쥔 자세(엄지-검지 거리 0.15~0.21, `lip.pinchMax` 초과)는 **입술로도 세지 않는다**. 이번 수정은 그 구간을 손톱으로 세지 않게만 한다(lip-05 손톱 최대 머무름 2.24s → 약 0.3s).
 > - `zones.innerLineBand` 통과 범위의 아래 경계(0.005)는 **lip-05 녹화 하나로** 정해졌다(근거 약함). 입술 녹화를 더 모으면 다시 확인한다.
+>
+> **알려진 위험 (lesson 007, DEC-057)**
+> - **손톱을 물면서 엄지를 입술에 대는 자세는 입술로 잘못 셀 수 있다**(정밀도 위험). nail-04 7~15s에서 엄지·검지 끝이 모두 안쪽 입술선 띠 위에 모여(깊이 p50 엄지 −0.027, 검지 −0.008, 엄지-검지 거리 0.07~0.10) 입술 (b) 필수 조건이 모두 참이 되고, 입 안 손끝이 없어 ambiguous_mouth도 아니다. 그래서 10.8s에 입술로 확정된다(손톱은 21.1s에 확정). 집기 중점 깊이(−0.015)가 lip-05(−0.018)와 겹쳐 지금 특징으로는 가를 수 없다.
+>   - 기준값은 바꾸지 않았다. "최근 손끝이 입 안이었으면 집기 보류"와 `lip.motionMin` 올리기는 모두 lip-05를 놓쳐 입술 재현율이 3/4가 된다.
+>   - nail-04는 9.2의 "알려진 오탐" 목록에 둔다. 손톱 "잘게 물어뜯기" 녹화와 화면을 젖힌 입술 집기 녹화를 더 받거나, 개발 모드 "아니에요" 사례가 모이면 다시 정한다.
+> - 위 lesson 002 위험(엄지를 입술선에 붙인 손톱 자세는 `multiTip` 보류)과 같은 자세에서, 검지가 입 안으로 띠 이상 들어가지 않은 순간에는 보류가 아니라 입술 match가 된다.
+> - 저fps(13fps 격프레임) 재생에서 경계에 있는 양성은 확정이 조금 늦어진다(DEC-056 적용 후 13개 모두 확정: lip-05 5.6 → 5.6s, chinrest-06 23.4 → 24.2s, lip-06 3.5 → 4.0s). 재사용 프레임에서 판정 신호는 직전 것을 이어 가지만 특징의 얼굴·머리 창은 계속 갱신한다(1단계 분석 시뮬레이션은 머리 창까지 멈춰 lip-05를 놓쳤다). 정밀도(부정 → 습관 0, 교차 오판 0)는 모든 저fps 시나리오에서 유지된다(9.2 저fps 재생 테스트).
 
 **얼굴 미인식 이유 (`faceVisibility.ts`)** — 얼굴 없음이 `faceNotice.afterMs`(10초) 이상일 때만 이유 하나 반환:
 | 우선순위 | 조건 | 이유 키 |
@@ -440,7 +474,7 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
   - `confidence.atThreshold` 0.5(새 키): 손톱·입술 확신도에서 기준값과 딱 같은 값의 충족 정도(4.3 확신도).
   - `nail.*`은 값 그대로, 의미를 "흩어짐 ≤ motionMax 필수, 그 위에 흩어짐 ≥ motionMin 또는 방향 전환 ≥ minReversals/초"로 정했다(4.3 작은 반복 움직임). 녹화 실측(입 안 손끝 하나인 프레임의 흩어짐): 양성 p10 0.004~0.007, p50 0.007~0.013, 과자 먹기 p10 0.12.
 - lesson 002에서 바뀌거나 추가된 값(근거와 시뮬레이션은 `docs/lessons/002-lip-pinch-held-as-nail.md`, DEC-040):
-  - `zones.innerLineBand` 0.01(새 키): 안쪽 입술선 위로 보는 띠의 너비(4.3 경계선 공유 규칙). 손톱의 입 안 손끝은 깊이 ≥ 이 값, "손끝 하나"는 나머지 손끝이 선 바깥으로 이 값보다 멀리, ambiguous_mouth는 깊이 ≥ 이 값인 손끝이 있을 때. 녹화가 모두 맞는 통과 범위 0.005~0.0175의 가운데 값이다. 아래 경계는 lip-05(0.003이면 lip-05 놓침), 위 경계는 nail-03(0.02이면 엄지가 선 근처라 nail-03 놓침)으로 정해졌다. 실측: 손톱 match 프레임의 입 안 손끝 깊이 p50 손톱 녹화 0.026~0.032, 입술 녹화 0.004~0.012.
+  - `zones.innerLineBand` 0.01(새 키): 안쪽 입술선 위로 보는 띠의 너비(4.3 경계선 공유 규칙). 손톱의 입 안 손끝은 깊이 ≥ 이 값, "손끝 하나"는 나머지 손끝이 선 바깥으로 이 값보다 멀리, ambiguous_mouth는 깊이 ≥ 이 값인 손끝이 있을 때. 녹화가 모두 맞는 통과 범위 0.005~0.0175의 가운데 값이다(lesson 007: nail-04를 넣으면 0.005~0.013, DEC-040 Note). 아래 경계는 lip-05(0.003이면 lip-05 놓침), 위 경계는 nail-03(0.02이면 엄지가 선 근처라 nail-03 놓침)으로 정해졌다. 실측: 손톱 match 프레임의 입 안 손끝 깊이 p50 손톱 녹화 0.026~0.032, 입술 녹화 0.004~0.012.
   - `zones.boundaryMargin` 0.02: 값은 그대로. **판정(손톱·통합기)에서는 빠지고** 9.2의 "손끝-입 안쪽 경계 margin" 신호 여유 테스트에만 쓴다. `tipNearInnerMouth`도 판정에 쓰지 않는다.
 - task-05에서 추가된 값: `session.autosaveMs` 30000(새 키, DEC-041): 진행 중 세션 자동 저장 간격(7장). 동작값이며 `?fast=1`로 줄이지 않는다.
 - task-06에서 추가된 값(동작값, `?fast=1`로 줄이지 않는다):
@@ -462,7 +496,7 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 |---|---|---|---|
 | `settings:get` / `settings:set` | dashboard·pet → main (invoke) | `Settings` / `Partial<Settings>` | 설정 읽기·쓰기 |
 | `settings:changed` | main → 모든 창 | `Settings` | 변경 알림 |
-| `session:start` / `session:stop` | dashboard → main (invoke) | – → `boolean` / – | 세션 시작·정지. start는 시작했으면 true, 이미 진행 중·감지 습관 0개·대시보드 외 창이면 false (DEC-043) |
+| `session:start` / `session:stop` | dashboard → main (invoke) | – → `boolean` / – | 세션 시작·정지. start는 시작했으면 true, 이미 진행 중·감지 습관 0개·대시보드 외 창·**녹화 도구 카메라 사용 중**(DEC-055)이면 false (DEC-043) |
 | `session:get` | 모든 앱 창 → main (invoke) | – → `SessionStatePayload` | 창을 연 직후 지금 상태 한 번 읽기 (DEC-043) |
 | `session:state` | main → 모든 창 | `{ state: 'idle'|'loading'|'running'|'error', providerStatus, fps }` | 상태 표시 |
 | `detector:control` | main → detector | `{ cmd: 'start'|'stop', habits: Habit[] }` | 감지 제어 |
@@ -482,14 +516,17 @@ export function timing(fast: boolean) { /* FAST_SCALED_PATHS(dwellMs.*, alert.co
 | `dev:falsePositive` | pet → main (invoke) | `{ eventId, habit }` → `SaveFixtureResult` | 오탐 처리 + 스냅샷 저장(개발 모드 전용). 순서: `markFalsePositive`(4.4) → `dev:snapshot`으로 링 버퍼 받기 → `buildFalsePositiveFixture`(`src/dev/falsePositive.ts`) → `saveFalsePositiveFixture`(`fixtureStore.ts`, 같은 이름이면 덮어쓰지 않고 `exists`). 결과는 스냅샷 저장 결과다(펫이 아닌 창이거나 **devMode가 꺼져 있으면** `{ ok: false, error: 'notDev' }`, 이때 오탐 표시도 하지 않는다) |
 | `dev:snapshot` | main → detector (push) / detector → main (send), **같은 채널 이름** | 요청 `{ requestId }` / 응답 `{ requestId, frames: Frame[] }` | 링 버퍼 3초(개발 모드 전용). Electron에는 메인 → 렌더러 invoke가 없어서 requestId로 요청과 응답을 짝짓는다(`SnapshotRequestPayload`/`SnapshotReplyPayload`). 감지 창이 없거나 응답 전에 destroyed되면 `[]`. **타임아웃은 없다**(알려진 한계 8.2). 응답은 감지 창에서 온 것만 받는다 |
 | `dev:openRecorder` | dashboard → main (send) | – | 좌표 녹화 도구 창 열기 (개발 모드 전용) |
+| `dev:recorderCamera` | recorder → main (invoke) | `{ inUse: boolean }`(`RecorderCameraRequest`) → `RecorderCameraPayload` | 녹화 도구 카메라·모델 시작(`true`: 진행 중 감지 세션을 멈춤)/끔(`false`) (DEC-055, 4.1). 결과는 바뀐 뒤 상태. 개발 실행에서만 등록·노출(preload `api.dev.recorderCamera(inUse)`, `DevApi.recorderCamera`). **녹화 창에서 온 것만** 처리하고 다른 창이면 지금 상태만 돌려준다. devMode가 꺼져 있으면 시작은 거부(지금 상태 반환)하고 끔은 받는다 |
+| `recorder:get` | 모든 앱 창 → main (invoke) | – → `RecorderCameraPayload` | 녹화 도구 카메라 사용 상태. 창을 연 직후 한 번 읽는다(`api.recorder.get()`). 제한 없음 |
+| `recorder:camera` | main → 모든 창 (push) | `RecorderCameraPayload = { inUse: boolean; stoppedSession: boolean }` | 상태가 바뀔 때만(`api.recorder.onChanged(cb)`). `inUse`: 녹화 도구가 카메라·모델을 쓰는 중(감지 시작 막힘). `stoppedSession`: 카메라를 시작하면서 진행 중이던 감지 세션을 멈췄음(카메라가 꺼지면 지움). 녹화 창이 `closed`되면(알림 없이 닫힘·devMode 꺼짐으로 닫힘 포함) 메인이 `cameraEnd`로 처리하고 알린다(`windows.ts` `onRecorderClosed`) |
 | `dev:saveFixture` | recorder → main (invoke) | `Fixture` → `SaveFixtureResult` | 녹화 픽스처 저장 (개발 모드 전용, 9장). 결과 `{ ok: true, path, frames }` 또는 `{ ok: false, error: 'invalid'|'invalidName'|'exists'|'io'|'notDev', detail? }` |
 | `report:get` | dashboard → main (invoke) | `{ range: 'today'|'7d' }` → `Session[]` | 리포트 원본. 기간의 날짜 파일들 + 진행 중 세션(`withCurrentSession`, 10장)에서 **기간 안에 시작한 세션**(`startedAt ≥ from`)만 준다. `range`가 `'7d'`가 아니면 `'today'`. 대시보드가 아닌 창이면 `[]` |
 | `records:clear` | dashboard → main (invoke) | – | 전체 삭제: 세션 파일 전부 삭제(설정은 남김), 진행 중 세션의 이벤트를 비움(구간은 남김), lastSession도 비움 (DEC-047) |
 
 preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.get()` 등). 임의 채널 send 함수를 노출하지 않는다.
-- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click·pet:drag·pet:mouseRegion·pet:layoutApplied·dev:falsePositive는 펫, detector:status·event·alert·faceNotice와 dev:snapshot 응답은 감지 창, session:start·stop·records:clear·report:get은 대시보드, settings:set은 대시보드·펫, dev:openRecorder·devMode:set은 대시보드, dev:saveFixture는 녹화 창). settings:get·session:get·devMode:get은 제한 없음.
+- 메인은 보낸 창(`event.sender`)을 확인해 정해진 창에서 온 요청만 처리한다(pet:click·pet:drag·pet:mouseRegion·pet:layoutApplied·dev:falsePositive는 펫, detector:status·event·alert·faceNotice와 dev:snapshot 응답은 감지 창, session:start·stop·records:clear·report:get은 대시보드, settings:set은 대시보드·펫, dev:openRecorder·devMode:set은 대시보드, dev:saveFixture·dev:recorderCamera는 녹화 창). settings:get·session:get·devMode:get·recorder:get은 제한 없음.
 - 개발 모드 관련 두 단계(DEC-051, 1.1):
-  - **등록·노출은 개발 실행 기준**: 개발 실행이 아니면(설치본) `dev:openRecorder`, `dev:saveFixture`, `dev:falsePositive`, `dev:snapshot`(응답) 핸들러를 등록하지 않는다. preload의 `api.dev`(`falsePositive`, `onSnapshotRequest` 포함)와 `api.devMode.set`도 개발 실행에서만 노출한다. `api.devMode.get`·`api.devMode.onChanged`는 늘 노출한다(설치본에서는 false만 온다).
+  - **등록·노출은 개발 실행 기준**: 개발 실행이 아니면(설치본) `dev:openRecorder`, `dev:saveFixture`, `dev:recorderCamera`, `dev:falsePositive`, `dev:snapshot`(응답) 핸들러를 등록하지 않는다. `recorder:get`·`recorder:camera`와 `api.recorder`는 늘 있다(설치본에서는 늘 `{ inUse: false, stoppedSession: false }`). preload의 `api.dev`(`falsePositive`, `onSnapshotRequest` 포함)와 `api.devMode.set`도 개발 실행에서만 노출한다. `api.devMode.get`·`api.devMode.onChanged`는 늘 노출한다(설치본에서는 false만 온다).
   - **실제 동작은 devMode 기준**: 개발 실행이어도 devMode가 꺼져 있으면 메인은 `dev:falsePositive`·`dev:saveFixture`에 `{ ok: false, error: 'notDev' }`를 돌려주고(오탐 표시·파일 쓰기 없음), `dev:openRecorder`는 무시하며, `dev:snapshot` 요청을 보내지 않는다.
   - devMode가 꺼지면 메인은 열린 녹화 도구 창을 닫는다(`closeRecorder()`, `windows.ts`).
 - 메인 IPC 핸들러의 devMode 검사는 `isDevModeOn()` 하나로 한다(창마다 따로 판단하지 않는다). `dev:falsePositive`·`dev:saveFixture`의 거부 결과는 `rejectUnlessDevMode(isDevModeOn())`(꺼져 있으면 `{ ok: false, error: 'notDev' }`, 켜져 있으면 `null` = 계속 진행)로 만든다.
@@ -615,6 +652,11 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
    - 펫·대시보드는 공용 훅 `useDevMode(api) → [on, set]`(`src/windows/useDevMode.ts`)을 쓴다. 시작값 false, `devMode:changed`를 먼저 구독한 뒤 `devMode:get`을 읽고, get 응답 전에 변경 알림이 왔으면 get 응답으로 덮지 않는다. `set(next)`는 `api.devMode.set?.(next)`의 응답으로만 화면 값을 바꾼다(`set`이 없는 설치본에서는 아무것도 하지 않는다).
    - 좌표 녹화 도구 버튼(`dev:openRecorder`)은 devMode가 켜져 있을 때만 보인다.
    - 세션 중에도 바꿀 수 있다. 세션·판정·기록에는 영향이 없다(말풍선 모양, 링 버퍼, "아니에요"만 바뀐다).
+   - **녹화 중 감지 시작 막기 (DEC-055, 4.1, `SessionControls.tsx`)**: 녹화 도구 카메라 상태(`RecorderCameraPayload`, 6장)는 `recorder:camera`를 먼저 구독한 뒤 `recorder:get`으로 읽는다(나중에 연 대시보드도 지금 값을 받는다). 시작값은 `{ inUse: false, stoppedSession: false }`.
+     - `inUse`이면 시작 버튼을 비활성화하고 이유 1줄 `data-testid="recorder-blocks-start"`(`dashboardText.recorderBlocksStart`)를 보여 준다. 녹화 도구가 카메라를 끄거나 창을 닫으면 버튼만 다시 활성화된다(감지는 자동으로 켜지지 않음).
+     - `stoppedSession`이면 녹화 도구가 감지를 멈췄다는 1줄 `data-testid="recorder-stopped"`(`dashboardText.recorderStoppedSession`)를 보여 준다. 이 안내는 **녹화 도구 카메라가 꺼질 때 지운다**. 카메라를 쓰는 동안에는 감지를 시작할 수 없으므로 다음 감지 시작보다 늘 먼저다.
+     - 두 안내는 조건이 거짓이면 `hidden`이다(요소는 남음).
+     - 상태 바 DOM: `data-recorder-camera="in-use|off"`, `data-recorder-stopped="true|false"`(e2e가 sleep 없이 기다리는 속성).
 2. **감지 모드**: 전체/선택 라디오, 선택 시 습관 체크박스 3개. 선택 0개면 시작 버튼 비활성 + 안내. 세션 중 변경 즉시 반영(새 구간).
 3. **오늘 현황**: 습관별 오늘 횟수 카드 3개(감지하지 않은 습관은 "감지 안 함" 표시). "감지 안 함"은 그날 기록이 아니라 **현재 설정**(`effectiveHabits(detectionMode, selectedHabits)`, 설정을 읽기 전에는 3개 모두 감지)으로 정한다(`TodayCards.tsx`, task-06). DOM: `data-testid="today-<habit>"`, `data-count`, `data-detecting`.
 4. **리포트**: 기간 탭(오늘/최근 7일). 습관별 횟수·총 지속 시간·1회 평균 막대 차트와 표(시간당 횟수 포함, 감지 시간 0이면 "감지 안 함"), 시간대 타임라인(0~23시 1시간 막대, 습관별 색). 오늘 세션 목록(최근 것 먼저) → 선택하면 `report.sessionBucketMinutes`(5분) 단위 타임라인. **시간대 타임라인과 세션 목록은 탭과 상관없이 오늘 기준**이고(`todayData`), 탭은 표·막대 차트의 기간만 바꾼다(`ReportPanel.tsx`, task-06).
@@ -627,6 +669,15 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 6. **기록 전체 삭제** 버튼(확인 단계는 앱 안 인라인 확인, 브라우저 confirm 사용 안 함).
 
 리포트 다시 읽기(task-06, `useReport.ts`): 대시보드는 `report:get`으로 오늘·최근 7일 두 기간을 늘 함께 읽는다. 다시 읽는 때: 처음 열 때, 기간 탭 변경, `session:state` 알림을 받을 때(감지 중에는 fps 갱신마다 약 1초 간격), 창 포커스(`focus`), 기록 삭제 직후. 리포트 계산의 now는 읽은 시각(`Date.now()`)이다. 이벤트·세션 변경을 따로 알리는 push 채널은 없다.
+
+### 8.4 좌표 녹화 도구 창 (개발 모드, `src/dev/recorder`)
+- 대시보드의 녹화 도구 버튼(devMode 켬)으로 연다. 자기 창에서 웹캠과 Face·Hand 모델을 따로 열고 4.1 루프로 좌표를 받아 9장 형식으로 저장한다. 판정 표시는 8.1 "판정 상태 (개발)".
+- **감지 세션과 동시 실행 금지 (DEC-055, 4.1)**:
+  - "카메라·모델 시작"을 누르면 `api.dev.recorderCamera(true)`(`dev:recorderCamera`, 6장)로 알린다. 메인은 감지 세션이 진행 중이면 대시보드 정지와 같은 경로로 멈추고(세션 기록 닫기, 감지 창 카메라·공급자 close) `recorder:camera`로 대시보드에 알린다(8.3).
+  - 응답의 `stoppedSession`이 참이면 녹화 도구 화면에 1줄 `data-testid="recorder-stopped-session"`(`devText.recorder.stoppedSession`)을 보여 준다.
+  - 카메라를 끄면 `api.dev.recorderCamera(false)`로 알린다. 창을 닫을 때는 창이 알리지 않는다. 메인이 녹화 창 `closed`(destroy, devMode 꺼짐으로 닫힘(6장 `closeRecorder()`), 렌더러 종료 포함)에서 사용 끝(`cameraEnd`)으로 처리한다(`windows.ts` `onRecorderClosed`). 메인은 대시보드 시작 버튼만 다시 풀고 감지를 다시 켜지 않는다.
+- 상태 줄: 공급자 상태(GPU/CPU), 처리 fps, 손 격프레임 중이면 `handsEveryOther` 문구(`advice.ts`).
+- 녹화 메모에 적을 것(lesson 007 Prevention 3): 화면 각도·자세, 손. 저장 파일에는 손을 재사용한 프레임에 `meta.handsReused: true`가 들어간다(9장).
 
 ---
 
@@ -645,6 +696,8 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 ```
 - 타입: `Fixture`, `FixtureLabel`, `FIXTURE_VERSION`은 `src/shared/types.ts`.
 - 검증·직렬화: `src/shared/fixtureFormat.ts`(순수). 메인의 녹화 저장(`electron/main/fixtureStore.ts`)과 `tests/fixtures/load.ts`가 같이 쓴다. 검증 항목: version, 필수 필드, kind·label 값, positive면 habit 필수, fps > 0, 프레임 비어 있지 않음, 얼굴 478점·손 21점·손 최대 2개, matrix null 또는 16개, t는 0부터 단조 증가.
+- **손 재사용 표시 (DEC-056)**: 프레임 `meta.handsReused`(선택, 3장·4.1)로 저장한다. 녹화 도구는 `meta`를 그대로 저장한다. 선택 필드라 `version`은 1 그대로이고, 표시가 없는 예전 녹화는 모든 프레임을 새 관측으로 본다. 검증(`fixtureFormat.ts`)은 값이 있으면 boolean인지만 본다. Mock 공급자는 `meta`를 그대로 내보내 4.2·4.3 규칙이 재생에서도 적용된다.
+  - 표시 없이 찍힌 저fps 녹화(chinrest-07·08, nail-04)는 **표시를 채워 넣지 않는다**(표시 없음 = 새 관측). 재사용 프레임의 손 좌표가 직전과 같지만 좌표 비교로 재사용을 추측하지 않는다(4.1). 이 세 녹화는 다시 다운샘플하지도 않는다(9.2).
 - 저장 형식: 머리 필드는 들여쓰기, **프레임마다 한 줄**(git diff를 읽기 쉽게).
 - 녹화 저장 값: 좌표(랜드마크·행렬)는 소수 `recorder.coordDecimals`(4)자리, blendshape·밝기는 `recorder.blendshapeDecimals`(3)자리로 반올림. t는 녹화 시작 기준 정수 ms. `fps`는 실제 평균 처리 fps(반올림, 최소 1).
 - 녹화 저장 위치: `<프로젝트 루트>/tests/fixtures/recorded/<이름>.json`. 이름은 `recorded/` + 소문자·숫자·하이픈(`RECORDED_NAME_PATTERN`). 같은 이름 파일이 있으면 **덮어쓰지 않고 오류**(`exists`).
@@ -659,7 +712,10 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | chinrest-04 (광대·볼 위쪽 받침, DEC-036) | chinRest positive |
 | chinrest-05 (왼손, 정면이 아닌 각도 포함, lesson 006) | chinRest positive |
 | chinrest-06 (오른손, 정면이 아닌 각도 포함, lesson 006) | chinRest positive |
+| chinrest-07 (노트북 화면을 뒤로 젖힘, 왼손, 13fps, 감지 세션 동시 실행 상태로 녹화, lesson 007) | chinRest positive |
+| chinrest-08 (노트북 화면을 뒤로 젖힘(녹화 메모), 오른손, 16fps, lesson 007) | chinRest positive |
 | nail-01 (검지 손톱을 앞니 사이에 넣고 갉작), nail-02 (엄지 손톱), nail-03 (반대 손 중지·약지) | nailBiting positive |
+| nail-04 (처음 이름 lip-07. 화면을 젖힌 채 손톱 잘게 물어뜯기, 16fps, lesson 007) | nailBiting positive, **알려진 입술 오탐**(DEC-057, 9.2) |
 | lip-03 (엄지·검지 끝으로 입술 가장자리를 집고 작게 뜯기) | lipBiting positive |
 | lip-04 (입술 손으로 뜯기 ver2, lesson 002) | lipBiting positive |
 | lip-05 (입술 손으로 뜯기 ver3, 안쪽 입술선 가까이 집기, lesson 002) | lipBiting positive |
@@ -675,6 +731,8 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 | neg-scratching (얼굴 긁기) | negative |
 | neg-snack (과자를 손으로 집어 먹기, task-04) | negative |
 - 입술 양성 중 MVP 판정 범위 안의 녹화는 lip-03, lip-04, lip-05, lip-06 **4개**로(lip-06은 lesson 005) NFR-09의 "습관별 양성 3개"를 채운다(lesson 002). lip-01/02는 범위 밖 양성(DEC-038)이라 개수에 넣지 않는다. 집기 중점–innerMouth 거리 p50이 lip-03 0.081, lip-04 0.051, lip-05 0.018로 집는 위치가 서로 다르다.
+- lesson 007 녹화(chinrest-07·08, nail-04)는 DEC-055 이전에 녹화 도구와 감지 세션이 동시에 돈 상태로 찍혀 저fps(13~16)이고 손 재사용 프레임이 들어 있다(chinrest-07 144/340, chinrest-08 82/488, nail-04 100/477). 저fps 조건 녹화로 그대로 쓴다(DEC-055 Consequences). 턱 괴기 양성은 8개(01~08), 손톱 양성은 4개(01~04)가 된다.
+- 녹화 신호 표에 새 녹화마다 적는 것(lesson 007 Prevention 3): 프레임 간격 p50(fps), 재사용 손 프레임 수(`meta.handsReused`로 셈), 턱 끝 y > 1 비율, 녹화 도구 GPU/CPU 상태, 감지 세션 켜짐 여부(DEC-055 이후 녹화는 늘 꺼짐).
 
 ### 9.2 혼동 행렬
 `tests/unit/detectors.fixtures.test.ts`가 모든 픽스처(합성 + 녹화 + 오탐 스냅샷)를 재생해 행(기대: chinRest/nailBiting/lipBiting/negative) × 열(예측: 같은 4개 + `uncertainOnly`)의 표를 콘솔에 출력하고, 습관별 정밀도·재현율(픽스처 단위)과 부정 픽스처를 습관으로 판정한 횟수를 계산한다. 결과는 task 보고서(`docs/reports/task-0N.md`)에 붙인다.
@@ -697,7 +755,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
   - **알려진 한계**: 턱 괴기는 참고 단언이 성립하지 않는다. `HabitState.confidence`가 프레임 순간값(4.3)이라 확정 시점 값이 부정 녹화의 순간 최대보다 낮을 수 있다. 턱 괴기는 비교 결과를 출력만 하고 단언하지 않는다. 발생 단위 최대 확신도(`HabitEvent.confidence`, task-05)로 비교할지는 나중에 정한다.
 - lesson 002에서 추가한 검증 규칙(녹화 픽스처 대상, DEC-040):
   - 혼동 행렬에 lip-04, lip-05를 포함한다. 입술 재현율 3/3, 교차 오판 0(회귀 테스트, 수정 전 코드에서는 실패). 교차 머무름 margin은 기존대로(lip-05 → 손톱 약 0.3s < 1.5s).
-  - **기준값 흔들기**: `zones.innerLineBand`를 0.5배(0.005), 1.5배(0.015)로 바꿔 녹화를 다시 재생해도 **녹화 혼동 행렬의 확정 결과(픽스처별 confirmed 습관)가 기본값과 같아야** 한다. 한 녹화에 맞춘 값이면 여기서 드러난다. 테스트 안에서만 값을 바꾸고 `thresholds.ts`의 값은 고치지 않는다(바꾸는 방법은 generator가 코드 구조에 맞춰 정한다).
+  - **기준값 흔들기**: `zones.innerLineBand`를 0.5배(0.005), 1.25배(0.0125)로(lesson 007에서 1.5배 → 1.25배: nail-04로 통과 범위가 0.005~0.013으로 좁아짐, DEC-040 Note) 바꿔 녹화를 다시 재생해도 **녹화 혼동 행렬의 확정 결과(픽스처별 confirmed 습관)가 기본값과 같아야** 한다. 한 녹화에 맞춘 값이면 여기서 드러난다. 단 위쪽 1.25배(0.0125)는 통과 범위 상한 0.013과 0.0005 차이라 사실상 **경계값 확인**이다(여유를 보는 흔들기가 아님. 손톱 녹화가 늘어 범위가 넓어지면 배수를 다시 본다). 테스트 안에서만 값을 바꾸고 `thresholds.ts`의 값은 고치지 않는다(바꾸는 방법은 generator가 코드 구조에 맞춰 정한다).
   - **신호 출력**(단언 없음): 녹화별로 입 안 손끝이 하나인 프레임(match 여부 무관)의 손끝 깊이와 다른 손끝 거리(입 안 손끝을 뺀 나머지 중 안쪽 입술선에 가장 가까운 것의 부호 거리, 바깥 +)의 p50을 표로 출력한다. 새 녹화가 들어올 때 비교한다.
 - lesson 005에서 추가한 검증 규칙(녹화 픽스처 대상, DEC-053):
   - 혼동 행렬에 lip-06을 포함한다.
@@ -706,6 +764,22 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 - lesson 006에서 추가한 검증 규칙(녹화 픽스처 대상, DEC-054):
   - 혼동 행렬에 chinrest-05, chinrest-06을 포함하고, 둘 다 턱 괴기로만 확정된다(다른 습관 confirmed 0). 턱 괴기 양성 녹화는 6개(01~06)다.
   - 부정 녹화의 턱 괴기 최대 머무름 < 확정 머무름 × 0.5 (특히 neg-scratching, neg-fingertip, neg-snack, neg-phone*, neg-drinking).
+- lesson 007에서 추가한 검증 규칙(녹화 픽스처 대상, DEC-055·056·057):
+  - 혼동 행렬에 chinrest-07, chinrest-08, nail-04를 포함한다. chinrest-07·08은 턱 괴기로만 확정된다.
+  - **알려진 오탐 목록 (DEC-057)**: 테스트 안에 `{ 녹화 이름, 잘못 확정되는 습관, 근거 DEC }` 목록을 둔다. 지금은 `nail-04 → lipBiting (DEC-057)` 하나다.
+    - 목록에 있는 (녹화, 습관) 조합은 정밀도 집계와 교차 오판 0 단언, 교차 머무름 margin 단언에서 **빼고 따로 표로 보고한다**(혼동 행렬에는 표시를 붙여 그대로 보여 준다).
+    - 같은 녹화의 나머지는 계속 단언한다: 기대 습관 확정(nail-04 → 손톱, 재현율에 포함), 목록에 없는 다른 습관 confirmed 0(nail-04 → 턱 괴기 0)과 그 머무름 margin.
+    - **알려진 오탐이 사라지면 테스트가 실패해서 알린다**(목록에서 지우라는 메시지). 목록은 조용히 낡지 않게 한다.
+    - 목록에 넣는 것은 DEC로 결정한 경우만이다. 부정 녹화(neg-*)는 목록에 넣을 수 없다(부정 → 습관 0은 예외 없이 단언).
+    - `innerLineBand` 흔들기 단언(lesson 002)도 알려진 오탐 조합을 뺀 확정 결과로 비교한다(nail-04의 입술 확정이 띠 값에 따라 바뀌는지는 출력만).
+  - **저fps 다운샘플 재생 테스트**: 기존 녹화 원본 **23개**(범위 밖 lip-01/02와 이미 저fps인 chinrest-07·08, nail-04 제외)를 13fps로 줄이고, 루프의 `HandSkipPolicy` 순서(손 추론 → 재사용 → 추론 …)대로 격프레임마다 직전 손 결과를 재사용하며 손 재사용 표시를 단 프레임 열을 만들어 재생한다.
+    - **정밀도만 단언**한다: 부정 → 습관 0, 교차 오판 0(알려진 오탐 목록 제외), 부정 녹화의 턱 괴기 최대 머무름 < 확정 머무름 × 0.5.
+    - 재현율·확정 시각은 표로 출력만 한다. DEC-056 적용 후 13개 모두 확정된다(4.3 알려진 위험).
+    - 이미 저fps로 찍힌 녹화(chinrest-07·08, nail-04)는 다시 줄이지 않고 원본(표시 없음)만 혼동 행렬에서 재생한다.
+    - 다운샘플 함수: `tests/fixtures/downsample.ts`의 `downsampleFixture(fixture, { fps, handsEveryOther })`(테스트 보조 코드, 루프의 `HandSkipPolicy`를 그대로 씀). 테스트는 `tests/unit/detectors.fixtures.test.ts`의 lesson 007 묶음.
+  - **손 재사용 unit**(4.2·4.3, `tests/unit/handsReused.test.ts`, `provider.test.ts`): 재사용 표시 프레임은 손 움직임 창 표본 수를 늘리지 않고 머리 창은 는다. 얼굴만 움직이고 손 좌표가 같은 재사용 프레임이 이어져도 손끝 흩어짐이 생기지 않는다(표시가 없으면 생김). 재사용 프레임에서 판정기는 직전 match를 잇고 머무름이 늘어 확정까지 간다. 직전에 얼굴이 없었으면 평소대로 계산한다. 공급자는 재사용 프레임에만 표시를 단다.
+  - **녹화 도구·감지 동시 실행 금지**(`tests/unit/recorderGate.test.ts`, Electron e2e 1개): 감지 중 녹화 도구 카메라 시작 → 감지 idle·기록 닫힘·감지 창 카메라 꺼짐·시작 버튼 비활성·메인 `session:start` false → 녹화 창이 알림 없이 닫혀도 버튼만 풀리고 감지는 다시 켜지지 않는다.
+  - **이름과 라벨이 다른 녹화는 확인 후 투입**: 파일 이름의 습관(chinrest-/nail-/lip-/neg-)과 `label`이 다르면 테스트가 실패하고 이름을 알려 준다. 이런 녹화는 사용자에게 실제 행동을 확인받고 이름이나 라벨을 고친 뒤 혼동 행렬에 넣는다(lesson 007, lip-07 → nail-04).
 - 실행: vitest 5는 통과한 테스트의 콘솔 출력을 숨기므로 표를 보려면 `--silent=false`가 필요하다.
   `npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false`
 

@@ -173,6 +173,12 @@ describe('MediapipeProvider: detect', () => {
     const b = p.detect(VIDEO_READY, 20, { reuseHands: true });
     expect(log.handDetects).toBe(1);
     expect(b.hands).toEqual(a.hands);
+    // DEC-056: 재사용한 프레임에만 표시를 단다
+    expect(a.meta?.handsReused).toBeUndefined();
+    expect(b.meta?.handsReused).toBe(true);
+    const c = p.detect(VIDEO_READY, 30);
+    expect(c.meta?.handsReused).toBeUndefined();
+    expect(log.handDetects).toBe(2);
   });
 
   it('timestamp를 엄격히 증가시킨다 (같은 t가 두 번 와도)', async () => {

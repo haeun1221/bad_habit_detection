@@ -78,7 +78,14 @@ export class FrameSmoother {
     else this.make = null;
   }
 
-  smooth(frame: Frame): Frame {
+  /** 마지막으로 거른 손 (handedness별). 손을 재사용한 프레임(DEC-056)에서 손 필터를 진행하지 않고 이 값을 돌려준다 */
+  private lastHands = new Map<string, HandResult>();
+
+  /**
+   * handsReused(DEC-056): 손은 새 관측이 아니므로 손 필터 상태를 바꾸지 않고, 직전에 거른 손을 돌려준다
+   * (그 handedness를 거른 적이 없으면 들어온 값 그대로). 얼굴은 평소처럼 거른다.
+   */
+  smooth(frame: Frame, options: { handsReused?: boolean } = {}): Frame {
     const make = this.make;
     if (!make) return frame;
     let face: FaceResult | null = null;
@@ -88,6 +95,9 @@ export class FrameSmoother {
     } else {
       this.face = null;
     }
+    if (options.handsReused) {
+      return { ...frame, face, hands: frame.hands.map((h) => this.lastHands.get(h.handedness) ?? h) };
+    }
     const seen = new Set<string>();
     const hands: HandResult[] = frame.hands.map((h) => {
       seen.add(h.handedness);
@@ -96,9 +106,16 @@ export class FrameSmoother {
         f = new PointsFilter(make);
         this.hands.set(h.handedness, f);
       }
-      return { ...h, landmarks: f.apply(h.landmarks, frame.t) };
+      const out = { ...h, landmarks: f.apply(h.landmarks, frame.t) };
+      this.lastHands.set(h.handedness, out);
+      return out;
     });
-    for (const key of [...this.hands.keys()]) if (!seen.has(key)) this.hands.delete(key);
+    for (const key of [...this.hands.keys()]) {
+      if (!seen.has(key)) {
+        this.hands.delete(key);
+        this.lastHands.delete(key);
+      }
+    }
     return { ...frame, face, hands };
   }
 }

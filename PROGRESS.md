@@ -4,14 +4,15 @@
 
 ## 현재 상태
 
-- **단계**: **MVP task 01~07 모두 사용자 검수 통과** (2026-12-14 01:40). task-07 검수 반영: 문구 말투, DEC-052 확정, lesson 005(DEC-053), lesson 006(DEC-054). 보고서 `docs/reports/task-07.md`
-- **완료**: PRD.md, DECISION.md(DEC-001~052, 052는 Proposed), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
+- **단계**: MVP task 01~07 검수 통과. **2026-12-14 노트북에서 lesson 007(노트북 화면 젖힘·저fps, DEC-055~057) 완료 → 사용자 실기 확인 대기**. 보고 `docs/lessons/007-laptop-tilt-low-fps.md`
+- **완료**: PRD.md, DECISION.md(DEC-001~057), README.md, CLAUDE.md, PROGRESS.md, docs/SPEC.md, docs/tasks/task-01~07.md 작성
 - **미결정**: 렌더러 CSP (DEC-034, task-06에서 결정)
-- **코드**: 골격 + 카메라·공급자·녹화 도구·네트워크 차단 + 특징 계산·습관 3종 판정(입술은 집어 뜯기만, DEC-038). 세션 기록·저장·감지 모드(task-05) + 펫 말풍선·드래그, "아니에요", 대시보드 현황·리포트(recharts), 얼굴 미인식 안내, 빌드본 CSP(task-06). 검수 반영: 클릭 통과 도형 기준, 말풍선 뒤집기, 개발 모드 스위치. 방향 전환 숨김 handshake(lesson 004). 해결 방법 제안·면책(task-07). 테스트 unit 294 / e2e 19. 녹화 픽스처 22개(chinrest 4, nail 3, lip 5(범위 밖 2), neg 10)
+- **코드**: 골격 + 카메라·공급자·녹화 도구·네트워크 차단 + 특징 계산·습관 3종 판정(입술은 집어 뜯기만, DEC-038). 세션 기록·저장·감지 모드(task-05) + 펫 말풍선·드래그, "아니에요", 대시보드 현황·리포트(recharts), 얼굴 미인식 안내, 빌드본 CSP(task-06). 검수 반영: 클릭 통과 도형 기준, 말풍선 뒤집기, 개발 모드 스위치. 방향 전환 숨김 handshake(lesson 004). 해결 방법 제안·면책(task-07). 녹화 도구·감지 동시 실행 금지(DEC-055), 재사용 손은 새 관측 아님(DEC-056). 테스트 unit 335 / e2e 20. 녹화 픽스처 27개(chinrest 8, nail 4, lip 5(범위 밖 2), neg 10), 알려진 오탐 1(nail-04 → 입술, DEC-057)
 
 ## 다음 작업
 
-1. 2026-12-15 기존 노트북에서 이어서 작업(guide.md). 가용 4시간 → 추천: task-08 시스템 트레이, task-09 설치 파일(.exe). (여유 시, 사용자 승인 후) 후보(PRD 7장 순서): 시스템 트레이, 개인 캘리브레이션, Windows 설치 파일(.exe), AI 습관 코치(Claude API, 통계만 전송)
+1. 사용자 실기 확인(lesson 007): 감지를 끈 채 녹화 도구만 켰을 때 fps가 다시 20 이상인지, 녹화 중 대시보드 감지 시작이 막히는지. (권장) 손톱 잘게 물어뜯기·화면 젖힘 입술 집기 녹화 추가(DEC-057 재판단)
+2. 기존 노트북에서 이어서 작업(guide.md). 가용 4시간 → 추천: task-08 시스템 트레이, task-09 설치 파일(.exe). (여유 시, 사용자 승인 후) 후보(PRD 7장 순서): 시스템 트레이, 개인 캘리브레이션, Windows 설치 파일(.exe), AI 습관 코치(Claude API, 통계만 전송)
 
 ## task 계획 (DEC-028)
 
@@ -59,3 +60,4 @@
 | 2026-12-14 | task-07 검수 반영: 제안 문구 말투 재작성(말투 기준 주석), DEC-052 확정, 과장 증감 문장 방지(지금 세션도 5분 이상) | 가벼운 수정 | 01:02 | 01:07 | 약 5분 | generator 1.5분, advice unit 25/25·typecheck·lint만 (e2e 없음). 사용자가 직접 고친 말풍선·얼굴 안내 문구도 함께 커밋 |
 | 2026-12-14 | lesson 005 (lip-06 입술 집기 손이 턱 괴기 받침으로 잡힘, DEC-053: 분석 → 오답 노트 → generator·planner 병렬 → reviewer → 기록) + 기록 부족 문구 원래대로 | 기능 오류 수정 | 01:05 | 01:12 | 약 7분 | generator 2.5분, 혼동 행렬 1회, 전체 e2e 1회 19/19 47.9s, reviewer PASS |
 | 2026-12-14 | lesson 006 (옆 각도 턱 괴기 놓침, chinrest-05/06, DEC-054: 분석 → 오답 노트 → generator(후보 12개 시험) → reviewer·planner 병렬 → 기록) | 기능 오류 수정 | 01:26 | 01:33 | 약 8분 | generator 3.5분, 혼동 행렬 1회, 전체 e2e 1회 19/19 48s, reviewer PASS, unit 312/313 |
+| 2026-12-14 | lesson 007 (노트북 화면 젖힘·저fps: 분석 → 사용자 결정 DEC-055~057 → generator·planner 병렬 → 흔들기 결정(× 1.25) → reviewer → 기록·커밋) | 기능 오류 수정 | 09:35 | 10:20 | 약 45분 | 분석 11.5분, 수정 12분, reviewer 1.7분, 사용자 결정 대기 포함. 전체 e2e 1회 20/20 124s, 혼동 행렬 약 25s(노트북). 흔들기 테스트 timeout 5s 초과 → 30s |

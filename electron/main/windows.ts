@@ -231,6 +231,13 @@ export function openDashboard(): BrowserWindow {
   return track('dashboard', win);
 }
 
+const recorderClosed: (() => void)[] = [];
+
+/** 녹화 도구 창이 닫힐 때마다 (DEC-055: 창이 알리지 못하고 닫혀도 카메라 사용 끝으로 처리) */
+export function onRecorderClosed(fn: () => void): void {
+  recorderClosed.push(fn);
+}
+
 /** 좌표 녹화 도구 창 (개발 모드 전용, task-02, DEC-051). 이미 열려 있으면 앞으로 가져온다 */
 export function openRecorder(): BrowserWindow | null {
   if (!isDevModeOn()) return null;
@@ -241,7 +248,11 @@ export function openRecorder(): BrowserWindow | null {
     existing.focus();
     return existing;
   }
-  return track('recorder', new BrowserWindow(recorderWindowOptions(preloadPath(), isDevBuild())));
+  const win = new BrowserWindow(recorderWindowOptions(preloadPath(), isDevBuild()));
+  win.on('closed', () => {
+    for (const fn of recorderClosed) fn();
+  });
+  return track('recorder', win);
 }
 
 /** 개발 모드가 꺼지면 열려 있던 녹화 도구 창을 닫는다 (DEC-051) */

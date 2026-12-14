@@ -139,6 +139,8 @@ export interface ChinRestDetector extends Detector {
   readonly last: ChinRestDetail | null;
   /** 현재 candidate의 누적 머무름 (ms) */
   readonly dwellMs: number;
+  /** 신호를 새로 계산하지 않고 상태 머신만 진행한다 (손 재사용 프레임에서 직전 신호를 이어 갈 때, DEC-056) */
+  commit(signal: Signal, t: number): HabitState;
 }
 
 /** th는 timing(fast)의 결과를 넘긴다 (?fast=1이면 dwellMs가 1/10) */
@@ -152,6 +154,9 @@ export function createChinRestDetector(th: Thresholds): ChinRestDetector {
     },
     get dwellMs() {
       return sm.dwellMs;
+    },
+    commit(signal, t) {
+      return sm.step(signal, t);
     },
     step(f, t) {
       last = chinRestSignal(f, th);
