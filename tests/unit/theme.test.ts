@@ -1,0 +1,105 @@
+// 대시보드 테마 (SPEC 8.3.1, 11.4, FR-22, NFR-22, DEC-061, task-08): resolveTheme, WCAG 대비, CSS 변수.
+import { describe, expect, it } from 'vitest';
+import { contrastRatio, dashboardMotion, motionFor, resolveTheme, themeStyle, themeTokens, type ThemeName, type ThemeTokens } from '../../src/windows/dashboard/theme';
+import type { ThemePreference } from '../../src/shared/types';
+
+const THEMES: ThemeName[] = ['dark', 'light'];
+const AA_TEXT = 4.5;
+const AA_UI = 3;
+
+type ColorKey = Exclude<keyof ThemeTokens, 'habit'>;
+
+/** SPEC 8.3.1 대비 표 */
+const TEXT_PAIRS: [ColorKey, ColorKey][] = [
+  ['text', 'bg'],
+  ['text', 'surface'],
+  ['text', 'surface2'],
+  ['textMuted', 'surface'],
+  ['textMuted', 'surface2'],
+  ['accentText', 'bg'],
+  ['accentText', 'surface'],
+  ['onAccent', 'accent'],
+  ['onDanger', 'danger'],
+  ['dangerText', 'surface'],
+  ['warnText', 'warnBg'],
+];
+const UI_PAIRS: [ColorKey, ColorKey][] = [
+  ['accentBorder', 'bg'],
+  ['accentBorder', 'surface'],
+];
+
+describe('resolveTheme', () => {
+  const cases: [ThemePreference, boolean, ThemeName][] = [
+    ['system', true, 'dark'],
+    ['system', false, 'light'],
+    ['dark', true, 'dark'],
+    ['dark', false, 'dark'],
+    ['light', true, 'light'],
+    ['light', false, 'light'],
+  ];
+  it.each(cases)('pref=%s, systemDark=%s → %s', (pref, systemDark, want) => {
+    expect(resolveTheme(pref, systemDark)).toBe(want);
+  });
+});
+
+describe('contrastRatio', () => {
+  it('검정/흰색 = 21, 같은 색 = 1, 순서 무관', () => {
+    expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#FFFFFF', '#000000')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#C8F06A', '#C8F06A')).toBe(1);
+  });
+  it('#RRGGBB가 아니면 오류', () => {
+    expect(() => contrastRatio('rgba(0, 0, 0, 0.6)', '#FFFFFF')).toThrow();
+  });
+});
+
+describe.each(THEMES)('대비 (NFR-22): %s', (name) => {
+  const t = themeTokens[name];
+  it.each(TEXT_PAIRS)('%s / %s ≥ 4.5', (a, b) => {
+    expect(contrastRatio(t[a], t[b])).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+  it.each(UI_PAIRS)('%s / %s ≥ 3', (a, b) => {
+    expect(contrastRatio(t[a], t[b])).toBeGreaterThanOrEqual(AA_UI);
+  });
+  it('습관 색 3개 각각 / surface ≥ 3', () => {
+    for (const color of Object.values(t.habit)) expect(contrastRatio(color, t.surface)).toBeGreaterThanOrEqual(AA_UI);
+  });
+});
+
+describe('라이트: 연두는 면으로만', () => {
+  const t = themeTokens.light;
+  it('accentText ≠ accent, accent는 흰 카드 위 글자로 못 쓴다(대비 < 3)', () => {
+    expect(t.accentText).not.toBe(t.accent);
+    expect(contrastRatio(t.accent, t.surface)).toBeLessThan(AA_UI);
+  });
+});
+
+describe('themeStyle', () => {
+  const colorKeys = (t: ThemeTokens) => Object.keys(t).filter((k) => k !== 'habit');
+  const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+  it.each(THEMES)('%s: 모든 토큰이 -- 변수로 나온다', (name) => {
+    const t = themeTokens[name];
+    const style = themeStyle(t, dashboardMotion, false);
+    for (const k of colorKeys(t)) expect(style[`--${kebab(k)}`]).toBe(t[k as ColorKey]);
+    for (const [habit, color] of Object.entries(t.habit)) expect(style[`--habit-${kebab(habit)}`]).toBe(color);
+    expect(style['--motion-segment']).toBe(`${dashboardMotion.segmentMs}ms`);
+  });
+
+  it('reduce면 --motion-* 가 모두 0ms (full이면 0이 아님)', () => {
+    const full = themeStyle(themeTokens.dark, dashboardMotion, false);
+    const reduce = themeStyle(themeTokens.dark, dashboardMotion, true);
+    const motionKeys = Object.keys(reduce).filter((k) => k.startsWith('--motion-'));
+    expect(motionKeys.length).toBeGreaterThan(0);
+    for (const k of motionKeys) {
+      expect(reduce[k]).toBe('0ms');
+      expect(full[k]).not.toBe('0ms');
+    }
+  });
+
+  it('motionFor(reduce): 토스트 유지 시간은 그대로(보였다가 사라짐)', () => {
+    expect(motionFor(true).toastHoldMs).toBe(dashboardMotion.toastHoldMs);
+    expect(motionFor(true).toastInMs).toBe(0);
+    expect(motionFor(false)).toBe(dashboardMotion);
+  });
+});

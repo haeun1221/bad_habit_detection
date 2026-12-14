@@ -705,6 +705,8 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 리포트 다시 읽기(task-06, `useReport.ts`): 대시보드는 `report:get`으로 오늘·최근 7일 두 기간을 늘 함께 읽는다. 다시 읽는 때: 처음 열 때, 기간 탭 변경, `session:state` 알림을 받을 때(감지 중에는 fps 갱신마다 약 1초 간격), 창 포커스(`focus`), 기록 삭제 직후. 리포트 계산의 now는 읽은 시각(`Date.now()`)이다. 이벤트·세션 변경을 따로 알리는 push 채널은 없다.
 
 ### 8.3.1 디자인·테마 (task-08, FR-22, NFR-22, DEC-061, DEC-062)
+
+> **구현 반영 (task-08, 2026-12-14)**: 아래 표의 토큰 이름은 CSS 변수로 kebab-case로 쓴다(`--surface2`, `--text-muted`, `--accent-text`, `--on-accent`, `--habit-chin-rest` 등, 모션은 `--motion-segment`/`--motion-modal`/`--motion-toast-in`/`--motion-toast-out`, 거리 `--modal-rise`는 `--motion-*` 밖). `dashboardMotion`에는 이번 범위(B1~B3) 값만 둔다. `themeStyle(tokens, motion, reduced)` 인자 3개. reduce에서 토스트는 움직임만 0이고 유지 2s는 같다. 감지 모드·오늘 현황 줄은 flex-wrap(약 696 DIP보다 좁으면 세로). 상태 카드 안내 줄은 CSS `order`로 첫 줄 아래(DOM 순서 유지). 토스트 위치(아래 24px)·올라옴 거리(16px)는 지금 CSS에 있다 — 다음 가벼운 수정 때 `theme.ts`로 옮긴다(reviewer 주의).
 참고: `docs/design/dashboard-reference.md`(키트의 색 근사값·배치·모션 값). **문구·아이콘·레이아웃을 복제하지 않는다.** 펫·감지·녹화 도구 창은 범위 밖이다(바뀌지 않음). 위 1~6번의 기능과 DOM은 그대로 두고 모양과 배치만 바꾼다.
 
 구분: **A = 필수**, **B = 미룰 수 있음**(번호가 우선순위). B를 어디까지 할지는 task 시작 때 사용자가 정한다(task-08 문서).

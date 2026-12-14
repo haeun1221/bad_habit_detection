@@ -5,6 +5,7 @@
 // task-06 검수 반영(DEC-051): 개발 실행(api.devBuild)일 때만 상태 바에 "개발 모드" 스위치. data-testid=dev-mode-switch, data-dev-mode=on|off.
 // lesson 007(DEC-055): 녹화 도구가 카메라를 쓰는 동안 시작 버튼을 막고 이유 1줄, 녹화 도구가 감지를 멈췄으면 1줄(카메라가 꺼지면 지움).
 //   상태 바 data-recorder-camera=in-use|off, data-recorder-stopped=true|false. 안내 data-testid=recorder-stopped, recorder-blocks-start.
+// task-08(SPEC 8.3.1): 모양만 바뀜. 상태 바·감지 모드는 카드(card), 모델 상태는 알약(status-pill), 선택 감지 습관은 칩(chip, 진짜 체크박스를 보이게).
 import { useEffect, useRef, useState } from 'react';
 import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
@@ -107,7 +108,7 @@ export function SessionControls({ api }: { api: Api }) {
   return (
     <>
       <section
-        className="status-bar"
+        className="card status-bar"
         data-testid="status-bar"
         aria-label={t.statusHeading}
         data-session-state={state.state}
@@ -116,7 +117,7 @@ export function SessionControls({ api }: { api: Api }) {
         data-recorder-camera={recorder.inUse ? 'in-use' : 'off'}
         data-recorder-stopped={String(recorder.stoppedSession)}
       >
-        <span className="status-model" data-testid="model-status">
+        <span className="status-model status-pill" data-testid="model-status">
           {t.modelLabel}: {modelStatusLabel(state)}
         </span>
         <span className="status-fps" data-testid="fps">
@@ -144,7 +145,7 @@ export function SessionControls({ api }: { api: Api }) {
         </p>
       </section>
 
-      <section className="mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
+      <section className="card mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
         <h2>{t.modeHeading}</h2>
         <div className="mode-options" role="radiogroup" aria-label={t.modeHeading}>
           <label>
@@ -176,7 +177,7 @@ export function SessionControls({ api }: { api: Api }) {
             {HABITS.map((habit) => {
               const checked = selected.includes(habit);
               return (
-                <label key={habit}>
+                <label key={habit} className={`chip${checked ? ' selected' : ''}`}>
                   <input
                     type="checkbox"
                     data-testid={`habit-check-${habit}`}

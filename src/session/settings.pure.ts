@@ -1,15 +1,21 @@
 // 설정 기본값·검증 (SPEC 3장 Settings, FR-03). 순수 로직: Electron·DOM·MediaPipe를 쓰지 않는다.
 // 메인 store(settings.json)와 하네스 메모리 api가 같이 쓴다. 잘못된 값은 기본값으로 되돌린다.
 import { HABITS } from '../detectors/index';
-import type { Habit, Settings } from '../shared/types';
+import type { Habit, Settings, ThemePreference } from '../shared/types';
 
-/** 기본: 전체 감지 모드, 선택 감지로 바꾸면 3개 모두 골라진 상태에서 시작 */
+/** 기본: 전체 감지 모드, 선택 감지로 바꾸면 3개 모두 골라진 상태에서 시작. 테마는 시스템 따름(DEC-061) */
 export function defaultSettings(): Settings {
-  return { version: 1, detectionMode: 'all', selectedHabits: [...HABITS], petPosition: null, firstRunDone: false };
+  return { version: 1, detectionMode: 'all', selectedHabits: [...HABITS], petPosition: null, firstRunDone: false, theme: 'system' };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+const THEME_PREFERENCES: readonly ThemePreference[] = ['system', 'dark', 'light'];
+
+function isThemePreference(v: unknown): v is ThemePreference {
+  return THEME_PREFERENCES.includes(v as ThemePreference);
 }
 
 function sanitizeHabits(v: unknown, fallback: readonly Habit[]): Habit[] {
@@ -34,10 +40,11 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   if ('selectedHabits' in patch) next.selectedHabits = sanitizeHabits(patch['selectedHabits'], base.selectedHabits);
   if ('petPosition' in patch) next.petPosition = sanitizePetPosition(patch['petPosition'], base.petPosition);
   if (typeof patch['firstRunDone'] === 'boolean') next.firstRunDone = patch['firstRunDone'];
+  if (isThemePreference(patch['theme'])) next.theme = patch['theme'];
   return next;
 }
 
-/** 파일에서 읽은 값 → Settings. 버전이 다르거나 객체가 아니면 기본값 */
+/** 파일에서 읽은 값 → Settings. 버전이 다르거나 객체가 아니면 기본값. theme가 없는 이전 파일은 'system'(마이그레이션 없음) */
 export function parseSettings(raw: unknown): Settings {
   if (!isRecord(raw) || raw['version'] !== 1) return defaultSettings();
   return mergeSettings(defaultSettings(), raw);

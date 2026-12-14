@@ -86,13 +86,13 @@ describe('sessionRecord', () => {
 });
 
 describe('settings', () => {
-  it('기본값: 전체 감지, firstRunDone=false', () => {
-    expect(defaultSettings()).toEqual({ version: 1, detectionMode: 'all', selectedHabits: ['chinRest', 'nailBiting', 'lipBiting'], petPosition: null, firstRunDone: false });
+  it('기본값: 전체 감지, firstRunDone=false, 테마 시스템 따름(DEC-061)', () => {
+    expect(defaultSettings()).toEqual({ version: 1, detectionMode: 'all', selectedHabits: ['chinRest', 'nailBiting', 'lipBiting'], petPosition: null, firstRunDone: false, theme: 'system' });
   });
 
   it('mergeSettings: 올바른 필드만 반영한다', () => {
     const s = mergeSettings(defaultSettings(), { detectionMode: 'selected', selectedHabits: ['lipBiting', 'x', 'chinRest'], firstRunDone: true, extra: 1 });
-    expect(s).toEqual({ version: 1, detectionMode: 'selected', selectedHabits: ['chinRest', 'lipBiting'], petPosition: null, firstRunDone: true });
+    expect(s).toEqual({ version: 1, detectionMode: 'selected', selectedHabits: ['chinRest', 'lipBiting'], petPosition: null, firstRunDone: true, theme: 'system' });
     expect(mergeSettings(s, { detectionMode: 'bogus', petPosition: { x: 1, y: 2, displayId: 3 } })).toMatchObject({ detectionMode: 'selected', petPosition: { x: 1, y: 2, displayId: 3 } });
   });
 
@@ -100,6 +100,20 @@ describe('settings', () => {
     expect(parseSettings(null)).toEqual(defaultSettings());
     expect(parseSettings({ version: 2, detectionMode: 'selected' })).toEqual(defaultSettings());
     expect(parseSettings({ version: 1, detectionMode: 'selected', selectedHabits: [] }).selectedHabits).toEqual([]);
+  });
+
+  it('theme (task-08, DEC-061): 세 값만 반영하고 잘못된 값은 무시, theme 없는 이전 파일은 system', () => {
+    let s = defaultSettings();
+    for (const theme of ['dark', 'light', 'system'] as const) {
+      s = mergeSettings(s, { theme });
+      expect(s.theme).toBe(theme);
+    }
+    const dark = mergeSettings(s, { theme: 'dark' });
+    for (const bad of ['blue', 1, null, undefined, {}]) expect(mergeSettings(dark, { theme: bad }).theme).toBe('dark');
+    // version 1인데 theme가 없는 이전 파일
+    expect(parseSettings({ version: 1, detectionMode: 'selected', selectedHabits: ['chinRest'], petPosition: null, firstRunDone: true }).theme).toBe('system');
+    expect(parseSettings({ version: 1, theme: 'light' }).theme).toBe('light');
+    expect(parseSettings({ version: 1, theme: 'blue' }).theme).toBe('system');
   });
 
   it('canStart: 선택 감지에서 0개면 false', () => {
@@ -165,6 +179,10 @@ describe('sessionController', () => {
     c.setSettings({ detectionMode: 'selected', selectedHabits: ['chinRest'] });
     expect(controls.at(-1)).toEqual({ cmd: 'start', habits: ['chinRest'] });
     c.setSettings({ firstRunDone: true }); // 모드와 상관없는 설정은 구간을 늘리지 않는다
+    const controlCount = controls.length;
+    c.setSettings({ theme: 'dark' }); // 테마만 바꿔도 구간을 늘리지 않고 감지 창에 다시 보내지 않는다 (task-08)
+    expect(controls.length).toBe(controlCount);
+    expect(c.getSettings().theme).toBe('dark');
     tick(1_000);
     c.stop();
     const s = saved.at(-1)!;

@@ -4,10 +4,11 @@
 //      습관마다 data-testid="advice-<habit>" data-personalized="true|false". 면책 data-testid="disclaimer".
 import { adviceText, disclaimer, habitName } from '../../content/advice';
 import { buildAdvice, type ReportRange } from '../../report/index';
-import { habitColor } from './habitColors';
 import type { ReportData } from './useReport';
+import { useDashboardTheme } from './useTheme';
 
 export function AdvicePanel({ range, data }: { range: ReportRange; data: ReportData | null }) {
+  const { tokens } = useDashboardTheme();
   const items = data ? buildAdvice(data.sessions, range, data.now) : [];
   const state = data === null ? 'loading' : items.length === 0 ? 'empty' : 'ready';
   return (
@@ -17,7 +18,7 @@ export function AdvicePanel({ range, data }: { range: ReportRange; data: ReportD
       {items.map((item) => (
         <article key={item.habit} className="advice-item" data-testid={`advice-${item.habit}`} data-personalized={item.personalized}>
           <h3>
-            <span className="habit-dot" style={{ background: habitColor[item.habit] }} />
+            <span className="habit-dot" style={{ background: tokens.habit[item.habit] }} />
             {habitName[item.habit]}
           </h3>
           {item.personalized && (

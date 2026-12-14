@@ -2,6 +2,7 @@
 // 기간 탭(오늘/최근 7일) → 습관별 횟수·총 지속·1회 평균 막대 차트와 표(시간당 횟수 포함, 분모 = 습관별 감지 시간).
 // 오늘 시간대 타임라인(0~23시, 습관별 색 쌓기 막대), 오늘 세션 목록 → 고르면 세션 5분 단위 타임라인.
 // DOM: data-testid="report" data-range, 표 행마다 data-testid="report-<habit>" data-count·data-total-ms·data-avg-ms.
+// task-08: 기간 탭은 세그먼트 모양(role=tablist 그대로), 선택 배경 report-range-thumb가 옆으로 이동(B1). 차트 색은 테마 토큰(8.3.1).
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Tooltip, XAxis, YAxis } from 'recharts';
 import { thresholds } from '../../config/thresholds';
@@ -9,8 +10,10 @@ import { formatClock, formatDuration, habitName, reportText } from '../../conten
 import { HABITS } from '../../detectors/index';
 import { hourlyTimeline, MS_PER_MINUTE, sessionsOnDay, sessionTimeline, summary, type ReportRange } from '../../report/index';
 import type { Habit, Session } from '../../shared/types';
-import { habitColor } from './habitColors';
+import { chartColors } from './theme';
+import { segmentThumbStyle } from './ThemeControl';
 import type { ReportData } from './useReport';
+import { useDashboardTheme } from './useTheme';
 
 const MS_PER_SECOND = 1000;
 const VALUE_DIGITS = 1;
@@ -25,18 +28,22 @@ function countEvents(s: Session): number {
   return s.events.filter((e) => e.falsePositive !== true).length;
 }
 
+const RANGES = ['today', '7d'] as const;
+
 function MetricChart({ title, testId, data }: { title: string; testId: string; data: { habit: Habit; value: number }[] }) {
+  const { tokens } = useDashboardTheme();
+  const c = chartColors(tokens);
   return (
     <figure className="metric-chart" data-testid={testId}>
       <figcaption>{title}</figcaption>
       <BarChart width={METRIC_CHART.width} height={METRIC_CHART.height} data={data} margin={CHART_MARGIN}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="habit" tickFormatter={(h: Habit) => habitName[h]} interval={0} fontSize={11} />
-        <YAxis allowDecimals={false} fontSize={11} />
-        <Tooltip labelFormatter={(h) => habitName[h as Habit] ?? String(h)} />
+        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
+        <XAxis dataKey="habit" tickFormatter={(h: Habit) => habitName[h]} interval={0} fontSize={11} stroke={c.axis} tick={c.tick} />
+        <YAxis allowDecimals={false} fontSize={11} stroke={c.axis} tick={c.tick} />
+        <Tooltip labelFormatter={(h) => habitName[h as Habit] ?? String(h)} {...c.tooltip} />
         <Bar dataKey="value" name={title} isAnimationActive={false}>
           {data.map((d) => (
-            <Cell key={d.habit} fill={habitColor[d.habit]} />
+            <Cell key={d.habit} fill={tokens.habit[d.habit]} />
           ))}
         </Bar>
       </BarChart>
@@ -45,16 +52,18 @@ function MetricChart({ title, testId, data }: { title: string; testId: string; d
 }
 
 function StackedTimeline({ data, xKey, tick, testId }: { data: object[]; xKey: string; tick: (v: number) => string; testId: string }) {
+  const { tokens } = useDashboardTheme();
+  const c = chartColors(tokens);
   return (
     <div className="timeline-chart" data-testid={testId}>
       <BarChart width={TIMELINE_CHART.width} height={TIMELINE_CHART.height} data={data} margin={CHART_MARGIN}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey={xKey} tickFormatter={tick} fontSize={11} />
-        <YAxis allowDecimals={false} fontSize={11} />
-        <Tooltip labelFormatter={(v) => (typeof v === 'number' ? tick(v) : String(v))} />
-        <Legend />
+        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
+        <XAxis dataKey={xKey} tickFormatter={tick} fontSize={11} stroke={c.axis} tick={c.tick} />
+        <YAxis allowDecimals={false} fontSize={11} stroke={c.axis} tick={c.tick} />
+        <Tooltip labelFormatter={(v) => (typeof v === 'number' ? tick(v) : String(v))} {...c.tooltip} />
+        <Legend labelStyle={c.legendLabel} />
         {HABITS.map((h) => (
-          <Bar key={h} dataKey={h} name={habitName[h]} stackId="habits" fill={habitColor[h]} isAnimationActive={false} />
+          <Bar key={h} dataKey={h} name={habitName[h]} stackId="habits" fill={tokens.habit[h]} isAnimationActive={false} />
         ))}
       </BarChart>
     </div>
@@ -81,25 +90,29 @@ export function ReportPanel({
   const chosen = today.find((s) => s.id === selected) ?? null;
   const total = report ? HABITS.reduce((n, h) => n + report.habits[h].count, 0) : 0;
 
+  const { tokens } = useDashboardTheme();
   const metric = (pick: (h: Habit) => number) => HABITS.map((h) => ({ habit: h, value: report ? round(pick(h)) : 0 }));
 
   return (
     <section className="report" data-testid="report" data-range={range} data-total={total} aria-label={reportText.heading}>
-      <h2>{reportText.heading}</h2>
-      <div className="report-tabs" role="tablist">
-        {(['today', '7d'] as const).map((r) => (
-          <button
-            key={r}
-            type="button"
-            role="tab"
-            aria-selected={range === r}
-            className={range === r ? 'active' : ''}
-            data-testid={`report-tab-${r}`}
-            onClick={() => onRange(r)}
-          >
-            {r === 'today' ? reportText.rangeToday : reportText.range7d}
-          </button>
-        ))}
+      <div className="card-head">
+        <h2>{reportText.heading}</h2>
+        <div className="segment report-tabs" role="tablist">
+          <span className="segment-thumb" data-testid="report-range-thumb" aria-hidden="true" style={segmentThumbStyle(RANGES.indexOf(range), RANGES.length)} />
+          {RANGES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              role="tab"
+              aria-selected={range === r}
+              className={range === r ? 'active' : ''}
+              data-testid={`report-tab-${r}`}
+              onClick={() => onRange(r)}
+            >
+              {r === 'today' ? reportText.rangeToday : reportText.range7d}
+            </button>
+          ))}
+        </div>
       </div>
 
       <table className="report-table">
@@ -118,7 +131,7 @@ export function ReportPanel({
             return (
               <tr key={h} data-testid={`report-${h}`} data-count={v?.count ?? 0} data-total-ms={Math.round(v?.totalMs ?? 0)} data-avg-ms={Math.round(v?.avgMs ?? 0)}>
                 <th scope="row">
-                  <span className="habit-dot" style={{ background: habitColor[h] }} />
+                  <span className="habit-dot" style={{ background: tokens.habit[h] }} />
                   {habitName[h]}
                 </th>
                 <td>{reportText.countValue(v?.count ?? 0)}</td>

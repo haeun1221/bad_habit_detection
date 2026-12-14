@@ -7,7 +7,7 @@ import { thresholds } from '../../src/config/thresholds';
 import { createSessionController } from '../../src/session/sessionController.pure';
 import { createSession, upsertEvent } from '../../src/session/sessionRecord.pure';
 import { defaultSettings } from '../../src/session/settings.pure';
-import type { Session } from '../../src/shared/types';
+import type { Session, Settings } from '../../src/shared/types';
 import { createStore, localDateKey, SESSIONS_DIR, SETTINGS_FILE } from '../../electron/main/store';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -33,6 +33,15 @@ describe('store', () => {
     store.writeSettings(s);
     expect(createStore(dir).readSettings()).toEqual(s);
     expect(readdirSync(dir)).toEqual([SETTINGS_FILE]);
+  });
+
+  it('설정 theme (task-08, DEC-061): dark를 쓰면 새 store에서도 dark, theme 없는 이전 파일은 system', () => {
+    createStore(dir).writeSettings({ ...defaultSettings(), theme: 'dark' });
+    expect(createStore(dir).readSettings().theme).toBe('dark');
+    const old: Partial<Settings> = { ...defaultSettings(), firstRunDone: true };
+    delete old.theme;
+    writeFileSync(join(dir, SETTINGS_FILE), JSON.stringify(old), 'utf8');
+    expect(createStore(dir).readSettings()).toEqual({ ...defaultSettings(), firstRunDone: true, theme: 'system' });
   });
 
   it('설정 파일이 깨졌으면 기본값', () => {

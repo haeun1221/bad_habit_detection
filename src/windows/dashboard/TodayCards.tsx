@@ -7,10 +7,11 @@ import { summary } from '../../report/index';
 import { effectiveHabits } from '../../session/segments.pure';
 import type { Api } from '../../shared/api';
 import type { Settings } from '../../shared/types';
-import { habitColor } from './habitColors';
 import type { ReportData } from './useReport';
+import { useDashboardTheme } from './useTheme';
 
 export function TodayCards({ api, data }: { api: Api; data: ReportData | null }) {
+  const { tokens } = useDashboardTheme();
   const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => {
     let alive = true;
@@ -39,9 +40,11 @@ export function TodayCards({ api, data }: { api: Api; data: ReportData | null })
               data-testid={`today-${h}`}
               data-count={count}
               data-detecting={String(on)}
-              style={{ borderTopColor: habitColor[h] }}
             >
-              <span className="today-name">{habitName[h]}</span>
+              <span className="today-name">
+                <span className="habit-dot" style={{ background: tokens.habit[h] }} />
+                {habitName[h]}
+              </span>
               <span className="today-count">{reportText.todayCount(count)}</span>
               {!on && <span className="today-off">{reportText.notDetecting}</span>}
             </div>

@@ -92,7 +92,12 @@ export interface Settings {
   /** DIP. DEC-050부터 펫 영역의 왼쪽 위(창 왼쪽 위가 아님, SPEC 8.2) */
   petPosition: { x: number; y: number; displayId: number } | null;
   firstRunDone: boolean;
+  /** 대시보드 테마 선택 (task-08, DEC-061). 기본 'system' */
+  theme: ThemePreference;
 }
+
+/** 대시보드 테마 선택: 시스템 따름 / 다크 / 라이트 (FR-22, SPEC 8.3.1) */
+export type ThemePreference = 'system' | 'dark' | 'light';
 
 /** 말풍선이 펫 위(normal) / 아래(flipped). 메인이 정해 pet:layout으로 알린다 (DEC-050, SPEC 8.2) */
 export type PetPlacement = 'above' | 'below';

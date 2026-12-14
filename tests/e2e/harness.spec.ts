@@ -3,7 +3,8 @@
 // task-06 검수 반영: lesson 003(클릭 통과 hit 영역은 칠해진 도형), DEC-050(?placement=below), DEC-051(?devBuild=1 스위치).
 // task-07: 리포트 아래 해결 방법 제안 영역과 면책 문구.
 import { expect, test } from '@playwright/test';
-import { adviceText, disclaimer } from '../../src/content/advice';
+import { adviceText, disclaimer, reportText } from '../../src/content/advice';
+import { themeTokens } from '../../src/windows/dashboard/theme';
 
 test('하네스 페이지가 data-session-state="idle"을 표시한다 (?dev=1은 개발 실행 + 개발 모드 켬으로 시작)', async ({ page }) => {
   await page.goto('/dev/harness/index.html?mock=none&fast=1&dev=1');
@@ -388,4 +389,69 @@ test('해결 방법 제안 (task-07): 0회 → "아직 감지된 습관이 없�
   await expect(advice).toHaveAttribute('data-state', 'ready');
   await page.getByTestId('session-stop').click();
   await expect(page.locator('body')).toHaveAttribute('data-session-state', 'idle');
+});
+
+// ---- task-08: 대시보드 테마·reduced motion·삭제 모달·토스트 (SPEC 8.3.1, 11.4) ----
+/** '#RRGGBB' → 'rgb(r, g, b)' (getComputedStyle 형식) */
+function rgb(hex: string): string {
+  const n = (i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return `rgb(${n(0)}, ${n(1)}, ${n(2)})`;
+}
+
+test('테마 (task-08): 시스템 따름(다크 → 라이트) → 다크 고정 → 라이트 고정, 루트 배경 = 토큰 bg', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  const root = page.getByTestId('dashboard-root');
+  await expect(root).toHaveAttribute('data-theme-pref', 'system');
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await page.getByTestId('theme-option-dark').click();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-theme-pref', 'dark');
+  await expect(page.getByTestId('theme-option-dark')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('theme-control')).toHaveAttribute('data-theme-pref', 'dark');
+  await expect(root).toHaveCSS('background-color', rgb(themeTokens.dark.bg));
+  await page.getByTestId('theme-option-light').click();
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(root).toHaveCSS('background-color', rgb(themeTokens.light.bg));
+});
+
+test('reduced motion (task-08): reduce → data-motion="reduce"·--motion-segment 0ms·thumb 0s → no-preference → full·0.35s', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  const root = page.getByTestId('dashboard-root');
+  const thumb = page.getByTestId('report-range-thumb');
+  await expect(root).toHaveAttribute('data-motion', 'reduce');
+  await expect.poll(() => root.evaluate((el) => getComputedStyle(el).getPropertyValue('--motion-segment').trim())).toBe('0ms');
+  await expect(thumb).toHaveCSS('transition-duration', '0s');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(root).toHaveAttribute('data-motion', 'full');
+  await expect(thumb).toHaveCSS('transition-duration', '0.35s');
+});
+
+test('기록 삭제 모달·토스트 (task-08 B2·B3): Esc → 닫힘·안 지움 → 다시 열어 확인 → 토스트 → 사라짐', async ({ page }) => {
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  await page.getByTestId('session-start').click();
+  await expect(page.locator('[data-habit="chinRest"][data-habit-state]')).toHaveAttribute('data-habit-state', 'chinRest:confirmed', { timeout: 10_000 });
+  await page.getByTestId('session-stop').click();
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
+  const dialog = page.getByTestId('records-clear-dialog');
+  await page.getByTestId('records-clear').click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('records-clear-cancel')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('clear-records')).toHaveAttribute('data-cleared', 'false');
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '1');
+  await page.getByTestId('records-clear').click();
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('records-clear-confirm').click();
+  await expect(dialog).toBeHidden();
+  const toast = page.getByTestId('toast');
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveText(reportText.cleared);
+  await expect(page.getByTestId('clear-records')).toHaveAttribute('data-cleared', 'true');
+  await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
+  await expect(toast).toHaveCount(0);
 });
