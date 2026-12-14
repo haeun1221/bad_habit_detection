@@ -330,7 +330,7 @@ main[data-testid='dashboard'] > .dash > .home-view {
   outline: none;
 }
 
-/* ---- 상태 (기본 화면 왼쪽 열, 설명 아래). 한 줄: [감지 시작/정지] → 모델 상태 : [알약] → fps.
+/* ---- 상태 (기본 화면 왼쪽 열, 설명 아래). 한 줄: [감지 시작/정지] → [모델 상태 : 값] 알약 → fps.
    세 요소 높이 --space-control, 글자 14, 굵기 --weight-status, 세로 가운데. 안내 줄은 그 아래 ---- */
 .status-bar {
   display: flex;
@@ -355,8 +355,9 @@ main[data-testid='dashboard'] > .dash > .home-view {
   align-items: center;
 }
 
+/* 검수 반영: "모델 상태 : " 라벨과 값을 한 알약 안에(같은 글자색·굵기) */
 .status-model-label {
-  color: var(--text-muted);
+  color: inherit;
   white-space: pre;
 }
 

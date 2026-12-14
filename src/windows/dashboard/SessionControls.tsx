@@ -8,7 +8,7 @@
 // task-08(SPEC 8.3.1): 모양만 바뀜. 모델 상태는 알약(status-pill), 선택 감지 습관은 칩(chip, 진짜 체크박스를 보이게).
 // 기본 화면 분리: 상태·버튼(StatusBlock)은 왼쪽 열 설명 아래, 감지 모드(ModeCell)는 오른쪽 칸 그리드에 따로 놓는다.
 //   두 조각이 같은 설정·세션 상태를 쓰므로 useSessionControls 한 번의 결과를 둘에 넘긴다(기능·DOM 속성은 그대로).
-// 검수 반영: 상태 줄 한 줄 = [감지 시작/정지] → "모델 상태 : " + 값(알약) → fps. 세 요소 높이(--space-control)·글자·굵기(--weight-status) 같음.
+// 검수 반영: 상태 줄 한 줄 = [감지 시작/정지] → "모델 상태 : 값" 하나의 알약 → fps. 세 요소 높이(--space-control)·글자·굵기(--weight-status) 같음.
 //   개발 모드 스위치는 상태 줄에서 빠져 테마 세그먼트 아래(DashboardContent)에 토글 스위치 모양으로 놓인다(DevModeSwitch export).
 //   감지 모드 칸 제목 아래 설명(dashboardText.modeDescription).
 import { useEffect, useRef, useState } from 'react';
@@ -147,9 +147,9 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
           {t.start}
         </button>
       )}
-      <span className="status-model" data-testid="model-status">
+      <span className="status-model status-pill" data-testid="model-status">
         <span className="status-model-label">{t.modelStatusLabel}</span>
-        <span className="status-pill">{modelStatusLabel(state)}</span>
+        <span className="status-model-value">{modelStatusLabel(state)}</span>
       </span>
       <span className="status-fps" data-testid="fps">
         {t.fps(state.fps)}
