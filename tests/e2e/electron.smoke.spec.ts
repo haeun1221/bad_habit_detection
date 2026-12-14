@@ -295,6 +295,9 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
   // OS 포커스는 Windows 전경 잠금 정책에 따라 달라질 수 있어 기록만 한다
   test.info().annotations.push({ type: 'dashboard-focused-after-second-click', description: String(again.focused) });
 
+  // 펫 배경 효과 (task-09): 메인이 보낸 효과가 펫 루트에 있다
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-effect', /^(light|dark)$/);
+
   // 개발 모드 스위치 (DEC-051): 개발 실행이라 보이고 기본 꺼짐. 펫 DEV 표시·녹화 도구 버튼 없음
   const sw = dashboard.getByTestId('dev-mode-switch');
   await expect(sw).toHaveAttribute('data-dev-mode', 'off');

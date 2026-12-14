@@ -9,13 +9,13 @@
 // - 개발 모드(DEC-051): devMode:get/changed 값. 바뀌면 떠 있는 말풍선을 모두 지운다. 켜져 있으면 펫에 "DEV" 표시.
 // - 배치 handshake(lesson 004): 첫 렌더는 api.pet.initialPlacement(메인이 넘긴 복원 방향). pet:layout { placement, seq }를 받아 그린 뒤
 //   (커밋 후 requestAnimationFrame 2번) pet:layoutApplied { seq, placement: 루트의 data-placement }로 답한다. 메인은 그때 창을 다시 보인다.
-// DOM: data-pet-pose, data-balloon-count, data-placement, data-initial-placement(첫 렌더 방향), data-dev(devMode), 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence,
+// DOM: data-pet-effect="light|dark"(task-09, 펫 배경 효과), data-pet-pose, data-balloon-count, data-placement, data-initial-placement(첫 렌더 방향), data-dev(devMode), 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence,
 //      꼬리 말풍선의 data-tail="down|up". DEV 표시는 data-testid="dev-badge".
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { thresholds, timing } from '../../config/thresholds';
 import { balloonText, devText, falsePositiveButton, petAriaLabel } from '../../content/advice';
 import type { Api } from '../../shared/api';
-import type { PetPlacement } from '../../shared/types';
+import type { PetEffect, PetPlacement } from '../../shared/types';
 import { useDevMode } from '../useDevMode';
 import { addAlert, dismiss, emptyBalloons, expire, nearestToPet, nextExpiry, setHover, type Balloon, type BalloonOptions } from './balloonModel';
 import { PetFigure } from './PetFigure';
@@ -52,6 +52,10 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
     setBalloonsDev(devMode);
     setBalloons(emptyBalloons());
   }
+
+  // 펫 배경 효과 (task-09): 메인이 pet:effect로 정한다. 받기 전에는 light
+  const [effect, setEffect] = useState<PetEffect>('light');
+  useEffect(() => api.pet.onEffect((e) => setEffect(e === 'dark' ? 'dark' : 'light')), [api]);
 
   // 말풍선 방향 (메인이 정한다)
   useEffect(() => api.pet.onLayout((l) => setLayout({ placement: l.placement === 'below' ? 'below' : 'above', seq: l.seq })), [api]);
@@ -200,6 +204,7 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
       data-initial-placement={initialPlacement}
       data-dev={String(opts.dev)}
       data-pet-pose={pose}
+      data-pet-effect={effect}
       style={PET_MOTION_STYLE}
     >
       <div className="balloons" data-testid="balloons" style={{ gap: thresholds.alert.stackGapDip }}>
@@ -248,7 +253,7 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
           onPointerCancel={finishDrag}
           onClick={onClick}
         >
-          <PetFigure pose={pose} />
+          <PetFigure pose={pose} effect={effect} />
         </button>
         {devMode && (
           <span className="dev-badge" data-testid="dev-badge" aria-hidden="true">

@@ -94,7 +94,15 @@ export interface Settings {
   firstRunDone: boolean;
   /** 대시보드 테마 선택 (task-08, DEC-061). 기본 'system' */
   theme: ThemePreference;
+  /** 펫 배경 효과 선택 (task-09, DEC-067). 없으면 'auto' */
+  petEffect?: PetEffectPreference;
 }
+
+/** 펫 배경 효과 선택: 자동(OS 다크 여부) / 밝은 배경 / 어두운 배경 (FR-23, SPEC 8.2.1) */
+export type PetEffectPreference = 'auto' | 'light' | 'dark';
+
+/** 펫 창에 실제로 거는 효과 (SPEC 8.2.1) */
+export type PetEffect = 'light' | 'dark';
 
 /** 대시보드 테마 선택: 시스템 따름 / 다크 / 라이트 (FR-22, SPEC 8.3.1) */
 export type ThemePreference = 'system' | 'dark' | 'light';

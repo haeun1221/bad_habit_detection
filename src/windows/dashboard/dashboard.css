@@ -618,6 +618,19 @@ main[data-testid='harness'] .dash {
   gap: var(--space-chip-gap);
 }
 
+/* 펫 배경 효과 (task-09): 라벨 + 라디오형 알약 칩 3개, 기본 화면 위 줄 */
+.pet-effect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-chip-gap);
+}
+
+.pet-effect-label {
+  color: var(--text-muted);
+  font-size: var(--font-label);
+}
+
 /* 라디오형 알약 칩: 비선택 = 투명 면 + #2A342B 테두리, 선택 = 태그 면 + #4E6E43 테두리.
    진짜 radio·checkbox를 칩 전체 위에 투명하게 겹친다(e2e .check()·키보드 그대로) */
 .chip {

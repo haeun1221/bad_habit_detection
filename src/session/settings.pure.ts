@@ -1,7 +1,7 @@
 // 설정 기본값·검증 (SPEC 3장 Settings, FR-03). 순수 로직: Electron·DOM·MediaPipe를 쓰지 않는다.
 // 메인 store(settings.json)와 하네스 메모리 api가 같이 쓴다. 잘못된 값은 기본값으로 되돌린다.
 import { HABITS } from '../detectors/index';
-import type { Habit, Settings, ThemePreference } from '../shared/types';
+import type { Habit, PetEffectPreference, Settings, ThemePreference } from '../shared/types';
 
 /** 기본: 전체 감지 모드, 선택 감지로 바꾸면 3개 모두 골라진 상태에서 시작. 테마는 시스템 따름(DEC-061) */
 export function defaultSettings(): Settings {
@@ -16,6 +16,12 @@ const THEME_PREFERENCES: readonly ThemePreference[] = ['system', 'dark', 'light'
 
 function isThemePreference(v: unknown): v is ThemePreference {
   return THEME_PREFERENCES.includes(v as ThemePreference);
+}
+
+const PET_EFFECT_PREFERENCES: readonly PetEffectPreference[] = ['auto', 'light', 'dark'];
+
+function isPetEffectPreference(v: unknown): v is PetEffectPreference {
+  return PET_EFFECT_PREFERENCES.includes(v as PetEffectPreference);
 }
 
 function sanitizeHabits(v: unknown, fallback: readonly Habit[]): Habit[] {
@@ -41,6 +47,8 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   if ('petPosition' in patch) next.petPosition = sanitizePetPosition(patch['petPosition'], base.petPosition);
   if (typeof patch['firstRunDone'] === 'boolean') next.firstRunDone = patch['firstRunDone'];
   if (isThemePreference(patch['theme'])) next.theme = patch['theme'];
+  // 펫 배경 효과 (task-09). 없는 이전 파일은 그대로 없음(= 'auto')
+  if (isPetEffectPreference(patch['petEffect'])) next.petEffect = patch['petEffect'];
   return next;
 }
 

@@ -7,11 +7,12 @@
 // lesson 004: pet:layoutApplied(펫 창에서 온 것만) → 최신 seq면 펫 창을 다시 보인다.
 // lesson 007(DEC-055): 녹화 도구 카메라 사용 상태(recorderGate). dev:recorderCamera(녹화 창에서 온 것만) → 시작이면 진행 중 감지 세션 정지,
 //   그동안 session:start 거부. 녹화 창이 닫히면(알림 없이 닫혀도, 개발 모드 꺼짐 포함) 사용 끝. 상태는 recorder:get|camera로 알린다.
-import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, ipcMain, nativeTheme, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { buildFalsePositiveFixture } from '../../src/dev/falsePositive';
 import { addLocalDays, rangeBounds, startOfLocalDay } from '../../src/report/index';
 import { createRecorderGate, type RecorderGate } from '../../src/session/recorderGate.pure';
 import { withCurrentSession } from '../../src/session/sessionRecord.pure';
+import { resolvePetEffect } from '../../src/shared/petEffect';
 import { IPC, type DetectorStatusPayload, type InvokeChannels, type PushChannels, type SendChannels } from '../../src/shared/ipc';
 import type { FaceNoticeReason, Frame, Session } from '../../src/shared/types';
 import { getDevModeState, isDevBuild, isDevModeOn, rejectUnlessDevMode } from './devMode';
@@ -24,6 +25,7 @@ import {
   getWindow,
   movePet,
   onDashboardLoaded,
+  onPetLoaded,
   onRecorderClosed,
   openDashboard,
   openRecorder,
@@ -113,7 +115,16 @@ export function getLastDetectorStatus(): DetectorStatusPayload | null {
   return lastDetectorStatus;
 }
 
+/** 펫 배경 효과 (task-09, SPEC 8.2.1): settings.petEffect + OS 다크 여부 → 펫 창 */
+function sendPetEffect(): void {
+  sendTo('pet', IPC.petEffect, resolvePetEffect(getSessionController().getSettings().petEffect, nativeTheme.shouldUseDarkColors));
+}
+
 export function registerIpc(): void {
+  // 펫 배경 효과: 펫 창 로드 때, 설정 변경 때(아래 settings:set), OS 테마 변경 때(자동이면 바로 반영)
+  onPetLoaded(() => sendPetEffect());
+  nativeTheme.on('updated', sendPetEffect);
+
   onSend(IPC.petClick, (event) => {
     // 펫 창에서 온 요청만 받는다
     if (event.sender !== getWindow('pet')?.webContents) return;
@@ -131,7 +142,9 @@ export function registerIpc(): void {
   onInvoke(IPC.settingsGet, async () => getSessionController().getSettings());
   onInvoke(IPC.settingsSet, async (event, patch) => {
     if (!isFrom(event, 'dashboard', 'pet')) return getSessionController().getSettings();
-    return getSessionController().setSettings(patch);
+    const next = getSessionController().setSettings(patch);
+    sendPetEffect();
+    return next;
   });
 
   // DEC-055: 녹화 도구가 카메라를 쓰는 동안에는 시작하지 않는다

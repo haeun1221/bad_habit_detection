@@ -20,7 +20,7 @@ import {
   type SaveFixtureResult,
   type SnapshotReplyPayload,
 } from '../../src/shared/ipc';
-import type { Fixture, PetPlacement } from '../../src/shared/types';
+import type { Fixture, PetEffect, PetPlacement } from '../../src/shared/types';
 
 const devBuild = process.argv.includes(DEV_ARG);
 // 펫 창만 받는 인자. 없으면(다른 창) above
@@ -39,6 +39,12 @@ function subscribe<C extends keyof PushChannels>(channel: C, cb: (payload: PushC
 let lastLayout: PetLayoutPayload | null = null;
 ipcRenderer.on(IPC.petLayout, (_event, payload: PetLayoutPayload) => {
   lastLayout = payload;
+});
+
+// pet:effect (task-09): 메인이 로드 때 보낸 값이 React 구독보다 먼저 올 수 있어서 마지막 값을 기억한다
+let lastEffect: PetEffect | null = null;
+ipcRenderer.on(IPC.petEffect, (_event, payload: PetEffect) => {
+  lastEffect = payload;
 });
 
 const dev: DevApi = {
@@ -88,6 +94,10 @@ const api: Api = {
     initialPlacement,
     layoutApplied(payload) {
       ipcRenderer.send(IPC.petLayoutApplied, payload);
+    },
+    onEffect(cb) {
+      if (lastEffect) cb(lastEffect);
+      return subscribe(IPC.petEffect, cb);
     },
   },
   settings: {

@@ -5,6 +5,7 @@
 //   (zoom은 다시 배치·래스터라 글자가 흐려지지 않는다). 리포트 화면은 같은 배율로 세로 스크롤.
 // 두 화면 (React 상태, 라우터 없음):
 //   - 기본 화면(home): 오른쪽 위 개발 모드 알약(개발 실행만) / 왼쪽 열 = 태그 → 제목 + 마리모 → 설명 → [감지 시작] + 모델 상태 알약 → 안내
+//     (task-09: 위 줄 왼쪽에 펫 배경 효과 칩 3개)
 //     → (개발 모드) 녹화 도구 버튼 footer / 오른쪽 열 = 감지 모드 카드, 오늘 현황 카드, [리포트 보기 →].
 //   - 리포트 화면(report): [← 기본 화면] + 제목 ··· 개발 모드 알약 → 리포트 → 해결 방법 + 면책 → 기록 전체 삭제.
 //   화면이 바뀌면 새 화면이 --motion-view 동안 올라오며 나타나고(reduce면 0), 포커스는 새 화면의 이동 버튼으로 간다.
@@ -17,7 +18,7 @@ import marimoSrc from '../pet/images/marimo-idle.png';
 import { AdvicePanel } from './AdvicePanel';
 import { ClearRecords } from './ClearRecords';
 import { ReportPanel } from './ReportPanel';
-import { DevModeSwitch, ModeCell, StatusBlock, useSessionControls } from './SessionControls';
+import { DevModeSwitch, ModeCell, PetEffectSelect, StatusBlock, useSessionControls } from './SessionControls';
 import { dashboardMotion, themeStyle, tokens } from './theme';
 import { TodayCards } from './TodayCards';
 import { useRefreshTick, useSessions } from './useReport';
@@ -79,7 +80,10 @@ export function DashboardContent({ api, pageHeading = false, footer, fit = false
         <div className="dash-stage" style={{ zoom: scale }}>
           {view === 'home' ? (
             <div key="home" className="dash-view home-view" data-testid="home-view">
-              <header className="dash-topbar">{devSwitch}</header>
+              <header className="dash-topbar">
+                <PetEffectSelect ctl={ctl} />
+                {devSwitch}
+              </header>
               <div className="home">
                 <div className="home-copy">
                   <div className="home-hero">

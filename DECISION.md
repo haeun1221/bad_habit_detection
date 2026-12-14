@@ -567,7 +567,7 @@
 - **Reason**: 사용자 요청. 디자인은 판정 로직을 건드리지 않아 정밀도(오탐 0)에 위험이 없고, 트레이·설치 파일과 겹치는 파일이 거의 없다.
 - **Alternatives**: 트레이·설치 파일을 먼저 하고 디자인을 뒤로(guide.md 원래 추천).
 - **Consequences**: task 번호가 하나씩 밀린다(트레이 09, 설치 파일 10). WORKFLOW 19의 "task 최대 7개"는 MVP 묶음 기준이고, 여유 시 기능은 task-08부터 하나씩 붙인다.
-- **Status**: Accepted (2026-12-14, 사용자 동의)
+- **Status**: Accepted (2026-12-14, 사용자 동의). 순서 부분은 Superseded in part by DEC-067 (펫 배경 효과 task-09, 트레이 task-10, 설치 파일 task-11)
 
 ## DEC-061 대시보드 테마: 설정에 저장하는 3가지 선택, 토큰은 한 파일
 
@@ -621,3 +621,11 @@
 - **Decision**: 테마 선택 UI·라이트 토큰 삭제, 목업 팔레트 하나(theme.ts). 화면은 1400×960 기준으로 그리고 창에 맞춰 zoom = min(w/1400, h/960). 대시보드 창 기본 크기는 작업 영역 85% 안의 1400:960. 습관 색 #8FCB7A/#E8C07D/#F2A6A6. 오늘 현황 "어제보다" 비교(compareWithYesterday, 어제 기록 없으면 숨김). npm @fontsource/noto-sans-kr 5.3.2(OFL)를 devDependency로, 400·500·700·900의 korean·latin woff2만 번들(약 2.2MB). Pretendard는 폴백으로 유지. DEC-061(테마 선택), DEC-064의 테마·습관 색 부분, 카드 안 테두리 없음 규칙을 대체.
 - **Consequences**: settings.theme 필드는 저장 형식 호환 때문에 남지만 쓰지 않는다. 비선택 라디오 테두리만 대비 때문에 #5F695E → #626C61.
 - **Status**: Accepted (2026-12-14, 사용자 요청·글꼴 번들 승인)
+
+## DEC-067 펫 배경 효과(외곽 빛·바닥 그림자)와 task 순서 변경
+- **Context**: 2026-12-14 사용자가 바탕화면 종류에 맞는 펫 외곽 빛 효과를 요청했다(FR-23).
+- **Decision**: 외곽 빛(CSS filter)과 바닥 그림자만, 효과 2종 light / dark(값은 SPEC 8.2.1 표, 사용자 값 그대로). 초록 배경(green)은 보류(시간 부족, 사용자 결정 2026-12-14). 수치는 `src/config/petEffects.ts`, 선택지 문구는 `src/content/advice.ts`. 대시보드 설정 "펫 배경 효과": 자동(기본) / 밝은 / 어두운, settings(userData JSON, IPC)에 저장. 자동 = `nativeTheme.shouldUseDarkColors`면 dark, 아니면 light. OS 테마가 바뀌면(`nativeTheme` `updated`) 자동일 때 바로 반영. 선택 → 효과는 순수 함수 `resolvePetEffect`(`src/shared/petEffect.ts`). 펫 창 `data-pet-effect`. 효과가 잘리면 창 여백만 늘리고 펫 화면 위치는 그대로. 새 의존성 없음. 순서: 이 작업을 task-09로, 시스템 트레이 → task-10, Windows 설치 파일 → task-11 (DEC-060 순서 갱신).
+- **Reason**: 사용자 요청. 판정 로직을 건드리지 않아 정밀도 위험이 없고, 펫 창·설정만 고친다.
+- **Alternatives**: 렌더러가 `prefers-color-scheme`로 직접 판단 — 설정·OS 판단을 메인 한 곳에 두려고 택하지 않음.
+- **Consequences**: 움직임 효과 없음. 펫 창 크기가 커지면 클릭 통과 도형·드래그 위치 보정이 필요할 수 있다.
+- **Status**: Accepted (2026-12-14, 사용자 요청)

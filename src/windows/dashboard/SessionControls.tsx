@@ -20,7 +20,8 @@ import { HABITS } from '../../detectors/index';
 import { canStart } from '../../session/settings.pure';
 import type { Api } from '../../shared/api';
 import type { RecorderCameraPayload, SessionStatePayload } from '../../shared/ipc';
-import type { FaceNoticeReason, Habit, Settings } from '../../shared/types';
+import { DEFAULT_PET_EFFECT_PREFERENCE } from '../../config/petEffects';
+import type { FaceNoticeReason, Habit, PetEffectPreference, Settings } from '../../shared/types';
 import { useDevMode } from '../useDevMode';
 
 const FPS_DIGITS = 1;
@@ -180,6 +181,33 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
         {active && notice ? faceNoticeText[notice] : ''}
       </p>
     </section>
+  );
+}
+
+const PET_EFFECT_OPTIONS: readonly PetEffectPreference[] = ['auto', 'light', 'dark'];
+
+/** 펫 배경 효과 선택 (task-09, SPEC 8.2.1): 라디오형 알약 칩 3개. 저장은 settings:set, 펫 반영은 메인이 한다 */
+export function PetEffectSelect({ ctl }: { ctl: SessionControlsState }) {
+  const { settings, update } = ctl;
+  const current = settings?.petEffect ?? DEFAULT_PET_EFFECT_PREFERENCE;
+  return (
+    <div className="pet-effect" data-testid="pet-effect" data-pet-effect-pref={settings ? current : ''} role="radiogroup" aria-label={t.petEffectHeading}>
+      <span className="pet-effect-label">{t.petEffectHeading}</span>
+      {PET_EFFECT_OPTIONS.map((opt) => (
+        <label key={opt} className={`chip${settings && current === opt ? ' selected' : ''}`} title={t.petEffectDescriptions[opt]}>
+          <input
+            type="radio"
+            name="pet-effect"
+            data-testid={`pet-effect-option-${opt}`}
+            checked={settings !== null && current === opt}
+            disabled={!settings}
+            onChange={() => update({ petEffect: opt })}
+          />
+          <span className="chip-radio" aria-hidden="true" />
+          {t.petEffectOptions[opt]}
+        </label>
+      ))}
+    </div>
   );
 }
 

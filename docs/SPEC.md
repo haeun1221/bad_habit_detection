@@ -675,6 +675,23 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 > - 경계에서 빠르게 왕복하면 방향이 바뀔 때마다 새 seq로 다시 숨기므로, 숨김 시간이 길어진다(왕복하는 동안 펫이 계속 안 보일 수 있다).
 - 펫 캐릭터 (DEC-065): 사용자가 만든 마리모 PNG 3장(`src/windows/pet/images/marimo-idle|greet|alert.png`, 원본 `assets/pet/기본·인사·주의.png`를 공통 495×495로 자름). 포즈 우선순위 alert(말풍선 표시 중) > greet(클릭·드래그 중과 뗀 뒤 600ms) > idle, `data-pet-pose`. 전환은 세 장을 겹친 crossfade 220ms + greet 들썩·alert 튀어오름·idle 복귀(값은 `petPose.ts`의 `petMotion`), reduced-motion이면 즉시 교체.
 
+### 8.2.1 펫 배경 효과 (task-09, FR-23, DEC-067)
+- 범위: 펫 이미지 외곽 빛(CSS `filter`)과 바닥 그림자만. 기포·숨쉬기·마우스 반응 등 움직임 없음. 판정·감지·펫 위치·드래그·포즈 전환은 그대로.
+- 값은 `src/config/petEffects.ts` 한 곳(아래 표 값 그대로). 선택지 이름(자동 / 밝은 배경 / 어두운 배경)과 설명 문구는 `src/content/advice.ts`.
+
+| 효과 | 외곽 빛 (`filter`) | 바닥 그림자 |
+|---|---|---|
+| light | `drop-shadow(0 0 1.5px rgba(255,255,255,0.9)) drop-shadow(0 4px 8px rgba(0,0,0,0.25))` | 있음: `rgba(0,0,0,0.28)`, blur 4px, 펫 너비의 70%, 높이 10px |
+| dark | `drop-shadow(0 0 5px rgba(166,215,133,0.6)) drop-shadow(0 4px 8px rgba(0,0,0,0.5))` | 없음 |
+
+- 초록 배경(green: light와 같은 filter, 바닥 그림자 `rgba(0,0,0,0.45)`)은 보류(시간 부족, 사용자 결정 2026-12-14). 이번에는 만들지 않는다.
+
+- 타입: `PetEffectPreference = 'auto' | 'light' | 'dark'`, `PetEffect = 'light' | 'dark'`, `Settings.petEffect?: PetEffectPreference`(없으면 `'auto'`).
+- 순수 함수 `resolvePetEffect(pref: PetEffectPreference, osDark: boolean): PetEffect` — `src/shared/petEffect.ts`(Electron·브라우저 API import 금지, `src/config/petEffects.ts`와 타입만 import). auto → osDark ? dark : light, 나머지는 그대로.
+- 흐름: 메인이 `settings.petEffect` + `nativeTheme.shouldUseDarkColors`로 `resolvePetEffect`를 불러 펫 창에 IPC로 보낸다(시작 시, 설정 변경 시, `nativeTheme.on('updated')` 시 — 자동일 때 OS 테마 변경을 바로 반영). 대시보드는 기존 settings 저장 IPC로 `petEffect`를 바꾼다.
+- 펫 창 루트 DOM: `data-pet-effect="light|dark"`. 대시보드 선택 UI는 라디오/세그먼트 3개, 테스트 id `pet-effect-option-auto|light|dark`.
+- 창 크기: 외곽 빛(최대 5px)·그림자(아래 4px + blur 8px)·바닥 그림자(높이 10px + blur 4px)가 120 DIP 창 안에서 잘리면 창 여백만 늘린다. 이미지 크기·화면상 펫 위치·클릭 통과 도형(DEC-050)·말풍선 기준점은 바뀌지 않게 한다(창 원점이 바뀌면 같은 양만큼 보정).
+
 ### 8.3 대시보드 창
 일반 창(약 960×720 DIP). 펫 클릭 시 열기, 이미 열려 있으면 `show()` + `focus()`. 첫 실행이면 자동으로 열고 `firstRunDone=true`.
 
@@ -1121,5 +1138,6 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 | 06 펫·대시보드 | FR-08, FR-09~13, FR-15, FR-16 | NFR-10~14, 18, 21 |
 | 07 제안·마무리 | FR-17, FR-18 | NFR-15~17 |
 | 08 대시보드 디자인·다크 모드 | FR-22 (FR-01~03, 08, 15~19 화면 재배치, 기능 그대로) | NFR-22 |
-| 09 시스템 트레이 (예정) | – | – |
-| 10 Windows 설치 파일 (예정) | – | – |
+| 09 펫 배경 효과 (DEC-067) | FR-23 | – |
+| 10 시스템 트레이 (예정) | – | – |
+| 11 Windows 설치 파일 (예정) | – | – |

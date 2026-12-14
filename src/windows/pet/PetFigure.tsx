@@ -7,7 +7,9 @@
 import alertSrc from './images/marimo-alert.png';
 import greetSrc from './images/marimo-greet.png';
 import idleSrc from './images/marimo-idle.png';
-import { alignedHitShapes, PET_POSES, petPoseAlignTransform, type PetPose } from './petPose';
+import { petEffects } from '../../config/petEffects';
+import type { PetEffect } from '../../shared/types';
+import { alignedHitShapes, PET_ALIGN_BASE, PET_IMAGE_PX, PET_POSES, petPoseAlignTransform, petPoseBody, type PetPose } from './petPose';
 
 const IMAGES: Record<PetPose, string> = { idle: idleSrc, greet: greetSrc, alert: alertSrc };
 
@@ -21,10 +23,31 @@ const ALIGN_STYLE: Record<PetPose, { transform: string }> = {
 /** 이미지·hit 좌표계 (petHitShapes는 0~100) */
 const VIEWBOX = '0 0 100 100';
 
-export function PetFigure({ pose }: { pose: PetPose }) {
+const PERCENT = 100;
+const HALF = 2;
+/** 바닥(발 바닥) 세로 위치: 기준 포즈(idle) 몸통 바닥, 이미지 한 변에 대한 % (모든 포즈가 이 높이로 보정된다) */
+const FLOOR_PERCENT = (petPoseBody[PET_ALIGN_BASE].bottom / PET_IMAGE_PX) * PERCENT;
+
+/** 바닥 그림자 (task-09, SPEC 8.2.1): 발 바닥 높이에 가운데를 둔 흐린 타원. 포즈 모션과 함께 움직이지 않는다 */
+function floorShadowStyle(effect: PetEffect) {
+  const f = petEffects[effect].floorShadow;
+  if (!f) return null;
+  return {
+    left: `${((1 - f.widthRatio) / HALF) * PERCENT}%`,
+    width: `${f.widthRatio * PERCENT}%`,
+    height: f.heightDip,
+    top: `calc(${FLOOR_PERCENT}% - ${f.heightDip / HALF}px)`,
+    background: f.color,
+    filter: `blur(${f.blurDip}px)`,
+  };
+}
+
+export function PetFigure({ pose, effect }: { pose: PetPose; effect: PetEffect }) {
+  const floor = floorShadowStyle(effect);
   return (
     <>
-      <span className="pet-figure" data-pose={pose} aria-hidden="true">
+      {floor && <span className="pet-floor-shadow" data-testid="pet-floor-shadow" aria-hidden="true" style={floor} />}
+      <span className="pet-figure" data-pose={pose} aria-hidden="true" style={{ filter: petEffects[effect].filter }}>
         {PET_POSES.map((p) => (
           <img key={p} src={IMAGES[p]} className="pet-img" data-pose-img={p} data-visible={String(p === pose)} style={ALIGN_STYLE[p]} alt="" draggable={false} />
         ))}

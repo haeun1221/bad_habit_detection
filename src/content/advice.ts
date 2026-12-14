@@ -104,6 +104,15 @@ export const dashboardText = {
   modeChangeHint: '감지 중에 바꾸면 바로 반영돼요.',
   /** 개발 모드 스위치 이름 (개발 실행에서만 보임, DEC-051) */
   devModeSwitch: '개발 모드',
+  /** 펫 배경 효과 선택 (task-09, FR-23, SPEC 8.2.1) */
+  petEffectHeading: '펫 배경 효과',
+  petEffectOptions: { auto: '자동', light: '밝은 배경', dark: '어두운 배경' },
+  /** 선택지 설명 (title 툴팁) */
+  petEffectDescriptions: {
+    auto: 'Windows 다크 모드를 따라 바꿔요',
+    light: '밝은 바탕화면에 맞춘 외곽 빛과 바닥 그림자',
+    dark: '어두운 바탕화면에 맞춘 연두 외곽 빛',
+  },
 };
 
 const MS_PER_SECOND = 1000;

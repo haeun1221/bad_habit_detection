@@ -27,7 +27,8 @@ import type {
   SaveFixtureResult,
   SessionStatePayload,
 } from './ipc';
-import type { FaceNoticeReason, Fixture, Frame, HabitEvent, PetPlacement, Session, Settings } from './types';
+import { resolvePetEffect } from './petEffect';
+import type { FaceNoticeReason, Fixture, Frame, HabitEvent, PetEffect, PetPlacement, Session, Settings } from './types';
 
 export interface DevApi {
   /** dev:openRecorder — 좌표 녹화 도구 창 열기 */
@@ -73,6 +74,8 @@ export interface Api {
     readonly initialPlacement: PetPlacement;
     /** pet:layoutApplied — 받은 pet:layout의 배치를 그렸다 (lesson 004) */
     layoutApplied(payload: PetLayoutAppliedPayload): void;
+    /** pet:effect — 펫 배경 효과 (task-09). 이미 받은 값이 있으면 구독할 때 한 번 바로 알린다 */
+    onEffect(cb: (effect: PetEffect) => void): Unsubscribe;
   };
   readonly settings: {
     /** settings:get */
@@ -276,6 +279,9 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
     emit: (s) => async(() => recorderChanged.emit(s)),
   });
 
+  const currentPetEffect = (): PetEffect =>
+    resolvePetEffect(controller.getSettings().petEffect, typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
+
   return {
     kind: 'memory',
     devBuild,
@@ -305,6 +311,18 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
       initialPlacement: placement,
       layoutApplied({ seq }) {
         if (seq === layoutSeq) layoutAppliedSeq = seq;
+      },
+      // 메인의 pet:effect 흉내 (task-09): 구독할 때 지금 값, 설정이 바뀌면 다시. OS 다크는 prefers-color-scheme로 대신한다
+      onEffect: (cb) => {
+        const send = () => cb(currentPetEffect());
+        async(send);
+        const off = settingsChanged.add(send);
+        const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+        mq?.addEventListener('change', send);
+        return () => {
+          off();
+          mq?.removeEventListener('change', send);
+        };
       },
     },
     settings: {

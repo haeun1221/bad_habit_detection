@@ -155,7 +155,10 @@ export function createPetWindow(saved: Settings['petPosition'] = null): BrowserW
   clearPetRevealTimer();
   const win = new BrowserWindow(petWindowOptions(preloadPath(), isDevBuild(), placed.window, petPlacement));
   // 페이지를 (다시) 읽을 때마다: 숨김 → 지금 방향 보내기 → 그린 뒤 보임 (개발 중 새로고침에서도 옛 방향이 보이지 않게)
-  win.webContents.on('did-finish-load', () => hidePetAndSendLayout(win));
+  win.webContents.on('did-finish-load', () => {
+    hidePetAndSendLayout(win);
+    for (const fn of petLoaded) fn(win);
+  });
   win.on('closed', clearPetRevealTimer);
   // Windows 배율(예: 150%)에서 투명·테두리 없음·resizable:false 창이 몇 DIP 크게 만들어진다(Electron 45에서 확인).
   // 만든 뒤 내용 영역 크기를 다시 지정해 160x320 DIP로 맞춘다.
@@ -205,6 +208,14 @@ export function movePet(payload: PetDragPayload): Settings['petPosition'] {
   if (payload.phase !== 'end') return null;
   petDrag = null;
   return { ...placed.pet, displayId: display.id };
+}
+
+type PetLoaded = (win: BrowserWindow) => void;
+const petLoaded: PetLoaded[] = [];
+
+/** 펫 페이지를 (다시) 읽을 때마다 부른다 (task-09: 펫 배경 효과 보내기) */
+export function onPetLoaded(fn: PetLoaded): void {
+  petLoaded.push(fn);
 }
 
 type DashboardLoaded = (win: BrowserWindow) => void;

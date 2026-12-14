@@ -16,6 +16,7 @@ import type {
   Fixture,
   Frame,
   PetPlacement,
+  PetEffect,
 } from './types';
 
 /** 메인이 개발 실행(devBuild)을 preload에 알리는 명령줄 인자 (SPEC 1.1, webPreferences.additionalArguments) */
@@ -47,6 +48,8 @@ export const IPC = {
   petMouseRegion: 'pet:mouseRegion',
   petLayout: 'pet:layout',
   petLayoutApplied: 'pet:layoutApplied',
+  /** 메인 → 펫: 펫 배경 효과 (task-09, SPEC 8.2.1) */
+  petEffect: 'pet:effect',
   devModeGet: 'devMode:get',
   devModeSet: 'devMode:set',
   devModeChanged: 'devMode:changed',
@@ -193,6 +196,8 @@ export interface PushChannels {
   'pet:alert': AlertPayload;
   /** 메인 → 펫: 말풍선 방향 (펫 창 로드 때 한 번, 바뀔 때만 다시, DEC-050). 보내기 전에 창을 숨긴다 (lesson 004) */
   'pet:layout': PetLayoutPayload;
+  /** 메인 → 펫: 펫 배경 효과 (로드 때, 설정 변경 때, OS 테마 변경 때. task-09) */
+  'pet:effect': PetEffect;
   /** 메인 → 모든 창: 개발 모드 변경 (DEC-051) */
   'devMode:changed': boolean;
   /** 메인 → 모든 창: 녹화 도구 카메라 사용 상태 (DEC-055) */

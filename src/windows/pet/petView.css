@@ -233,6 +233,14 @@
   }
 }
 
+/* 바닥 그림자 (task-09, light만). 위치·크기·색은 PetFigure 인라인(src/config/petEffects.ts). hit 대상이 아니다 */
+.pet-floor-shadow {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
 /* hit 영역: 이미지 위에 겹친 투명 SVG. 타원·원만 hit 대상(fill 값과 무관하게 내부) */
 .pet-hit {
   position: absolute;
