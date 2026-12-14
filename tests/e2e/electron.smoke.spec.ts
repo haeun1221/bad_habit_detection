@@ -162,10 +162,11 @@ test('1차 실행 (task-05): 첫 실행 대시보드 자동 열림 → 선택 �
   const dashboard = await waitPage('dashboard');
   await expect(dashboard.getByRole('heading', { level: 1 })).toHaveText(appTitle);
   await expect.poll(() => readSettings()?.firstRunDone).toBe(true);
-  // 테마 선택 저장 (task-08, FR-22): 다크 → settings.json theme 'dark'
-  await dashboard.getByTestId('theme-option-dark').click();
-  await expect.poll(() => readSettings()?.theme).toBe('dark');
-  await expect(dashboard.getByTestId('dashboard-root')).toHaveAttribute('data-theme', 'dark');
+  // 마리모 톤 (task-08 검수 반영): 테마 선택 없음. 창 내용은 1400:960 디자인을 배율로 맞춘다
+  await expect(dashboard.getByTestId('theme-control')).toHaveCount(0);
+  await expect.poll(async () => Number(await dashboard.getByTestId('dashboard-root').getAttribute('data-scale'))).toBeGreaterThan(0);
+  const viewport = await dashboard.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  expect(viewport.w / viewport.h).toBeCloseTo(1400 / 960, 1);
   const detector = await waitPage('detector');
   await expect(detector.locator('body')).toHaveAttribute('data-session-state', 'idle');
   await expect(detector.locator('body')).toHaveAttribute('data-camera', 'off');
@@ -279,9 +280,6 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
   await pet.getByTestId('pet').click();
   const dashboard = await waitPage('dashboard');
   await expect(dashboard.getByRole('heading', { level: 1 })).toHaveText(appTitle);
-  // 2차 실행에서도 저장된 테마 유지 (task-08, FR-22)
-  await expect(dashboard.getByTestId('dashboard-root')).toHaveAttribute('data-theme-pref', 'dark');
-  await expect(dashboard.getByTestId('dashboard-root')).toHaveAttribute('data-theme', 'dark');
   await expect.poll(async () => (await windowInfo('dashboard'))?.visible).toBe(true);
   const first = (await windowInfo('dashboard'))!;
 

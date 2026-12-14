@@ -2,27 +2,28 @@
 // 기간 탭(오늘/최근 7일) → 습관별 횟수·총 지속·1회 평균 막대 차트와 표(시간당 횟수 포함, 분모 = 습관별 감지 시간).
 // 오늘 시간대 타임라인(0~23시, 습관별 색 쌓기 막대), 오늘 세션 목록 → 고르면 세션 5분 단위 타임라인.
 // DOM: data-testid="report" data-range, 표 행마다 data-testid="report-<habit>" data-count·data-total-ms·data-avg-ms.
+// 마리모 톤 목업: 카드·칸·알약 세그먼트, 차트는 칸 안 고정 크기(디자인 1400 기준, 창 맞춤은 루트 zoom). 습관 색·격자 #2A342B·축 글자 #8E988D.
 // task-08: 기간 탭은 세그먼트 모양(role=tablist 그대로), 선택 배경 report-range-thumb가 옆으로 이동(B1). 차트 색은 테마 토큰(8.3.1).
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Tooltip, XAxis, YAxis } from 'recharts';
 import { thresholds } from '../../config/thresholds';
 import { formatClock, formatDuration, habitName, reportText } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
 import { hourlyTimeline, MS_PER_MINUTE, sessionsOnDay, sessionTimeline, summary, type ReportRange } from '../../report/index';
 import type { Habit, Session } from '../../shared/types';
-import { chartColors } from './theme';
-import { segmentThumbStyle } from './ThemeControl';
+import { chartColors, dashboardShape } from './theme';
 import type { ReportData } from './useReport';
 import { useDashboardTheme } from './useTheme';
 
 const MS_PER_SECOND = 1000;
 const VALUE_DIGITS = 1;
-/** 차트 크기 (DIP) */
-/** 막대 차트 3개 + 간격 2개가 960 DIP 창의 카드 안(약 810)에 한 줄로 들어가는 폭 */
-const METRIC_CHART = { width: 256, height: 180 };
-/** 시간대 차트는 카드 폭에 맞춰 줄어든다(최대 width). 960 DIP 창에서 가로 스크롤이 생기지 않게 */
-const TIMELINE_CHART = { width: 860, height: 200 };
+/** 차트 바깥 여백 (Recharts margin, DIP). 왼쪽 음수는 Y축 글자 자리만큼 당긴다 */
 const CHART_MARGIN = { top: 8, right: 8, bottom: 0, left: -16 };
+
+/** 세그먼트 선택 배경(thumb) 위치: 칸 번호·칸 수 → CSS 변수 */
+export function segmentThumbStyle(index: number, count: number): CSSProperties {
+  return { '--segment-index': index, '--segment-count': count } as CSSProperties;
+}
 
 const round = (v: number) => Number(v.toFixed(VALUE_DIGITS));
 
@@ -36,12 +37,12 @@ function MetricChart({ title, testId, data }: { title: string; testId: string; d
   const { tokens } = useDashboardTheme();
   const c = chartColors(tokens);
   return (
-    <figure className="metric-chart" data-testid={testId}>
+    <figure className="cell metric-chart" data-testid={testId}>
       <figcaption>{title}</figcaption>
-      <BarChart width={METRIC_CHART.width} height={METRIC_CHART.height} data={data} margin={CHART_MARGIN}>
+      <BarChart width={dashboardShape.metricChartWidth} height={dashboardShape.metricChartHeight} data={data} margin={CHART_MARGIN}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
-        <XAxis dataKey="habit" tickFormatter={(h: Habit) => habitName[h]} interval={0} fontSize={11} stroke={c.axis} tick={c.tick} />
-        <YAxis allowDecimals={false} fontSize={11} stroke={c.axis} tick={c.tick} />
+        <XAxis dataKey="habit" tickFormatter={(h: Habit) => habitName[h]} interval={0} fontSize={c.fontSize} stroke={c.axis} tick={c.tick} />
+        <YAxis allowDecimals={false} fontSize={c.fontSize} stroke={c.axis} tick={c.tick} />
         <Tooltip labelFormatter={(h) => habitName[h as Habit] ?? String(h)} {...c.tooltip} />
         <Bar dataKey="value" name={title} radius={c.barRadius} isAnimationActive={false}>
           {data.map((d) => (
@@ -57,11 +58,11 @@ function StackedTimeline({ data, xKey, tick, testId }: { data: object[]; xKey: s
   const { tokens } = useDashboardTheme();
   const c = chartColors(tokens);
   return (
-    <div className="timeline-chart" data-testid={testId}>
-      <BarChart responsive width="100%" height={TIMELINE_CHART.height} style={{ maxWidth: TIMELINE_CHART.width }} data={data} margin={CHART_MARGIN}>
+    <div className="cell timeline-chart" data-testid={testId}>
+      <BarChart width={dashboardShape.timelineWidth} height={dashboardShape.timelineHeight} data={data} margin={CHART_MARGIN}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
-        <XAxis dataKey={xKey} tickFormatter={tick} fontSize={11} stroke={c.axis} tick={c.tick} />
-        <YAxis allowDecimals={false} fontSize={11} stroke={c.axis} tick={c.tick} />
+        <XAxis dataKey={xKey} tickFormatter={tick} fontSize={c.fontSize} stroke={c.axis} tick={c.tick} />
+        <YAxis allowDecimals={false} fontSize={c.fontSize} stroke={c.axis} tick={c.tick} />
         <Tooltip labelFormatter={(v) => (typeof v === 'number' ? tick(v) : String(v))} {...c.tooltip} />
         <Legend labelStyle={c.legendLabel} />
         {/* 둥근 모서리는 쌓기의 맨 위 습관에만 (아래 칸까지 둥글면 막대가 끊겨 보인다) */}
@@ -97,9 +98,9 @@ export function ReportPanel({
   const metric = (pick: (h: Habit) => number) => HABITS.map((h) => ({ habit: h, value: report ? round(pick(h)) : 0 }));
 
   return (
-    <section className="report" data-testid="report" data-range={range} data-total={total} aria-label={reportText.heading}>
+    <section className="card report" data-testid="report" data-range={range} data-total={total} aria-label={reportText.heading}>
       <div className="card-head">
-        <h2>{reportText.heading}</h2>
+        <h2 className="card-title">{reportText.heading}</h2>
         <div className="segment report-tabs" role="tablist">
           <span className="segment-thumb" data-testid="report-range-thumb" aria-hidden="true" style={segmentThumbStyle(RANGES.indexOf(range), RANGES.length)} />
           {RANGES.map((r) => (

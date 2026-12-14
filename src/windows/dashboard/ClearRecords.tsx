@@ -49,7 +49,7 @@ export function ClearRecords({ api, onCleared }: { api: Api; onCleared(): void }
     <section className="clear-records" data-testid="clear-records" data-cleared={String(done)}>
       <button
         type="button"
-        className="clear-button"
+        className="small-pill clear-button"
         data-testid="records-clear"
         onClick={() => {
           setDone(false);
@@ -74,10 +74,10 @@ export function ClearRecords({ api, onCleared }: { api: Api; onCleared(): void }
         <h2 id="records-clear-title">{reportText.clear}</h2>
         <p id="records-clear-desc">{reportText.clearConfirm}</p>
         <div className="modal-actions">
-          <button ref={cancelRef} type="button" className="modal-cancel" data-testid="records-clear-cancel" disabled={busy} onClick={() => setAsking(false)}>
+          <button ref={cancelRef} type="button" className="pill-button modal-cancel" data-testid="records-clear-cancel" disabled={busy} onClick={() => setAsking(false)}>
             {reportText.clearNo}
           </button>
-          <button type="button" className="modal-confirm" data-testid="records-clear-confirm" disabled={busy} onClick={clear}>
+          <button type="button" className="pill-button modal-confirm" data-testid="records-clear-confirm" disabled={busy} onClick={clear}>
             {reportText.clearYes}
           </button>
         </div>

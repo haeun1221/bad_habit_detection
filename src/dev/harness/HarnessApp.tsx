@@ -99,16 +99,19 @@ export function HarnessApp() {
   return (
     <main data-testid="harness">
       <h1>{windowTitle.harness}</h1>
-      <div className="harness-row">
-        <div className="harness-pet" style={thresholds.pet.windowDip}>
-          <PetView api={api} fast={query.fast} />
+      {/* 대시보드(1400 DIP 디자인 폭)는 펫 옆에 둔다: 펫·말풍선과 감지 시작 버튼이 스크롤 없이 한 화면에 보이게 */}
+      <div className="harness-layout">
+        <div className="harness-row">
+          <div className="harness-pet" style={thresholds.pet.windowDip}>
+            <PetView api={api} fast={query.fast} />
+          </div>
+          <div>
+            <video ref={videoRef} muted playsInline width={160} height={120} />
+            <HabitStateView states={habitStates} />
+          </div>
         </div>
-        <div>
-          <video ref={videoRef} muted playsInline width={160} height={120} />
-          <HabitStateView states={habitStates} />
-        </div>
+        <DashboardContent api={api} />
       </div>
-      <DashboardContent api={api} />
     </main>
   );
 }

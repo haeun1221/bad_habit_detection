@@ -73,7 +73,7 @@ export const providerStatusText: Record<ProviderStatus, string> = {
 export const dashboardText = {
   statusHeading: '상태',
   /** 기본 화면 상태 줄의 모델 상태 라벨 (뒤에 상태 값이 붙는다) */
-  modelStatusLabel: '모델 상태 : ',
+  modelStatusLabel: '모델 상태 · ',
   /** 상태 바 모델 상태 (로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중) */
   modelStatus: {
     idle: '정지',
@@ -130,6 +130,8 @@ export function formatClock(epochMs: number): string {
 export const reportText = {
   todayHeading: '오늘 현황',
   todayCount: (n: number) => `${n}회`,
+  /** 오늘 현황 제목 오른쪽: 오늘 합계 − 어제 합계 (어제 기록이 없으면 보이지 않음) */
+  vsYesterday: (diff: number) => (diff < 0 ? `어제보다 ${-diff}회 줄었어요` : diff > 0 ? `어제보다 ${diff}회 늘었어요` : '어제와 같아요'),
   /** 지금 감지 모드에서 감지하지 않는 습관 */
   notDetecting: '감지 안 함',
   heading: '리포트',
@@ -171,18 +173,13 @@ export const homeText = {
   /** 제목 아래 설명 (무엇을 감지하는지는 감지 모드 칸 설명 dashboardText.modeDescription) */
   description: ['마리모처럼 천천히, 더 꾸준히 자라나는 AI 습관 케어 펫'],
   /** 기본 화면 → 리포트 화면 */
-  openReport: '리포트 보기',
+  openReport: '리포트 보기 →',
   /** 리포트 화면 → 기본 화면 */
   backHome: '← 기본 화면',
   /** 리포트 화면 제목 */
   reportTitle: '리포트와 해결 방법',
-};
-
-/** 대시보드 테마 선택 세그먼트 (SPEC 8.3.1, FR-22, DEC-061, task-08) */
-export const themeText = {
-  label: '화면 테마',
-  dark: '다크',
-  light: '라이트',
+  /** 제목 옆 마리모 그림 대체 글자 */
+  petAlt: '마리모 펫',
 };
 
 /** 판정 상태 이름 (개발 표시: 녹화 도구·하네스) */

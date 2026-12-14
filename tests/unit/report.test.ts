@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { thresholds } from '../../src/config/thresholds';
 import {
+  compareWithYesterday,
   detectTimeByHabit,
   hourlyTimeline,
   MS_PER_HOUR,
@@ -152,5 +153,44 @@ describe('sessionTimeline (세션 5분 단위)', () => {
     const b = session(at(11), at(12), [], []);
     const other = session(at(9, 0, 0, 0, 12), at(10, 0, 0, 0, 12), [], []);
     expect(sessionsOnDay([a, other, b], at(13)).map((s) => s.id)).toEqual([b.id, a.id]);
+  });
+});
+
+describe('compareWithYesterday (오늘 현황 "어제보다", 로컬 날짜)', () => {
+  const now = at(15, 0, 0, 0, 14);
+  const yesterday = (h: number, m = 0) => at(h, m, 0, 0, 13);
+  const today = (h: number, m = 0) => at(h, m, 0, 0, 14);
+
+  it('오늘 3회 − 어제 5회 = −2 (줄었음), 오탐은 빼고, 그저께는 세지 않는다', () => {
+    const sessions = [
+      session(at(10, 0, 0, 0, 12), at(11, 0, 0, 0, 12), [seg(at(10, 0, 0, 0, 12), at(11, 0, 0, 0, 12), ALL)], [ev('chinRest', at(10, 5, 0, 0, 12), 1000)]),
+      session(yesterday(9), yesterday(10), [seg(yesterday(9), yesterday(10), ALL)], [
+        ...[1, 2, 3, 4, 5].map((m) => ev('chinRest', yesterday(9, m), 1000)),
+        ev('lipBiting', yesterday(9, 30), 1000, { falsePositive: true }),
+      ]),
+      session(today(9), today(10), [seg(today(9), today(10), ALL)], [ev('nailBiting', today(9, 1), 1000), ev('chinRest', today(9, 2), 1000), ev('lipBiting', today(9, 3), 1000)]),
+    ];
+    expect(compareWithYesterday(sessions, now)).toEqual({ today: 3, yesterday: 5, diff: -2 });
+  });
+
+  it('어제 감지했지만 0회면 비교한다 (오늘 2회 → +2)', () => {
+    const sessions = [
+      session(yesterday(20), yesterday(21), [seg(yesterday(20), yesterday(21), ['chinRest'])], []),
+      session(today(9), today(10), [seg(today(9), today(10), ALL)], [ev('chinRest', today(9, 1), 1000), ev('chinRest', today(9, 2), 1000)]),
+    ];
+    expect(compareWithYesterday(sessions, now)).toEqual({ today: 2, yesterday: 0, diff: 2 });
+  });
+
+  it('자정을 넘긴 세션: 어제 구간이 있으면 어제 기록이 있다, 같으면 diff 0', () => {
+    const sessions = [
+      session(yesterday(23, 30), today(0, 30), [seg(yesterday(23, 30), today(0, 30), ALL)], [ev('chinRest', yesterday(23, 40), 1000), ev('chinRest', today(0, 10), 1000)]),
+    ];
+    expect(compareWithYesterday(sessions, now)).toEqual({ today: 1, yesterday: 1, diff: 0 });
+  });
+
+  it('어제 기록(감지 구간·이벤트)이 없으면 null', () => {
+    const sessions = [session(today(9), today(10), [seg(today(9), today(10), ALL)], [ev('chinRest', today(9, 1), 1000)])];
+    expect(compareWithYesterday(sessions, now)).toBeNull();
+    expect(compareWithYesterday([], now)).toBeNull();
   });
 });

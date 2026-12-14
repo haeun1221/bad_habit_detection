@@ -11,6 +11,9 @@
 // 검수 반영: 상태 줄 한 줄 = [감지 시작/정지] → "모델 상태 : 값"(틀 없는 글자). fps는 사용자에게 보이지 않음(data-fps 속성만 유지). 세 요소 높이(--space-control)·글자·굵기(--weight-status) 같음.
 //   개발 모드 스위치는 상태 줄에서 빠져 테마 세그먼트 아래(DashboardContent)에 알약 토글 버튼 모양으로 놓인다(DevModeSwitch export).
 //   감지 모드 칸 제목 아래 설명(dashboardText.modeDescription).
+// 마리모 톤 목업: 시작·정지는 52px 알약, 모델 상태는 "● 모델 상태 · 값" 알약(점 data-status-dot=idle|running|error).
+//   감지 모드는 카드 + 라디오형 알약 칩 2개, 선택 습관도 알약 칩. 진짜 radio·checkbox를 칩 전체 위에 투명하게 겹친다
+//   (클릭·키보드·e2e .check() 그대로). 개발 모드 알약은 켜지면 포인트 색 점·테두리.
 import { useEffect, useRef, useState } from 'react';
 import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
@@ -22,6 +25,12 @@ import { useDevMode } from '../useDevMode';
 
 const FPS_DIGITS = 1;
 const t = dashboardText;
+
+/** 모델 상태 알약 점 색 종류: 감지 중 = 포인트, 오류 = 빨강, 그 밖(정지·로딩·준비됨) = 회색 */
+export function modelStatusDot(s: SessionStatePayload): 'idle' | 'running' | 'error' {
+  if (s.state === 'error' || s.providerStatus === 'error') return 'error';
+  return s.state === 'running' ? 'running' : 'idle';
+}
 
 /** 상태 바 모델 상태 문구 (로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중) */
 export function modelStatusLabel(s: SessionStatePayload): string {
@@ -145,19 +154,22 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
       data-recorder-stopped={String(recorder.stoppedSession)}
     >
       {active ? (
-        <button type="button" className="session-button stop" data-testid="session-stop" disabled={busy} onClick={onStop}>
+        <button type="button" className="pill-button session-button stop" data-testid="session-stop" disabled={busy} onClick={onStop}>
           {t.stop}
         </button>
       ) : (
-        <button type="button" className="session-button start" data-testid="session-start" disabled={busy || !startable} onClick={onStart}>
+        <button type="button" className="pill-button primary session-button start" data-testid="session-start" disabled={busy || !startable} onClick={onStart}>
           {t.start}
         </button>
       )}
-      <span className="status-model" data-testid="model-status">
-        <span className="status-model-label">{t.modelStatusLabel}</span>
-        <span className="status-model-value">{modelStatusLabel(state)}</span>
+      <span className="status-model" data-testid="model-status" data-status-dot={modelStatusDot(state)}>
+        <span className="status-dot" aria-hidden="true" />
+        <span className="status-model-text">
+          <span className="status-model-label">{t.modelStatusLabel}</span>
+          <span className="status-model-value">{modelStatusLabel(state)}</span>
+        </span>
       </span>
-      <span className="status-hint">{t.cameraHint}</span>
+      <p className="status-hint">{t.cameraHint}</p>
       <p className="recorder-notice" data-testid="recorder-stopped" role="status" hidden={!recorder.stoppedSession}>
         {recorder.stoppedSession ? t.recorderStoppedSession : ''}
       </p>
@@ -175,11 +187,11 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
 export function ModeCell({ ctl }: { ctl: SessionControlsState }) {
   const { settings, active, selectedMode, selected, noneSelected, update, toggleHabit } = ctl;
   return (
-    <section className="cell mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
-      <h2 className="cell-label">{t.modeHeading}</h2>
-      <p className="cell-description">{t.modeDescription}</p>
+    <section className="card mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
+      <h2 className="card-title">{t.modeHeading}</h2>
+      <p className="card-description">{t.modeDescription}</p>
       <div className="mode-options" role="radiogroup" aria-label={t.modeHeading}>
-        <label>
+        <label className={`chip${settings?.detectionMode === 'all' ? ' selected' : ''}`}>
           <input
             type="radio"
             name="detection-mode"
@@ -188,9 +200,10 @@ export function ModeCell({ ctl }: { ctl: SessionControlsState }) {
             disabled={!settings}
             onChange={() => update({ detectionMode: 'all' })}
           />
+          <span className="chip-radio" aria-hidden="true" />
           {t.modeAll}
         </label>
-        <label>
+        <label className={`chip${selectedMode ? ' selected' : ''}`}>
           <input
             type="radio"
             name="detection-mode"
@@ -200,6 +213,7 @@ export function ModeCell({ ctl }: { ctl: SessionControlsState }) {
             disabled={!settings || (active && selected.length === 0)}
             onChange={() => update({ detectionMode: 'selected' })}
           />
+          <span className="chip-radio" aria-hidden="true" />
           {t.modeSelected}
         </label>
       </div>
@@ -208,7 +222,7 @@ export function ModeCell({ ctl }: { ctl: SessionControlsState }) {
           {HABITS.map((habit) => {
             const checked = selected.includes(habit);
             return (
-              <label key={habit} className={`chip${checked ? ' selected' : ''}`}>
+              <label key={habit} className={`chip small${checked ? ' selected' : ''}`}>
                 <input
                   type="checkbox"
                   data-testid={`habit-check-${habit}`}
@@ -216,6 +230,7 @@ export function ModeCell({ ctl }: { ctl: SessionControlsState }) {
                   disabled={active && checked && selected.length === 1}
                   onChange={(e) => toggleHabit(habit, e.target.checked)}
                 />
+                <span className="chip-check" aria-hidden="true" />
                 {habitName[habit]}
               </label>
             );

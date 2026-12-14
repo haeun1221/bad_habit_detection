@@ -10,11 +10,11 @@ export function AdvicePanel({ range, data }: { range: ReportRange; data: ReportD
   const items = data ? buildAdvice(data.sessions, range, data.now) : [];
   const state = data === null ? 'loading' : items.length === 0 ? 'empty' : 'ready';
   return (
-    <section className="advice" data-testid="advice" data-range={range} data-state={state} data-count={items.length} aria-label={adviceText.heading}>
-      <h2>{adviceText.heading}</h2>
+    <section className="card advice" data-testid="advice" data-range={range} data-state={state} data-count={items.length} aria-label={adviceText.heading}>
+      <h2 className="card-title">{adviceText.heading}</h2>
       {state === 'empty' && <p className="advice-empty">{adviceText.noHabits}</p>}
       {items.map((item) => (
-        <article key={item.habit} className="advice-item" data-testid={`advice-${item.habit}`} data-personalized={item.personalized}>
+        <article key={item.habit} className="cell advice-item" data-testid={`advice-${item.habit}`} data-personalized={item.personalized}>
           <h3>
             <span className="habit-mark" aria-hidden="true">
               {adviceText.habitMark}

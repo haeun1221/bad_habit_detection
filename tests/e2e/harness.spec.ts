@@ -4,7 +4,7 @@
 // task-07: 리포트 아래 해결 방법 제안 영역과 면책 문구.
 import { expect, test } from '@playwright/test';
 import { adviceText, disclaimer, homeText, reportText } from '../../src/content/advice';
-import { themeTokens } from '../../src/windows/dashboard/theme';
+import { tokens } from '../../src/windows/dashboard/theme';
 
 test('하네스 페이지가 data-session-state="idle"을 표시한다 (?dev=1은 개발 실행 + 개발 모드 켬으로 시작)', async ({ page }) => {
   await page.goto('/dev/harness/index.html?mock=none&fast=1&dev=1');
@@ -457,41 +457,19 @@ function rgb(hex: string): string {
   return `rgb(${n(0)}, ${n(1)}, ${n(2)})`;
 }
 
-test('테마 (task-08): 시스템 칸 없음, 미선택이면 OS(다크 → 라이트)를 따라 칸 선택 → 고르면 고정, 루트 배경 = 토큰 bg', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
+test('톤 (task-08 검수 반영, 마리모 톤): 테마 선택 없음, OS 다크/라이트와 상관없이 루트 배경 = 목업 #121613, 카드·포인트 색', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const root = page.getByTestId('dashboard-root');
-  const control = page.getByTestId('theme-control');
-  const dark = page.getByTestId('theme-option-dark');
-  const light = page.getByTestId('theme-option-light');
-  await expect(control.getByRole('radio')).toHaveCount(2);
-  await expect(page.getByTestId('theme-option-system')).toHaveCount(0);
-  // 미선택(system): OS 다크 → 다크 칸 선택
-  await expect(root).toHaveAttribute('data-theme-pref', 'system');
-  await expect(root).toHaveAttribute('data-theme', 'dark');
-  await expect(dark).toHaveAttribute('aria-checked', 'true');
-  await expect(light).toHaveAttribute('aria-checked', 'false');
-  // 미선택이면 OS 모드 변경을 따라간다
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(root).toHaveAttribute('data-theme', 'light');
-  await expect(light).toHaveAttribute('aria-checked', 'true');
-  await expect(dark).toHaveAttribute('aria-checked', 'false');
-  await expect(root).toHaveAttribute('data-theme-pref', 'system');
-  // 고르면 고정: OS가 라이트여도 다크
-  await dark.click();
-  await expect(root).toHaveAttribute('data-theme-pref', 'dark');
-  await expect(control).toHaveAttribute('data-theme-pref', 'dark');
-  await expect(root).toHaveAttribute('data-theme', 'dark');
-  await expect(dark).toHaveAttribute('aria-checked', 'true');
-  await expect(root).toHaveCSS('background-color', rgb(themeTokens.dark.bg));
+  await expect(root).toHaveCSS('background-color', rgb(tokens.bg));
+  await expect(page.getByTestId('theme-control')).toHaveCount(0);
+  await expect(root).not.toHaveAttribute('data-theme', /.*/);
+  await expect(page.getByTestId('detection-mode')).toHaveCSS('background-color', rgb(tokens.surface));
+  await expect(page.getByTestId('detection-mode')).toHaveCSS('border-top-left-radius', '28px');
+  await expect(page.getByTestId('session-start')).toHaveCSS('background-color', rgb(tokens.accent));
+  await expect(page.getByTestId('model-status')).toHaveAttribute('data-status-dot', 'idle');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await light.click();
-  await expect(root).toHaveAttribute('data-theme-pref', 'light');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(root).toHaveAttribute('data-theme', 'light');
-  await expect(light).toHaveAttribute('aria-checked', 'true');
-  await expect(root).toHaveCSS('background-color', rgb(themeTokens.light.bg));
+  await expect(root).toHaveCSS('background-color', rgb(tokens.bg));
 });
 
 test('reduced motion (task-08): reduce → data-motion="reduce"·--motion-segment 0ms·thumb 0s → no-preference → full·0.35s', async ({ page }) => {
@@ -535,7 +513,7 @@ test('기록 삭제 모달·토스트 (task-08 B2·B3): Esc → 닫힘·안 지�
   await expect(toast).toHaveCount(0);
 });
 
-test('글꼴 (task-08): 앱 안의 Pretendard 400·500·600·700·800이 로드되고 외부 글꼴 요청이 없다', async ({ page }) => {
+test('글꼴 (task-08 검수 반영): 앱 안의 Noto Sans KR 400·500·700·900(한글·라틴 파일 둘 다)이 로드되고 외부 글꼴 요청이 없다', async ({ page }) => {
   const external: string[] = [];
   page.on('request', (req) => {
     const u = new URL(req.url());
@@ -543,15 +521,16 @@ test('글꼴 (task-08): 앱 안의 Pretendard 400·500·600·700·800이 로드�
   });
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   await expect(page.getByTestId('dashboard-root')).toBeVisible();
+  await expect(page.getByTestId('dashboard-root')).toHaveCSS('font-family', /^"Noto Sans KR"/);
   const loaded = await page.evaluate(async () => {
-    await Promise.all(['400', '500', '600', '700', '800'].map((w) => document.fonts.load(`${w} 16px Pretendard`, '가')));
-    // check()는 맞는 FontFace가 없어도 true라서, 실제로 로드된 Pretendard FontFace의 굵기를 본다
+    await Promise.all(['400', '500', '700', '900'].map((w) => document.fonts.load(`${w} 16px "Noto Sans KR"`, '가A')));
+    // check()는 맞는 FontFace가 없어도 true라서, 실제로 로드된 FontFace를 본다 (굵기마다 korean + latin 2개)
     return [...document.fonts]
-      .filter((f) => f.family.replace(/['"]/g, '') === 'Pretendard' && f.status === 'loaded')
-      .map((f) => f.weight)
+      .filter((f) => f.family.replace(/['"]/g, '') === 'Noto Sans KR' && f.status === 'loaded')
+      .map((f) => `${f.weight}:${f.unicodeRange === 'U+0-10FFFF' ? 'korean' : 'latin'}`)
       .sort();
   });
-  expect(loaded).toEqual(['400', '500', '600', '700', '800']);
+  expect(loaded).toEqual(['400:korean', '400:latin', '500:korean', '500:latin', '700:korean', '700:latin', '900:korean', '900:latin']);
   expect(external).toEqual([]);
 });
 
@@ -559,14 +538,14 @@ test('두 화면: 기본 화면은 상태·감지 모드·오늘 현황만 → �
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const root = page.getByTestId('dashboard-root');
   await expect(root).toHaveAttribute('data-dashboard-view', 'home');
-  // 기본 화면: 제목, 상태·시작 버튼, 감지 모드, 오늘 현황, 테마, 리포트 보기
+  // 기본 화면: 제목, 상태·시작 버튼, 감지 모드, 오늘 현황, 리포트 보기 (테마 선택 없음)
   await expect(page.getByRole('heading', { name: `${homeText.titleLead} ${homeText.titleAccent}`, exact: true })).toBeVisible();
   await expect(page.getByTestId('status-bar')).toBeVisible();
   await expect(page.getByTestId('session-start')).toBeVisible();
   await expect(page.getByTestId('detection-mode')).toBeVisible();
   await expect(page.getByTestId('today')).toBeVisible();
   await expect(page.getByTestId('today-chinRest')).toBeVisible();
-  await expect(page.getByTestId('theme-control')).toBeVisible();
+  await expect(page.getByTestId('theme-control')).toHaveCount(0);
   // 두 열: 상태(왼쪽)와 감지 모드(오른쪽)가 가로로 나란히
   const statusBox = (await page.getByTestId('status-bar').boundingBox())!;
   const modeBox = (await page.getByTestId('detection-mode').boundingBox())!;
@@ -580,7 +559,6 @@ test('두 화면: 기본 화면은 상태·감지 모드·오늘 현황만 → �
   await expect(page.getByTestId('advice')).toBeVisible();
   await expect(page.getByTestId('disclaimer')).toBeVisible();
   await expect(page.getByTestId('records-clear')).toBeVisible();
-  await expect(page.getByTestId('theme-control')).toBeVisible();
   await expect(page.getByTestId('back-home')).toBeFocused();
   for (const id of ['status-bar', 'detection-mode', 'today', 'open-report']) await expect(page.getByTestId(id)).toHaveCount(0);
   // 돌아가기

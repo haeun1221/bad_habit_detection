@@ -4,12 +4,11 @@ import type { BrowserWindowConstructorOptions, Rectangle } from 'electron';
 import { thresholds } from '../../src/config/thresholds';
 import { windowTitle } from '../../src/content/advice';
 import { DEV_ARG, PLACEMENT_ARG } from '../../src/shared/ipc';
+import { dashboardWindowSize, tokens } from '../../src/windows/dashboard/theme';
 import type { PetPlacement } from '../../src/shared/types';
 
 /** 펫 기본 위치: 주 디스플레이 workArea 오른쪽 아래에서 떨어지는 거리 (SPEC 8.2) */
 export const PET_EDGE_MARGIN_DIP = 16;
-/** 대시보드 기본 크기 (SPEC 8.3) */
-export const DASHBOARD_SIZE_DIP = { width: 960, height: 720 } as const;
 /** 녹화 도구 창 크기 (개발 모드 전용) */
 export const RECORDER_SIZE_DIP = { width: 1040, height: 820 } as const;
 
@@ -59,10 +58,19 @@ export function petWindowOptions(
   };
 }
 
-export function dashboardWindowOptions(preload: string, devBuild: boolean): BrowserWindowConstructorOptions {
+/**
+ * 대시보드 창 (SPEC 8.3). 내용 크기는 디자인 1400:960 비율로 workArea의 약 85% 안에 맞추고(theme.ts dashboardWindowSize),
+ * 최소 크기는 디자인 × 0.5. 화면은 창 크기에 맞춰 통째로 줄거나 커진다(DashboardContent fit).
+ */
+export function dashboardWindowOptions(preload: string, devBuild: boolean, workArea: Pick<Rectangle, 'width' | 'height'>): BrowserWindowConstructorOptions {
+  const size = dashboardWindowSize(workArea);
   return {
-    width: DASHBOARD_SIZE_DIP.width,
-    height: DASHBOARD_SIZE_DIP.height,
+    width: size.width,
+    height: size.height,
+    minWidth: size.minWidth,
+    minHeight: size.minHeight,
+    useContentSize: true,
+    backgroundColor: tokens.bg,
     title: windowTitle.dashboard,
     webPreferences: secureWebPreferences(preload, devBuild),
   };

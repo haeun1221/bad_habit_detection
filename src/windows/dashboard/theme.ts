@@ -1,211 +1,271 @@
-// 대시보드 테마 토큰·모션 값 (SPEC 8.3.1, FR-22, NFR-22, DEC-061, DEC-062, task-08).
-// 대시보드의 색과 모션 시간은 이 파일에만 둔다(판정·동작값이 아니므로 thresholds.ts가 아님, SPEC 5장 예외).
-// DOM·React를 import하지 않는 데이터와 순수 함수다(unit 테스트, 메인 프로세스에서도 읽을 수 있게).
-// 다크는 참고 키트 실측값(docs/design/dashboard-reference.md "실측값" 절) 그대로, 라이트는 키트의 연두 #CCF074·ink #15210A를
-// 중심으로 만든 밝은 버전(연두는 면으로만, 글자 강조는 진한 올리브).
-import type { Habit, ThemePreference } from '../../shared/types';
-
-export type ThemeName = 'dark' | 'light';
+// 대시보드 디자인 토큰·크기·모션 값 (SPEC 8.3.1, NFR-22, DEC-062, task-08 검수 반영: 마리모 톤 목업).
+// 기준 목업: docs/design/marimo-tone/Dashboard.dc.html (아트보드 1400×960 DIP). 다크/라이트 테마는 없애고 이 한 톤만 쓴다.
+// 대시보드의 색·간격·크기·모션 시간은 이 파일에만 둔다(판정·동작값이 아니므로 thresholds.ts가 아님, SPEC 5장 예외).
+// DOM·React를 import하지 않는 데이터와 순수 함수다(unit 테스트, 메인 프로세스 창 크기 계산에서도 읽는다).
+import type { Habit } from '../../shared/types';
 
 export interface ThemeTokens {
   /** 페이지 배경 */
   bg: string;
-  /** 카드 */
-  surface: string;
-  /** 기본 화면 칸(Cell) 배경 (Figma Cover color/card). 칸에는 테두리가 없다 */
-  card: string;
-  /** 카드 안 요소(표 머리, 세그먼트 트랙, 칩, 세션 칩, 모달 카드) */
-  surface2: string;
-  /** 카드 테두리(2.5px), 모달 카드 테두리, 차트 축 (카드 안 요소에는 테두리를 쓰지 않는다) */
-  border: string;
   /** 본문·제목 */
   text: string;
-  /** 보조 문구, 축 글자 (카드·배경 위) */
-  textMuted: string;
-  /** surface2 위 보조 글자(비선택 세그먼트 라벨, 표 머리, 오늘 현황 이름). 다크의 실측 sub(#A1A1AA)는 surface2 위 4.4라 조금 밝힌다 */
-  textMuted2: string;
-  /** 연두 면(선택 세그먼트, 칩 채움, running 알약, 시작 버튼). 글자색으로 쓰지 않는다 */
+  /** 카드(감지 모드, 오늘 현황, 리포트, 해결 방법, 모달) 면 / 테두리 */
+  surface: string;
+  border: string;
+  /** 카드 안 칸(오늘 현황 칸, 표 머리, 차트 칸, 해결 방법 항목) 면 / 테두리 */
+  cell: string;
+  cellBorder: string;
+  /** 알약(개발 모드, 모델 상태, 보조 버튼, 세그먼트 트랙, 토스트) 면 / 테두리 */
+  pill: string;
+  pillBorder: string;
+  /** 포인트 연두: 시작·리포트 보기 버튼 면, 제목 둘째 줄, 오늘 횟수, 라디오 점, 실행 중 점 */
   accent: string;
-  /** accent 면 위 글자 */
+  /** 포인트 위 글자 */
   onAccent: string;
-  /** 글자 강조(오늘 현황 숫자 등) */
-  accentText: string;
-  /** 선택 상태 테두리, 포커스 링 */
-  accentBorder: string;
-  /** 정지·삭제 확인 버튼 면 */
+  /** 링크 hover (목업 a:hover) */
+  accentHover: string;
+  /** 보조 글자: 안내·카드 설명 (#A3ADA2) */
+  textMuted: string;
+  /** 더 옅은 보조 글자: 작은 힌트, "어제보다", 축 글자 (#8E988D) */
+  textSubtle: string;
+  /** 알약·비선택 칩 글자 (#C9D2C6) */
+  textSoft: string;
+  /** 큰 설명 글자 (#D6DED3) */
+  textDescription: string;
+  /** 개발 모드 알약 글자 (#DDE5DA) */
+  textPill: string;
+  /** 태그 면 / 테두리 / 글자 (선택 칩 면도 같은 색) */
+  tag: string;
+  tagBorder: string;
+  tagText: string;
+  /** 선택 칩 테두리 */
+  chipSelectedBorder: string;
+  /** 비선택 라디오 테두리 (목업 #5F695E는 카드 위 2.9:1이라 3:1이 되게 조금 밝힘) */
+  radioOff: string;
+  /** 모델 상태 점: 정지·로딩 */
+  statusIdle: string;
+  /** 정지 버튼 테두리·글자, 오류 점, 삭제 확인 버튼 면 */
   danger: string;
   /** danger 면 위 글자 */
   onDanger: string;
-  /** "기록 전체 삭제" 같은 글자 버튼, 경고 글자 */
-  dangerText: string;
-  /** 얼굴 미인식·녹화 안내 바탕 / 글자 */
+  /** 경고(얼굴 미인식·녹화 안내) 면 / 글자 */
   warnBg: string;
   warnText: string;
+  /** 마리모 뒤 원형 후광 / 발밑 그림자 */
+  halo: string;
+  shadow: string;
   /** 모달 딤 */
   overlay: string;
-  /** 차트 격자선 */
+  /** 차트 격자·축 선 / 축 글자 */
   chartGrid: string;
-  /** 습관 색(차트 막대, 점) */
+  chartTick: string;
+  /** 습관 색(점, 차트 막대) */
   habit: Record<Habit, string>;
 }
 
-/** 유일한 색 정의 (SPEC 8.3.1 토큰 표) */
-export const themeTokens: Record<ThemeName, ThemeTokens> = {
-  dark: {
-    bg: '#111113',
-    surface: '#232327',
-    card: '#1C1C1F',
-    surface2: '#3A3A42',
-    border: '#4C4C55',
-    text: '#FAFAFA',
-    textMuted: '#A1A1AA',
-    textMuted2: '#A8A8B0',
-    accent: '#CCF074',
-    onAccent: '#15210A',
-    accentText: '#CCF074',
-    accentBorder: '#CCF074',
-    danger: '#FF6B5A',
-    onDanger: '#111113',
-    dangerText: '#FF8A7A',
-    warnBg: '#3A3016',
-    warnText: '#F5D48A',
-    overlay: 'rgba(0, 0, 0, 0.55)',
-    chartGrid: '#4C4C55',
-    // 연두(#CCF074, 색상각 약 78°)와 어울리게 초록 쪽에서 파랑·보라로 이어지는 민트(158°)·하늘(209°)·라일락(259°).
-    // 연두는 선택·활성 표시라 습관 색으로 쓰지 않는다. 세 색은 색상각이 45° 넘게 떨어지고 밝기도 다르다(민트 > 라일락 > 하늘)
-    habit: { chinRest: '#86E5C2', nailBiting: '#4A9BE6', lipBiting: '#C3A8FF' },
-  },
-  light: {
-    bg: '#F4F6EC',
-    surface: '#FFFFFF',
-    card: '#FFFFFF',
-    surface2: '#EDF1E0',
-    border: '#DDE2CF',
-    text: '#15210A',
-    textMuted: '#5B6150',
-    textMuted2: '#5B6150',
-    accent: '#CCF074',
-    onAccent: '#15210A',
-    accentText: '#4A6A12',
-    accentBorder: '#4A6A12',
-    danger: '#B3412F',
-    onDanger: '#FFFFFF',
-    dangerText: '#B3412F',
-    warnBg: '#FBF0D2',
-    warnText: '#6E4A00',
-    overlay: 'rgba(21, 33, 10, 0.55)',
-    chartGrid: '#D3D9C2',
-    // 다크와 같은 색상 계열을 흰 카드 위 3:1 이상이 되게 어둡게
-    habit: { chinRest: '#1A7F60', nailBiting: '#2563B0', lipBiting: '#A06CE0' },
-  },
+/** 유일한 색 정의 (목업 인라인 style 값) */
+export const tokens: ThemeTokens = {
+  bg: '#121613',
+  text: '#EEF2EC',
+  surface: '#1A201B',
+  border: '#263027',
+  cell: '#222A22',
+  cellBorder: '#2E392E',
+  pill: '#1C231D',
+  pillBorder: '#2A342B',
+  accent: '#A6D785',
+  onAccent: '#17230F',
+  accentHover: '#C3E6A9',
+  textMuted: '#A3ADA2',
+  textSubtle: '#8E988D',
+  textSoft: '#C9D2C6',
+  textDescription: '#D6DED3',
+  textPill: '#DDE5DA',
+  tag: '#22301F',
+  tagBorder: '#3A5233',
+  tagText: '#BFE3A6',
+  chipSelectedBorder: '#4E6E43',
+  radioOff: '#626C61',
+  statusIdle: '#7E877D',
+  danger: '#F28B82',
+  onDanger: '#17230F',
+  warnBg: '#2B2817',
+  warnText: '#E8C07D',
+  halo: '#1E2A1E',
+  shadow: '#0B0E0B',
+  overlay: 'rgba(5, 7, 5, 0.6)',
+  chartGrid: '#2A342B',
+  chartTick: '#8E988D',
+  habit: { chinRest: '#8FCB7A', nailBiting: '#E8C07D', lipBiting: '#F2A6A6' },
 };
 
-/** 모양 값 (DIP). 모서리 반지름 등 나머지는 dashboard.css. 차트 막대는 SVG 속성이라 여기서 Recharts에 넘긴다 */
-export const dashboardShape = {
-  /** 차트 막대 위쪽 모서리 반지름 (키트 실측 4) */
-  barRadiusDip: 4,
-  /** 토스트: 화면 아래에서 떨어진 거리 */
-  toastBottomDip: 24,
-} as const;
-
-/**
- * 간격 값 (DIP). 키트 실측(카드 안 패딩 24, 요소 간격 24, 세그먼트 트랙 안쪽 3·thumb 28, 모달 14~16,
- * 페이지 80·카드 사이 64는 문서 페이지 기준이라 960 DIP 창에 맞게 축소)을 4의 배수 단위로 정리했다.
- * themeStyle이 `--space-<kebab>` CSS 변수로 내보내고 dashboard.css는 이 변수만 쓴다.
- */
-export const dashboardSpacing = {
-  /** 페이지(창) 안쪽 여백 */
-  page: 32,
-  /** 카드 사이 */
-  cardGap: 24,
-  /** 카드 안 패딩 (키트 24) */
-  cardPad: 24,
-  /** 카드 안 큰 덩어리 사이(표 → 차트 → 세션 목록) (키트 요소 간격 24) */
-  section: 24,
-  /** 카드 제목 → 내용 */
-  heading: 16,
-  /** 같은 종류 항목 사이(오늘 현황 칸, 해결 방법 항목, 상태 줄) */
-  item: 12,
-  /** 작은 항목 사이(칩, 세션 목록, 버튼 묶음), 소제목 → 목록 */
-  tight: 8,
-  /** 이름 ↔ 숫자 같은 아주 가까운 줄 */
-  micro: 4,
-  /** 칸 안쪽 패딩(오늘 현황 칸, 해결 방법 항목, 표 칸 가로) */
-  inset: 16,
-  /** 세그먼트 트랙 안쪽 (키트 3, 트랙 34 = thumb 28 + 3×2) */
-  segmentPad: 3,
-  /** 세그먼트 thumb·칸 높이 (키트 28) */
-  segmentItem: 28,
-  /** 버튼 높이 (모서리 8에 맞춘 일반 버튼) */
-  control: 32,
-  /** 버튼 가로 패딩 */
-  controlPadX: 16,
-  /** 작은 알약(칩, 세션 목록, 상태 알약) 높이 */
-  pill: 28,
-  /** 작은 알약 가로 패딩 */
-  pillPadX: 12,
-  /** 모달 카드 안 패딩·요소 간격 (키트 14~16) */
-  modal: 16,
-  // ---- 기본 화면 (Figma Cover 실측 × 약 0.5, docs/design/dashboard-reference.md "Cover 레이아웃 실측") ----
-  /** 페이지 왼쪽 패딩 (Cover 120) */
-  homePadLeft: 60,
-  /** 페이지 오른쪽 패딩 (Cover 100) */
-  homePadRight: 50,
-  /** 두 열 사이 (Cover 80) */
-  homeColumnGap: 40,
-  /** 왼쪽 열 요소 사이 (Cover 28) */
-  homeCopyGap: 14,
-  /** 왼쪽 열이 이보다 좁아지면 두 열이 세로로 쌓인다 */
-  homeCopyMin: 240,
-  /** 오른쪽 칸 그리드가 이보다 좁아지면 두 열이 세로로 쌓인다 */
-  homeGridMin: 320,
-  /** 연두 태그 패딩 상하 / 좌우 (Cover 8 / 18 비율, 글자 12에 맞춤) */
-  tagPadY: 5,
-  tagPadX: 11,
-  /** 칸 사이 (Cover 14 × 0.5 → 4 단위) */
-  cellGap: 8,
-  /** 칸 안 세로 간격 (Cover 10) */
-  cellInner: 10,
-  /** 칸 안쪽 패딩 */
-  cellPad: 16,
-  /** 칸 라벨 안 간격 (Cover 6) */
-  labelGap: 6,
-  // ---- 개발 모드 알약 토글 (높이 = 테마 세그먼트 트랙 segmentItem + segmentPad×2, 모서리 999).
-  //      색: 꺼짐 surface2 면 + text 글자, 켜짐 accent 면 + onAccent 글자 + 앞에 작은 점 ----
-  /** 알약 좌우 패딩 */
-  devPillPadX: 14,
-  /** 켜짐 점 지름 */
-  devPillDot: 6,
-  /** 점 ↔ 글자 */
-  devPillDotGap: 6,
-} as const;
-
-/**
- * 기본 화면에서 창 폭을 따라 비율대로 줄어드는 값. 앱 창 기준 폭(960 DIP)에서 최대값이고,
- * 좁아지면 같은 비율(vw)로 줄다가 minScale에서 멈춘다. themeStyle이 `--fluid-<kebab>`으로 내보낸다.
- */
-export const dashboardHome = {
-  /** 앱 대시보드 창 기준 폭 (DIP) */
-  designWidthDip: 960,
-  /** 가장 작게 줄었을 때 비율 */
+/** 목업 아트보드 크기 (DIP). 창이 다르면 이 크기로 그린 뒤 같은 비율로 통째로 줄이거나 키운다 */
+export const dashboardDesign = {
+  widthDip: 1400,
+  heightDip: 960,
+  /** 대시보드 창 기본 크기: 화면 작업 영역의 이 비율 안에 1400:960으로 맞춘다 */
+  workAreaRatio: 0.85,
+  /** 대시보드 창 최소 크기 = 디자인 크기 × 이 비율 */
   minScale: 0.5,
-  /** 큰 제목 글자 크기 (Cover 92 × 0.5, 굵기 800) */
-  titleSizeDip: 46,
-  /** 큰 제목 행간 (Cover 118%) */
-  titleLineHeight: 1.18,
-  /** 창 폭을 따라 줄어드는 dashboardSpacing 키 */
-  fluidSpacing: ['homePadLeft', 'homePadRight', 'homeColumnGap'] as const,
 } as const;
 
-const PERCENT = 100;
-const VW_DIGITS = 4;
-/** 창 폭을 따라 줄어드는 길이: clamp(최소, vw, 최대) */
-export function fluidDip(value: number, home: typeof dashboardHome = dashboardHome): string {
-  const vw = Number(((value / home.designWidthDip) * PERCENT).toFixed(VW_DIGITS));
-  return `clamp(${value * home.minScale}px, ${vw}vw, ${value}px)`;
+/** 창 안쪽 크기 → 디자인(1400×960)을 통째로 맞출 배율 */
+export function fitScale(viewportWidth: number, viewportHeight: number, design: typeof dashboardDesign = dashboardDesign): number {
+  const s = Math.min(viewportWidth / design.widthDip, viewportHeight / design.heightDip);
+  return s > 0 && Number.isFinite(s) ? s : 1;
 }
 
-/** 모션 값 (SPEC 8.3.1 모션 표, B1~B3만. ms, 거리는 DIP) */
+/** 대시보드 창 기본 내용 크기(DIP): 작업 영역 × workAreaRatio 안에 1400:960 비율로 가장 크게. 최소 크기도 함께 */
+export function dashboardWindowSize(workArea: { width: number; height: number }, design: typeof dashboardDesign = dashboardDesign) {
+  const s = Math.min((workArea.width * design.workAreaRatio) / design.widthDip, (workArea.height * design.workAreaRatio) / design.heightDip);
+  const min = { width: Math.round(design.widthDip * design.minScale), height: Math.round(design.heightDip * design.minScale) };
+  return {
+    width: Math.max(min.width, Math.round(design.widthDip * s)),
+    height: Math.max(min.height, Math.round(design.heightDip * s)),
+    minWidth: min.width,
+    minHeight: min.height,
+  };
+}
+
+/** 간격 (DIP, 목업 값). themeStyle이 `--space-<kebab>`으로 내보낸다 */
+export const dashboardSpacing = {
+  /** 페이지 안쪽 여백 위아래 / 좌우, 위 줄 → 본문 */
+  pageY: 48,
+  pageX: 56,
+  pageGap: 24,
+  /** 위 줄 알약 사이 */
+  topbarGap: 12,
+  /** 두 열 사이, 열 안 요소 사이 */
+  columnGap: 40,
+  columnStack: 22,
+  /** 제목 줄(글자 묶음 ↔ 마리모), 태그 ↔ 제목 */
+  heroGap: 24,
+  heroTextGap: 18,
+  /** 태그 안쪽 (위아래 / 오른쪽 / 왼쪽), 아이콘 ↔ 글자 */
+  tagPadY: 6,
+  tagPadRight: 14,
+  tagPadLeft: 10,
+  tagGap: 6,
+  /** 시작 버튼 ↔ 모델 상태 알약 */
+  actionGap: 16,
+  /** 큰 알약(52) 좌우 패딩, 점 ↔ 글자 */
+  buttonPadX: 26,
+  dotGap: 8,
+  /** 작은 알약(개발 모드, 돌아가기) 패딩 */
+  smallPillPadY: 12,
+  smallPillPadX: 20,
+  /** 카드 안쪽 위아래 / 좌우, 감지 모드 카드 요소 사이, 오늘 현황 카드 요소 사이 */
+  cardPadY: 26,
+  cardPadX: 28,
+  modeGap: 14,
+  todayGap: 16,
+  /** 칩 사이, 칩 안쪽 위아래 / 좌우, 라디오 ↔ 글자 */
+  chipGap: 12,
+  chipPadY: 10,
+  chipPadX: 18,
+  chipInner: 10,
+  /** 칸 사이, 칸 안쪽 위아래 / 좌우, 칸 안 요소 사이 */
+  cellGap: 12,
+  cellPadY: 20,
+  cellPadX: 22,
+  cellInner: 10,
+  /** 리포트 보기 버튼 위 여백 */
+  reportButtonTop: 10,
+  /** 리포트 화면: 카드 사이, 카드 안 큰 덩어리 사이, 소제목 → 내용, 표 칸 안쪽 위아래 / 좌우, 세그먼트 트랙 안쪽 */
+  section: 24,
+  heading: 12,
+  tableCellY: 12,
+  tableCellX: 18,
+  segmentPad: 4,
+  /** 차트 칸 안쪽 (칸 너비 402 = 차트 362 + 16×2 + 테두리) */
+  chartPad: 16,
+  /** 경고 안내 안쪽 위아래 / 좌우 */
+  noticePadY: 10,
+  noticePadX: 16,
+  /** 아주 가까운 줄 */
+  micro: 4,
+} as const;
+
+/** 크기·모양 (DIP). themeStyle이 `--size-<kebab>`으로 내보낸다. 차트 크기·막대 모서리는 Recharts에 직접 넘긴다 */
+export const dashboardShape = {
+  cardRadius: 28,
+  cellRadius: 20,
+  /** 표 머리·경고 안내 모서리 */
+  smallRadius: 12,
+  pillRadius: 999,
+  border: 1,
+  /** 큰 알약 버튼 높이(감지 시작, 모델 상태, 리포트 보기) */
+  buttonHeight: 52,
+  /** 모달 버튼, 세그먼트 칸 높이 */
+  controlHeight: 40,
+  /** 왼쪽 열 너비, 두 열 묶음 너비 */
+  leftColumn: 520,
+  columns: 1249,
+  /** 태그 새싹 아이콘 */
+  tagIcon: 16,
+  /** 라디오 바깥 / 안 점 / 테두리 */
+  radio: 16,
+  radioDot: 8,
+  radioBorder: 2,
+  /** 모델 상태 점, 습관 점 */
+  statusDot: 8,
+  habitDot: 10,
+  /** 마리모 영역 너비·높이, 후광 지름·위치, 그림자 크기·위치, 이미지 크기 */
+  markWidth: 190,
+  markHeight: 210,
+  haloSize: 160,
+  haloLeft: 15,
+  haloTop: 20,
+  shadowWidth: 100,
+  shadowHeight: 14,
+  shadowLeft: 45,
+  shadowBottom: 6,
+  imageWidth: 170,
+  imageHeight: 200,
+  /** 세그먼트 칸 최소 너비, 모달 너비 */
+  segmentMin: 96,
+  modalWidth: 480,
+  /** 토스트: 화면 아래에서 떨어진 거리 */
+  toastBottom: 32,
+  /** 차트 막대 위쪽 모서리 */
+  barRadius: 4,
+  /** 리포트 차트: 막대 차트 3개(한 줄), 시간대·세션 차트 (카드 안 칸 너비에 맞춘 고정 크기) */
+  metricChartWidth: 362,
+  metricChartHeight: 200,
+  timelineWidth: 1190,
+  timelineHeight: 220,
+} as const;
+
+/** 글자 크기 (DIP, 목업 값). themeStyle이 `--font-<kebab>`으로 내보낸다 */
+export const dashboardFont = {
+  /** 기본 본문 */
+  body: 16,
+  /** 큰 제목 / 글자 간격 */
+  title: 76,
+  titleTracking: -2,
+  /** 리포트 화면 제목 */
+  pageTitle: 32,
+  /** 제목 아래 설명 */
+  description: 19,
+  /** 큰 알약 버튼·모델 상태 */
+  button: 18,
+  /** 카드 제목 */
+  cardTitle: 18,
+  /** 안내·카드 설명 */
+  hint: 15,
+  /** 작은 힌트·태그 */
+  small: 14,
+  /** 알약·칩·습관 이름 */
+  label: 16,
+  /** 오늘 횟수 */
+  count: 40,
+  /** 리포트 소제목 */
+  subTitle: 16,
+  /** 차트 축 글자 */
+  axis: 13,
+} as const;
+
+/** 모션 값 (SPEC 8.3.1 모션 표, ms, 거리는 DIP) */
 export const dashboardMotion = {
   /** B1 세그먼트 선택 배경(thumb) 이동 */
   segmentMs: 350,
@@ -221,7 +281,7 @@ export const dashboardMotion = {
   /** 기본 화면 ↔ 리포트 화면 전환: 새 화면이 아래에서 올라오며 페이드인 */
   viewMs: 200,
   viewRiseDip: 8,
-  /** 개발 모드 알약 토글 색·점 전환 */
+  /** 버튼·칩·개발 모드 알약 색 전환 */
   switchMs: 200,
 } as const;
 
@@ -231,12 +291,6 @@ export type DashboardMotion = { readonly [K in keyof typeof dashboardMotion]: nu
 export function motionFor(reduced: boolean, motion: DashboardMotion = dashboardMotion): DashboardMotion {
   if (!reduced) return motion;
   return { ...motion, segmentMs: 0, modalMs: 0, toastInMs: 0, toastOutMs: 0, viewMs: 0, switchMs: 0 };
-}
-
-/** 'system'(아직 고르지 않음)이면 OS 다크 여부를 따르고, 고른 값('dark'/'light')이면 그대로 */
-export function resolveTheme(pref: ThemePreference, systemDark: boolean): ThemeName {
-  if (pref === 'system') return systemDark ? 'dark' : 'light';
-  return pref;
 }
 
 const HEX_COLOR = /^#([0-9a-f]{6})$/i;
@@ -278,17 +332,16 @@ const ms = (v: number) => `${v}ms`;
 const dip = (v: number) => `${v}px`;
 
 /**
- * 토큰·모션 → 루트 인라인 style의 CSS 변수. 색은 `--<kebab 이름>`(습관은 `--habit-<kebab>`),
- * 모션 시간은 `--motion-*`(ms, reduce면 모두 0ms), 거리는 `--modal-rise`·`--toast-rise`·`--toast-bottom`,
- * 간격은 `--space-<kebab>`(dashboardSpacing), 기본 화면에서 창 폭을 따라 줄어드는 값은 `--fluid-<kebab>`·`--home-title-*`,
- * 화면 전환은 `--motion-view`·`--view-rise`.
+ * 토큰·크기·모션 → 루트 인라인 style의 CSS 변수. 색은 `--<kebab 이름>`(습관은 `--habit-<kebab>`),
+ * 간격 `--space-*`, 크기·모양 `--size-*`, 글자 크기 `--font-*`, 모션 시간 `--motion-*`(reduce면 모두 0ms),
+ * 거리 `--view-rise`·`--modal-rise`·`--toast-rise`, 디자인 크기 `--design-width`·`--design-height`.
  */
-export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced: boolean): Record<string, string> {
+export function themeStyle(t: ThemeTokens, motion: DashboardMotion, reduced: boolean): Record<string, string> {
   const style: Record<string, string> = {};
-  for (const [name, value] of Object.entries(tokens)) {
+  for (const [name, value] of Object.entries(t)) {
     if (typeof value === 'string') style[`--${kebab(name)}`] = value;
   }
-  for (const [habit, value] of Object.entries(tokens.habit)) style[`--habit-${kebab(habit)}`] = value;
+  for (const [habit, value] of Object.entries(t.habit)) style[`--habit-${kebab(habit)}`] = value;
   const m = motionFor(reduced, motion);
   style['--motion-segment'] = ms(m.segmentMs);
   style['--motion-modal'] = ms(m.modalMs);
@@ -299,28 +352,29 @@ export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced
   style['--view-rise'] = dip(m.viewRiseDip);
   style['--modal-rise'] = dip(m.modalRiseDip);
   style['--toast-rise'] = dip(m.toastRiseDip);
-  style['--toast-bottom'] = dip(dashboardShape.toastBottomDip);
   for (const [name, value] of Object.entries(dashboardSpacing)) style[`--space-${kebab(name)}`] = dip(value);
-  for (const name of dashboardHome.fluidSpacing) style[`--fluid-${kebab(name)}`] = fluidDip(dashboardSpacing[name]);
-  style['--home-title-size'] = fluidDip(dashboardHome.titleSizeDip);
-  style['--home-title-line-height'] = String(dashboardHome.titleLineHeight);
+  for (const [name, value] of Object.entries(dashboardShape)) style[`--size-${kebab(name)}`] = dip(value);
+  for (const [name, value] of Object.entries(dashboardFont)) style[`--font-${kebab(name)}`] = dip(value);
+  style['--design-width'] = dip(dashboardDesign.widthDip);
+  style['--design-height'] = dip(dashboardDesign.heightDip);
   return style;
 }
 
-/** Recharts용 색 props (SVG 속성에는 var()를 쓸 수 없어 토큰 값을 직접 넘긴다, SPEC 8.3.1) */
-export function chartColors(tokens: ThemeTokens) {
+/** Recharts용 색·크기 props (SVG 속성에는 var()를 쓸 수 없어 토큰 값을 직접 넘긴다, SPEC 8.3.1) */
+export function chartColors(t: ThemeTokens) {
   return {
-    grid: tokens.chartGrid,
-    axis: tokens.border,
-    tick: { fill: tokens.textMuted },
+    grid: t.chartGrid,
+    axis: t.chartGrid,
+    tick: { fill: t.chartTick },
+    fontSize: dashboardFont.axis,
     tooltip: {
-      contentStyle: { backgroundColor: tokens.surface2, border: 'none', color: tokens.text },
-      labelStyle: { color: tokens.text },
-      itemStyle: { color: tokens.text },
-      cursor: { fill: tokens.surface2 },
+      contentStyle: { backgroundColor: t.pill, border: `${dashboardShape.border}px solid ${t.pillBorder}`, color: t.text },
+      labelStyle: { color: t.text },
+      itemStyle: { color: t.text },
+      cursor: { fill: t.cell },
     },
-    legendLabel: { color: tokens.text },
+    legendLabel: { color: t.textSoft },
     /** 막대 위쪽 두 모서리만 둥글게 (왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래) */
-    barRadius: [dashboardShape.barRadiusDip, dashboardShape.barRadiusDip, 0, 0] as [number, number, number, number],
+    barRadius: [dashboardShape.barRadius, dashboardShape.barRadius, 0, 0] as [number, number, number, number],
   };
 }

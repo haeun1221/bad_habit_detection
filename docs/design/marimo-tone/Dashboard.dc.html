@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Mo' Steady 대시보드 (마리모 톤)</title>
+<script src="./vendor/open-from-disk.js" data-key="fd057242-1802-408e-aed0-f65f2b34cf13" data-page="Dashboard.dc.html" onerror="if(location.protocol==='file:')document.addEventListener('DOMContentLoaded',function(){document.body.textContent='This page needs the files beside it. Extract the whole .zip file first, then open the page from the extracted folder.'})"></script>
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&amp;display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans KR',system-ui,sans-serif}
+a{color:#A6D785}a:hover{color:#C3E6A9}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1400px; height: 960px; box-sizing: border-box; padding: 48px 56px; background: #121613; color: #EEF2EC; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; justify-content: flex-end; align-items: center; gap: 12px">
+<button style="border: 1px solid #2A342B; padding: 12px 20px; border-radius: 999px; background: #1C231D; color: #DDE5DA; font-size: 16px; font-weight: 500">개발 모드</button>
+</div>
+
+<div style="display: flex; gap: 40px; align-items: stretch; margin: auto; align-self: center; width: 1249px; justify-content: center">
+<div style="width: 520px; flex-shrink: 0; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: flex-end; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="align-self: flex-start; display: flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border-radius: 999px; background: #22301F; border: 1px solid #3A5233; color: #BFE3A6; font-size: 14px; font-weight: 500">
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14 V7" stroke="#A6D785" stroke-width="1.6" stroke-linecap="round" fill="none"></path><path d="M8 8 Q4.5 2.5 2 4 Q3 8.5 8 8 Z M8 7 Q11.5 1.5 14 3 Q13 7.5 8 7 Z" fill="#A6D785"></path></svg>
+기기 안에서만 감지
+</div>
+<h1 style="margin: 0; font-size: 76px; line-height: 1.02; font-weight: 900; letter-spacing: -2px">Mo’<br><span style="color: #A6D785">Steady</span></h1>
+</div>
+<div style="position: relative; width: 190px; height: 210px; flex-shrink: 0; display: flex; justify-content: center; align-items: flex-end">
+<div style="position: absolute; left: 15px; top: 20px; width: 160px; height: 160px; border-radius: 50%; background: #1E2A1E"></div>
+<div style="position: absolute; left: 45px; bottom: 6px; width: 100px; height: 14px; border-radius: 50%; background: #0B0E0B"></div>
+<img src="./assets/ab1e13a77be7c861e71adf8af0ebeb1c.png" alt="마리모 펫" style="position: relative; width: 170px; height: 200px; object-fit: contain">
+</div>
+</div>
+<p style="margin: 0; font-size: 19px; line-height: 1.6; font-weight: 500; color: #D6DED3">마리모처럼 천천히, 더 꾸준히 자라나는 AI 습관 케어 펫</p>
+<div style="display: flex; align-items: center; gap: 16px">
+<button style="box-sizing: border-box; height: 52px; border: 1px solid #A6D785; padding: 0 26px; border-radius: 999px; background: #A6D785; color: #17230F; font-size: 18px; font-weight: 700">감지 시작</button>
+<div style="box-sizing: border-box; height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 26px; border-radius: 999px; background: #1C231D; border: 1px solid #2A342B; font-size: 18px; font-weight: 500; color: #C9D2C6">
+<span style="width: 8px; height: 8px; border-radius: 50%; background: #7E877D"></span>모델 상태 · 정지
+</div>
+</div>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #A3ADA2">감지 시작을 누르면 카메라가 켜지고, 정지하면 꺼져요. 영상은 저장하지 않아요.</p>
+</div>
+
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 22px">
+<div style="background: #1A201B; border: 1px solid #263027; border-radius: 28px; padding: 26px 28px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 18px; font-weight: 700">감지 모드</div>
+<p style="margin: 0; font-size: 15px; color: #A3ADA2">웹캠으로 턱 괴기·손톱·입술 습관을 알아채고 펫이 말풍선으로 살짝 알려 줘요.</p>
+<div style="display: flex; gap: 12px; flex-wrap: wrap">
+<button aria-pressed="true" style="display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px; background: #22301F; border: 1px solid #4E6E43; color: #EEF2EC; font-size: 16px; font-weight: 500">
+<span style="width: 16px; height: 16px; border-radius: 50%; border: 2px solid #A6D785; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #A6D785"></span></span>전체 감지 (3가지 모두)
+</button>
+<button aria-pressed="false" style="display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px; background: transparent; border: 1px solid #2A342B; color: #C9D2C6; font-size: 16px; font-weight: 500">
+<span style="width: 16px; height: 16px; border-radius: 50%; border: 2px solid #5F695E; box-sizing: border-box"></span>선택 감지
+</button>
+</div>
+<p style="margin: 0; font-size: 14px; color: #8E988D">감지 중에 바꾸면 바로 반영돼요.</p>
+</div>
+
+<div style="background: #1A201B; border: 1px solid #263027; border-radius: 28px; padding: 26px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<div style="font-size: 18px; font-weight: 700">오늘 현황</div>
+<div style="font-size: 14px; color: #8E988D">어제보다 2회 줄었어요</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<div style="background: #222A22; border: 1px solid #2E392E; border-radius: 20px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 40px; font-weight: 900; color: #A6D785; line-height: 1.1">9회</div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500"><span style="width: 10px; height: 10px; border-radius: 50%; background: #8FCB7A"></span>턱 괴기</div>
+</div>
+<div style="background: #222A22; border: 1px solid #2E392E; border-radius: 20px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 40px; font-weight: 900; color: #A6D785; line-height: 1.1">2회</div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500"><span style="width: 10px; height: 10px; border-radius: 50%; background: #E8C07D"></span>손톱 물어뜯기</div>
+</div>
+<div style="background: #222A22; border: 1px solid #2E392E; border-radius: 20px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 40px; font-weight: 900; color: #A6D785; line-height: 1.1">3회</div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500"><span style="width: 10px; height: 10px; border-radius: 50%; background: #F2A6A6"></span>입술 깨물기/뜯기</div>
+</div>
+</div>
+</div>
+<div style="display: flex; justify-content: flex-end; margin-top: 10px">
+<button style="box-sizing: border-box; height: 52px; border: 1px solid #A6D785; padding: 0 26px; border-radius: 999px; background: #A6D785; color: #17230F; font-size: 18px; font-weight: 700">리포트 보기 →</button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":960}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

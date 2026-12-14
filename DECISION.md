@@ -615,3 +615,9 @@
 - **Decision**: 세 장을 같은 정사각형으로 잘라 번들하고 겹쳐 둔 채 crossfade + 짧은 모션으로 바꾼다. 우선순위 alert > greet > idle. 클릭 통과는 lesson 003 방식(투명 도형만 hit)을 유지하되 PNG에 맞춘 포즈별 타원 근사로 바꾼다. 기존 SVG 캐릭터(PetSvg.tsx) 삭제.
 - **Consequences**: 타원 근사라 털 가장자리·새싹은 통과된다. 창 크기(120 DIP)는 그대로라 마리모가 예전 캐릭터보다 약간 작아 보인다.
 - **Status**: Accepted (2026-12-14, 사용자 요청)
+
+## DEC-066 대시보드를 사용자 목업 "마리모 톤" 단일 디자인으로 (다크/라이트 제거, Noto Sans KR 번들)
+- **Context**: 사용자가 디자인 도구로 만든 목업(docs/design/marimo-tone/Dashboard.dc.html, 1400×960)을 그대로 적용하고, 다크 모드 기능 없이 이 디자인 하나만, 리포트 화면도 같은 디자인으로 요청했다. 목업 글꼴 Noto Sans KR은 인터넷 로드 대신 앱에 포함하기로 사용자가 결정했다(외부 요청 금지 DEC-035 유지).
+- **Decision**: 테마 선택 UI·라이트 토큰 삭제, 목업 팔레트 하나(theme.ts). 화면은 1400×960 기준으로 그리고 창에 맞춰 zoom = min(w/1400, h/960). 대시보드 창 기본 크기는 작업 영역 85% 안의 1400:960. 습관 색 #8FCB7A/#E8C07D/#F2A6A6. 오늘 현황 "어제보다" 비교(compareWithYesterday, 어제 기록 없으면 숨김). npm @fontsource/noto-sans-kr 5.3.2(OFL)를 devDependency로, 400·500·700·900의 korean·latin woff2만 번들(약 2.2MB). Pretendard는 폴백으로 유지. DEC-061(테마 선택), DEC-064의 테마·습관 색 부분, 카드 안 테두리 없음 규칙을 대체.
+- **Consequences**: settings.theme 필드는 저장 형식 호환 때문에 남지만 쓰지 않는다. 비선택 라디오 테두리만 대비 때문에 #5F695E → #626C61.
+- **Status**: Accepted (2026-12-14, 사용자 요청·글꼴 번들 승인)

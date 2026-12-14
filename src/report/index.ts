@@ -259,3 +259,30 @@ export function buildAdvice(sessions: readonly Session[], range: ReportRange, no
     return { habit, personalized: true, facts, custom, general, moreData: null };
   });
 }
+
+// ---------------------------------------------------------------------------
+// 오늘 현황 "어제보다" (task-08 검수 반영, 마리모 톤 목업)
+
+export interface DayCompare {
+  /** 오늘(오늘 자정~) 횟수 합계 (오탐 제외, 이벤트 시작 시각 기준) */
+  today: number;
+  /** 어제(어제 자정~오늘 자정) 횟수 합계 */
+  yesterday: number;
+  /** today − yesterday (음수 = 줄었음) */
+  diff: number;
+}
+
+/**
+ * 오늘 합계와 어제 합계 비교 (로컬 날짜). 어제 기록이 없으면 null:
+ * 어제 감지 구간이 하나도 없고 어제 시작한 이벤트도 없을 때.
+ */
+export function compareWithYesterday(sessions: readonly Session[], now: number): DayCompare | null {
+  const todayStart = startOfLocalDay(now);
+  const yesterdayStart = addLocalDays(todayStart, -1);
+  const yesterdayEvents = eventsIn(sessions, yesterdayStart, todayStart).length;
+  const detected = detectTimeByHabit(sessions, now, yesterdayStart, todayStart);
+  const hadDetection = HABITS.some((h) => detected[h] > 0);
+  if (!hadDetection && yesterdayEvents === 0) return null;
+  const today = eventsIn(sessions, todayStart, Infinity).length;
+  return { today, yesterday: yesterdayEvents, diff: today - yesterdayEvents };
+}

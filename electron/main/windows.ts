@@ -224,7 +224,7 @@ export function openDashboard(): BrowserWindow {
     existing.focus();
     return existing;
   }
-  const win = new BrowserWindow(dashboardWindowOptions(preloadPath(), isDevBuild()));
+  const win = new BrowserWindow(dashboardWindowOptions(preloadPath(), isDevBuild(), screen.getPrimaryDisplay().workArea));
   win.webContents.on('did-finish-load', () => {
     for (const fn of dashboardLoaded) fn(win);
   });

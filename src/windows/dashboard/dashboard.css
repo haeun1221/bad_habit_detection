@@ -1,14 +1,75 @@
 /* 대시보드 (SPEC 8.3, 8.3.1, task-05~08). 크기는 DIP(CSS px).
-   색·모션 시간은 src/windows/dashboard/theme.ts의 토큰이 루트(.dash) 인라인 CSS 변수로 들어온다.
-   이 파일은 var(--…)만 쓰고 색 hex·rgb를 직접 쓰지 않는다(맨 아래 .harness-* 줄만 예외).
-   글자 강조는 늘 --accent-text(라이트에서 연두 글자 금지). --accent는 면(배경)으로만 쓴다.
-   모양은 키트 실측(docs/design/dashboard-reference.md): 카드 18(테두리 2.5), 세그먼트 트랙 알약 17·thumb 14, 모달 14, 버튼 8.
-   간격은 theme.ts dashboardSpacing → --space-* 변수만 쓴다.
-   글자는 실측 비율(제목 40/700 : 카드 제목 13/700 : 라벨 11.5/700)을 앱 창(960 DIP)에 맞게 줄였다. 본문 400.
-   두 화면: 기본 화면(.home-view, Figma Cover 레이아웃 × 약 0.5)과 리포트 화면(.report-view). */
+   마리모 톤 목업(docs/design/marimo-tone/Dashboard.dc.html, 아트보드 1400×960)을 그대로 옮긴다. 다크/라이트 테마는 없다.
+   색·간격·크기·글자 크기·모션 시간은 src/windows/dashboard/theme.ts의 값이 루트(.dash) 인라인 CSS 변수로 들어온다
+   (색 --<이름>, 간격 --space-*, 크기·모양 --size-*, 글자 크기 --font-*, 모션 --motion-*).
+   이 파일은 var(--…)만 쓰고 색 hex·rgb·간격 px을 직접 쓰지 않는다(굵기·행간·맨 아래 .harness-* 줄은 예외).
+   글꼴은 목업과 같은 Noto Sans KR(번들). 두 화면: 기본 화면(.home-view)과 리포트 화면(.report-view). 둘 다 .dash-stage(1400 DIP 폭) 안에 그리고,
+   대시보드 창(.dash-fit)은 stage를 창 크기에 맞춰 zoom으로 통째로 맞춘다(DashboardContent). */
 
-/* Pretendard 1.3.9 (OFL-1.1, fonts/Pretendard-LICENSE.txt). 앱 안 파일만 쓴다 — 외부 요청 없음.
-   400·500(기본 화면 설명)·600·700·800(기본 화면 큰 제목) 다섯 굵기만 포함 */
+/* Noto Sans KR (목업 글꼴, @fontsource/noto-sans-kr 5.3.2, OFL-1.1, fonts/noto/NotoSansKR-LICENSE.txt). 앱 안 파일만 쓴다 — 외부 요청 없음.
+   굵기마다 두 파일: korean(unicode-range 없음) 다음 latin(라틴 범위만) — 같은 굵기로 합쳐 라틴은 latin, 나머지는 korean 파일. 400·500·700·900 */
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-korean-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-korean-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-korean-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-korean-900-normal.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans KR';
+  src: url('./fonts/noto/noto-sans-kr-latin-900-normal.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* 폴백: Pretendard 1.3.9 (OFL-1.1, fonts/Pretendard-LICENSE.txt). 400·500·600·700·800 */
 @font-face {
   font-family: 'Pretendard';
   src: url('./fonts/Pretendard-Regular.woff2') format('woff2');
@@ -44,10 +105,9 @@
   font-style: normal;
   font-display: swap;
 }
-
 main[data-testid='dashboard'],
 main[data-testid='harness'] {
-  font-family: 'Pretendard', 'Segoe UI', 'Malgun Gothic', sans-serif;
+  font-family: 'Noto Sans KR', 'Pretendard', 'Segoe UI', 'Malgun Gothic', sans-serif;
   /* 한국어는 어절 단위로 줄바꿈("케/어 펫"처럼 단어 중간에서 끊기지 않게) */
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -57,36 +117,53 @@ main[data-testid='harness'] {
   padding: 16px 24px;
 }
 
-/* 대시보드 창: 페이지 전체(여백 포함)가 테마 배경. 루트가 스크롤 영역이라 스크롤바도 color-scheme을 따른다 */
 body:has(> #root > main[data-testid='dashboard']) {
   margin: 0;
 }
 
-main[data-testid='dashboard'] > .dash {
-  box-sizing: border-box;
-  height: 100vh;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: var(--space-page);
+/* 하네스: 대시보드 루트 상자만 톤을 입는다 (펫·감지 표시는 그대로). 디자인 폭 그대로(배율 1) */
+main[data-testid='harness'] .dash {
+  flex: none;
 }
 
-/* 하네스: 대시보드 루트 상자만 테마를 입는다 (펫·감지 표시는 그대로) */
-main[data-testid='harness'] > .dash {
-  margin-top: 16px;
-  padding: var(--space-page);
-  border-radius: 16px;
-}
-
-/* 간격은 모두 theme.ts dashboardSpacing → --space-* 변수(4의 배수 단위, 세그먼트 안쪽 3만 키트 실측 그대로).
-   카드(2.5px 테두리)만 선을 쓰고, 카드 안 요소는 테두리 없이 면 색(--surface2)과 간격으로 나눈다. 포커스 링은 유지 */
 .dash {
-  /* 상태 알약과 감지 시작·정지 버튼이 같은 굵기를 쓴다 */
-  --weight-status: 600;
   background: var(--bg);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--font-body);
   font-weight: 400;
+  /* 목업은 행간을 지정하지 않은 곳이 normal (제목 1.02, 설명 1.6, 안내 1.7, 횟수 1.1만 지정) */
+  line-height: normal;
+}
+
+/* 리포트 화면은 표·목록 글이 많아 읽기 쉬운 행간 */
+.report-view {
   line-height: 1.5;
+}
+
+/* 대시보드 창: 창 전체가 배경, stage를 가운데에. 기본 화면은 창에 딱 맞고(스크롤 없음), 리포트 화면은 세로 스크롤 */
+.dash.dash-fit {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.dash.dash-fit[data-dashboard-view='report'] {
+  align-items: flex-start;
+  overflow-y: auto;
+}
+
+/* 디자인 크기 1400×960 (목업 아트보드, 패딩 48/56, 위 줄 → 본문 24) */
+.dash-stage {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--design-width);
+  min-height: var(--design-height);
+  padding: var(--space-page-y) var(--space-page-x);
 }
 
 .dash h1,
@@ -96,8 +173,16 @@ main[data-testid='harness'] > .dash {
   color: var(--text);
 }
 
+.dash p {
+  margin: 0;
+}
+
 /* ---- 화면 전환: 새 화면이 --view-rise 아래에서 올라오며 페이드인 (reduce면 0ms) ---- */
 .dash-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-page-gap);
   animation: view-in var(--motion-view) ease-out;
 }
 
@@ -112,258 +197,34 @@ main[data-testid='harness'] > .dash {
   }
 }
 
-/* ---- 위 줄: (리포트 화면) [← 기본 화면] 제목 ··· 테마 세그먼트(두 화면 모두 오른쪽 위) ---- */
+/* ---- 위 줄: 기본 화면은 오른쪽 위 개발 모드 알약만, 리포트 화면은 [← 기본 화면] 제목 ··· 개발 모드.
+   개발 모드 알약이 없어도 줄 높이(알약 높이)는 그대로라 본문 위치가 바뀌지 않는다 ---- */
 .dash-topbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-item) var(--space-heading);
-  margin-bottom: var(--space-card-gap);
-}
-
-/* 테마 세그먼트 + (개발 실행) 그 바로 아래 개발 모드 스위치, 오른쪽 정렬 */
-.topbar-controls {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-tight);
+  gap: var(--space-topbar-gap);
+  min-height: calc(2 * var(--space-small-pill-pad-y) + 1.2 * var(--font-label) + 2 * var(--size-border));
 }
 
 .dash .report-view-title {
-  margin: 0 auto 0 0;
-  font-size: 22px;
-  font-weight: 700;
+  margin: 0 auto 0 var(--space-heading);
+  font-size: var(--font-page-title);
+  font-weight: 900;
   line-height: 1.2;
+  letter-spacing: calc(var(--font-title-tracking) / 2);
 }
 
-/* ---- 기본 화면 (Figma Cover: 가로 두 열, 세로 가운데). 패딩 왼 60 / 오 50, 열 간격 40은 창이 960보다 좁으면
-   같은 비율로 줄고(--fluid-*), 왼쪽 열 240 + 오른쪽 그리드 320 + 간격이 안 들어가면 세로로 쌓인다.
-   두 열 너비 비율은 Cover 574 : 986 ---- */
-main > .dash[data-dashboard-view='home'] {
-  padding-left: var(--fluid-home-pad-left);
-  padding-right: var(--fluid-home-pad-right);
-}
-
-main[data-testid='dashboard'] > .dash[data-dashboard-view='home'] {
-  display: flex;
-  flex-direction: column;
-}
-
-main[data-testid='dashboard'] > .dash > .home-view {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-}
-
-/* 기본 화면 위 줄(테마·개발 모드)은 흐름에서 빼서 오른쪽 위에 겹쳐 띄운다. 본문(두 열 + 하단 줄)은 창 전체 높이 기준 세로 가운데.
-   본문 위아래에 같은 여백(세그먼트 트랙 + 간격 + 알약 높이)을 둬 창이 낮아도 위 줄과 겹치지 않고 가운데는 그대로.
-   대시보드 창에만 적용한다(하네스는 페이지 흐름 그대로: 위 줄이 본문 위) */
-main[data-testid='dashboard'] > .dash[data-dashboard-view='home'] {
-  position: relative;
-}
-
-main[data-testid='dashboard'] .home-view > .dash-topbar {
-  position: absolute;
-  top: var(--space-page);
-  right: var(--fluid-home-pad-right);
-  z-index: 1;
-  margin: 0;
-}
-
-.home {
-  display: flex;
-  flex: 1 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  align-content: center;
-  gap: var(--space-card-gap) var(--fluid-home-column-gap);
-}
-
-main[data-testid='dashboard'] .home {
-  padding: calc(2 * (var(--space-segment-item) + 2 * var(--space-segment-pad)) + var(--space-tight)) 0;
-}
-
-/* 두 열 아래 공통 하단 줄: 왼쪽 열 너비 = 녹화 도구(개발 모드만), 오른쪽 열 너비 = [리포트 보기] 오른쪽 정렬.
-   열과 같은 flex 비율·최소 폭·간격이라 각 칸이 위 열과 같은 너비. 녹화 도구가 없어도 줄(높이)은 그대로 */
-.home-footer {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-tight) var(--fluid-home-column-gap);
-  margin-top: calc(var(--space-cell-gap) - var(--space-card-gap));
-}
-
-.home-footer > .home-actions {
-  flex: 574 1 0;
-  min-width: var(--space-home-copy-min);
-}
-
-.home-footer > .home-grid-actions {
-  flex: 986 1 0;
-  min-width: var(--space-home-grid-min);
-}
-
-.home-copy {
-  display: flex;
-  flex: 574 1 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-home-copy-gap);
-  min-width: var(--space-home-copy-min);
-}
-
-.home-grid {
-  display: flex;
-  flex: 986 1 0;
-  flex-direction: column;
-  gap: var(--space-cell-gap);
-  min-width: var(--space-home-grid-min);
-}
-
-/* Tag: 연두 알약 (Cover 20/700, 패딩 8/18) */
-.home-tag {
-  padding: var(--space-tag-pad-y) var(--space-tag-pad-x);
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-/* 제목: Cover 92/800, 행간 118%, 두 줄, 두 번째 줄만 연두(라이트는 글자용 올리브 --accent-text) */
-.dash .home-title {
-  margin: 0;
-  font-size: var(--home-title-size);
-  font-weight: 800;
-  line-height: var(--home-title-line-height);
-  letter-spacing: 0;
-}
-
-.home-title-line {
-  display: block;
-}
-
-.home-title-accent {
-  color: var(--accent-text);
-}
-
-/* 설명: Cover 24/500, sub 색, 두 줄 */
-.home-description {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-
-.home-description-line {
-  display: block;
-}
-
-.home-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-tight);
-}
-
-/* 하단 줄 오른쪽 칸: [리포트 보기] 오른쪽 정렬. 녹화 도구 버튼(왼쪽 칸)과 같은 가로선 */
-.home-grid-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.dash .open-report {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* ---- 칸(Cell): Cover color/card, radius 20, 칸 안 세로 간격 10. 테두리 없음 ---- */
-.cell {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-cell-inner);
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-cell-pad);
-  border-radius: 20px;
-  background: var(--card);
-}
-
-/* 칸 라벨: 가로, 간격 6, 굵기 700 */
-.dash .cell-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-label-gap);
-  margin: 0;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-/* 칸 제목 아래 설명: sub 색 작은 글씨 */
-.cell-description {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* ---- 리포트 화면: 리포트 / 해결 방법 / 기록 관리를 세로로 ---- */
-.dash-grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: var(--space-card-gap);
-}
-
-.dash-grid > * {
-  box-sizing: border-box;
-  flex: 1 1 100%;
-  min-width: 0;
-  margin: 0;
-}
-
-.card,
-.report,
-.advice {
-  padding: var(--space-card-pad);
-  border: 2.5px solid var(--border);
-  border-radius: 18px;
-  background: var(--surface);
-}
-
-.dash h2 {
-  margin: 0 0 var(--space-heading);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-tight) var(--space-heading);
-  margin-bottom: var(--space-heading);
-}
-
-.card-head h2 {
-  margin: 0;
-}
-
-/* ---- 버튼 공통: 테두리 없음, 높이 --space-control, 모서리 8 ---- */
+/* ---- 버튼 공통 ---- */
 .dash button {
   box-sizing: border-box;
-  border: none;
   font: inherit;
   color: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--motion-switch) ease-in-out,
+    border-color var(--motion-switch) ease-in-out,
+    color var(--motion-switch) ease-in-out;
 }
 
 .dash button:disabled {
@@ -371,7 +232,7 @@ main[data-testid='dashboard'] .home {
 }
 
 .dash :focus-visible {
-  outline: 2px solid var(--accent-border);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -379,63 +240,71 @@ main[data-testid='dashboard'] .home {
   outline: none;
 }
 
-/* ---- 상태 (기본 화면 왼쪽 열, 설명 아래). 한 줄: [감지 시작/정지] → 모델 상태 : 값 (틀 없는 보조 글자). fps는 표시하지 않는다.
-   세 요소 높이 --space-control, 글자 14, 굵기 --weight-status, 세로 가운데. 안내 줄은 그 아래 ---- */
-.status-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-item);
-}
-
-.status-bar > .session-button,
-.status-model {
-  box-sizing: border-box;
-  height: var(--space-control);
-  font-size: 14px;
-  font-weight: var(--weight-status);
-  line-height: 1;
-}
-
-.status-model {
+/* 큰 알약 버튼 (감지 시작·정지, 리포트 보기): 높이 52, 패딩 0 26, 18/700 */
+.dash .pill-button {
   display: inline-flex;
   align-items: center;
-  color: var(--text-muted);
+  justify-content: center;
+  height: var(--size-button-height);
+  padding: 0 var(--space-button-pad-x);
+  border: var(--size-border) solid var(--pill-border);
+  border-radius: var(--size-pill-radius);
+  background: var(--pill);
+  color: var(--text-pill);
+  font-size: var(--font-button);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-/* 검수 반영: "모델 상태 : 값"은 틀 없이 보조 글자(예전 fps 모양) */
-.status-model-label {
-  color: inherit;
-  white-space: pre;
-}
-
-/* .dash button의 font: inherit보다 앞서야 굵기가 먹는다(.dash 접두) */
-.dash .session-button {
-  min-height: var(--space-control);
-  font-size: 14px;
-  padding: 0 var(--space-control-pad-x);
-  border-radius: 8px;
-  font-weight: var(--weight-status);
-}
-
-.dash .session-button.start {
+.dash .pill-button.primary {
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
 }
 
-.dash .session-button.stop {
-  background: var(--danger);
-  color: var(--on-danger);
+.dash .pill-button.stop {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
-.dash .session-button:disabled {
-  background: var(--surface2);
-  color: var(--text-muted2);
+.dash .pill-button:disabled {
+  border-color: var(--pill-border);
+  background: var(--pill);
+  color: var(--text-subtle);
 }
 
-/* 개발 모드 알약 토글 (개발 실행에서만, DEC-051). 테마 세그먼트 아래 오른쪽. 높이는 세그먼트 트랙과 같다.
-   꺼짐: 테두리 없는 surface2 알약 + text 글자. 켜짐: accent 알약 + on-accent 글자 + 앞에 작은 점.
-   진짜 checkbox를 알약 전체 위에 투명하게 겹친다(클릭·키보드는 input이 받는다). 전환 시간 --motion-switch(reduce면 0) */
+/* 작은 알약 (개발 모드와 같은 모양: ← 기본 화면, 기록 전체 삭제): 패딩 12 20, 16/500 */
+.dash .small-pill,
+.dev-mode-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-small-pill-pad-y) var(--space-small-pill-pad-x);
+  border: var(--size-border) solid var(--pill-border);
+  border-radius: var(--size-pill-radius);
+  background: var(--pill);
+  color: var(--text-pill);
+  font-size: var(--font-label);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* 좌표 녹화 도구 (개발 모드만): 목업에 없어 왼쪽 열 안내 아래 더 작은 보조 알약 */
+.dash .small-pill.open-recorder {
+  padding: var(--space-micro) var(--space-chip-pad-x);
+  color: var(--text-soft);
+  font-size: var(--font-small);
+}
+
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-chip-gap);
+}
+
+/* ---- 개발 모드 알약 토글 (개발 실행에서만, DEC-051). 꺼짐 = 목업 알약, 켜짐 = 포인트 면 + 점.
+   진짜 checkbox를 알약 전체 위에 투명하게 겹친다(클릭·키보드는 input이 받는다) ---- */
 .dev-mode-toggle {
   position: relative;
   display: inline-flex;
@@ -458,21 +327,10 @@ main[data-testid='dashboard'] .home {
 }
 
 .dev-mode-pill {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  height: calc(var(--space-segment-item) + 2 * var(--space-segment-pad));
-  padding: 0 var(--space-dev-pill-pad-x);
-  border-radius: 999px;
-  background: var(--surface2);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
   pointer-events: none;
   transition:
     background-color var(--motion-switch) ease-in-out,
+    border-color var(--motion-switch) ease-in-out,
     color var(--motion-switch) ease-in-out;
 }
 
@@ -480,9 +338,9 @@ main[data-testid='dashboard'] .home {
 .dev-mode-dot {
   flex: none;
   width: 0;
-  height: var(--space-dev-pill-dot);
+  height: var(--size-status-dot);
   margin-right: 0;
-  border-radius: 999px;
+  border-radius: 50%;
   background: currentColor;
   opacity: 0;
   transition:
@@ -492,23 +350,200 @@ main[data-testid='dashboard'] .home {
 }
 
 .dev-mode-toggle input:checked + .dev-mode-pill {
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
 }
 
 .dev-mode-toggle input:checked + .dev-mode-pill .dev-mode-dot {
-  width: var(--space-dev-pill-dot);
-  margin-right: var(--space-dev-pill-dot-gap);
+  width: var(--size-status-dot);
+  margin-right: var(--space-dot-gap);
   opacity: 1;
 }
 
-/* 포커스 링은 투명 input 대신 알약에 */
 .dev-mode-toggle input:focus-visible + .dev-mode-pill {
-  outline: 2px solid var(--accent-border);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* 안내 줄은 DOM 순서와 상관없이 첫 줄(버튼·모델 상태·fps) 아래 */
+/* ---- 기본 화면: 두 열 묶음(1249)을 남은 높이의 가운데에. 왼쪽 열 520, 열 간격 40 ---- */
+.home {
+  display: flex;
+  align-items: stretch;
+  align-self: center;
+  justify-content: center;
+  gap: var(--space-column-gap);
+  width: var(--size-columns);
+  margin: auto;
+}
+
+.home-copy {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-column-stack);
+  width: var(--size-left-column);
+}
+
+.home-grid {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-column-stack);
+  min-width: 0;
+}
+
+/* 제목 줄: [태그 + 제목] ↔ 마리모, 아래 정렬 */
+.home-hero {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-hero-gap);
+}
+
+.home-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-hero-text-gap);
+}
+
+/* 태그: 새싹 아이콘 + "기기 안에서만 감지" (14/500, 패딩 6 14 6 10) */
+.home-tag {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-tag-gap);
+  padding: var(--space-tag-pad-y) var(--space-tag-pad-right) var(--space-tag-pad-y) var(--space-tag-pad-left);
+  border: var(--size-border) solid var(--tag-border);
+  border-radius: var(--size-pill-radius);
+  background: var(--tag);
+  color: var(--tag-text);
+  font-size: var(--font-small);
+  font-weight: 500;
+}
+
+.home-tag-icon {
+  flex: none;
+  width: var(--size-tag-icon);
+  height: var(--size-tag-icon);
+  color: var(--accent);
+}
+
+/* 제목: 76/900, 행간 1.02, 글자 간격 -2, 두 줄, 두 번째 줄만 포인트 */
+.dash .home-title {
+  margin: 0;
+  font-size: var(--font-title);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: var(--font-title-tracking);
+}
+
+.home-title-line {
+  display: block;
+}
+
+.home-title-accent {
+  color: var(--accent);
+}
+
+/* 마리모: 190×210 영역, 원형 후광 160(15, 20), 발밑 그림자 100×14(45, 아래 6), 그림 170×200 */
+.home-mark {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: center;
+  width: var(--size-mark-width);
+  height: var(--size-mark-height);
+}
+
+.home-mark-halo {
+  position: absolute;
+  top: var(--size-halo-top);
+  left: var(--size-halo-left);
+  width: var(--size-halo-size);
+  height: var(--size-halo-size);
+  border-radius: 50%;
+  background: var(--halo);
+}
+
+.home-mark-shadow {
+  position: absolute;
+  bottom: var(--size-shadow-bottom);
+  left: var(--size-shadow-left);
+  width: var(--size-shadow-width);
+  height: var(--size-shadow-height);
+  border-radius: 50%;
+  background: var(--shadow);
+}
+
+.home-mark-image {
+  position: relative;
+  width: var(--size-image-width);
+  height: var(--size-image-height);
+  object-fit: contain;
+}
+
+/* 설명: 19/500, 행간 1.6 */
+.dash .home-description {
+  color: var(--text-description);
+  font-size: var(--font-description);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+/* 오른쪽 열 맨 아래 [리포트 보기 →] (위 여백 10) */
+.home-grid-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-report-button-top);
+}
+
+/* ---- 상태 (왼쪽 열): [감지 시작/정지] + "● 모델 상태 · 값" 알약 한 줄, 그 아래(22) 안내 ---- */
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-column-stack) var(--space-action-gap);
+}
+
+.status-model {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-dot-gap);
+  height: var(--size-button-height);
+  padding: 0 var(--space-button-pad-x);
+  border: var(--size-border) solid var(--pill-border);
+  border-radius: var(--size-pill-radius);
+  background: var(--pill);
+  color: var(--text-soft);
+  font-size: var(--font-button);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.status-dot {
+  flex: none;
+  width: var(--size-status-dot);
+  height: var(--size-status-dot);
+  border-radius: 50%;
+  background: var(--status-idle);
+}
+
+.status-model[data-status-dot='running'] .status-dot {
+  background: var(--accent);
+}
+
+.status-model[data-status-dot='error'] .status-dot {
+  background: var(--danger);
+}
+
+.status-model-label {
+  white-space: pre;
+}
+
+/* 안내 줄은 DOM 순서와 상관없이 첫 줄(버튼·모델 상태) 아래 */
 .status-hint,
 .recorder-notice,
 .face-notice {
@@ -516,19 +551,20 @@ main[data-testid='dashboard'] .home {
   flex-basis: 100%;
 }
 
-.status-hint {
-  font-size: 12px;
+.dash .status-hint {
   color: var(--text-muted);
+  font-size: var(--font-hint);
+  line-height: 1.7;
 }
 
-.recorder-notice,
-.face-notice {
-  margin: 0;
-  padding: var(--space-tight) var(--space-item);
-  border-radius: 8px;
+.dash .recorder-notice,
+.dash .face-notice {
+  padding: var(--space-notice-pad-y) var(--space-notice-pad-x);
+  border-radius: var(--size-small-radius);
   background: var(--warn-bg);
   color: var(--warn-text);
-  font-weight: 600;
+  font-size: var(--font-hint);
+  font-weight: 500;
 }
 
 .recorder-notice[hidden],
@@ -536,85 +572,172 @@ main[data-testid='dashboard'] .home {
   display: none;
 }
 
-/* ---- 감지 모드 칸 ---- */
-.mode-options {
+/* ---- 카드 (#1A201B, 테두리 #263027, 모서리 28, 패딩 26/28) ---- */
+.card {
+  box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-tight) var(--space-card-pad);
-}
-
-.mode-options label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-tight);
-  cursor: pointer;
-}
-
-.mode-options input {
+  flex-direction: column;
+  min-width: 0;
   margin: 0;
-  accent-color: var(--accent-border);
+  padding: var(--space-card-pad-y) var(--space-card-pad-x);
+  border: var(--size-border) solid var(--border);
+  border-radius: var(--size-card-radius);
+  background: var(--surface);
 }
 
+.dash .card-title {
+  margin: 0;
+  font-size: var(--font-card-title);
+  font-weight: 700;
+}
+
+.dash .card-description {
+  color: var(--text-muted);
+  font-size: var(--font-hint);
+}
+
+/* ---- 칸 (#222A22, 테두리 #2E392E, 모서리 20, 패딩 20/22) ---- */
+.cell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-cell-inner);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-cell-pad-y) var(--space-cell-pad-x);
+  border: var(--size-border) solid var(--cell-border);
+  border-radius: var(--size-cell-radius);
+  background: var(--cell);
+}
+
+/* ---- 감지 모드 카드 (요소 간격 14) ---- */
+.card.mode {
+  gap: var(--space-mode-gap);
+}
+
+.mode-options,
 .mode-habits {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-tight);
+  gap: var(--space-chip-gap);
 }
 
-/* 칩: 진짜 체크박스를 보이게 둔다(e2e .check()가 누른다). 선택되면 accent 면 */
+/* 라디오형 알약 칩: 비선택 = 투명 면 + #2A342B 테두리, 선택 = 태그 면 + #4E6E43 테두리.
+   진짜 radio·checkbox를 칩 전체 위에 투명하게 겹친다(e2e .check()·키보드 그대로) */
 .chip {
+  position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  box-sizing: border-box;
-  gap: var(--space-tight);
-  min-height: var(--space-pill);
-  padding: 0 var(--space-pill-pad-x);
-  border-radius: 999px;
-  background: var(--surface2);
-  color: var(--text);
-  font-size: 13px;
+  gap: var(--space-chip-inner);
+  padding: var(--space-chip-pad-y) var(--space-chip-pad-x);
+  border: var(--size-border) solid var(--pill-border);
+  border-radius: var(--size-pill-radius);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: var(--font-label);
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color var(--motion-switch) ease-in-out,
+    border-color var(--motion-switch) ease-in-out,
+    color var(--motion-switch) ease-in-out;
 }
 
 .chip input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  accent-color: var(--accent-border);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chip input:disabled {
+  cursor: not-allowed;
+}
+
+.chip:has(input:disabled) {
+  opacity: 0.5;
+}
+
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .chip.selected {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
+  border-color: var(--chip-selected-border);
+  background: var(--tag);
+  color: var(--text);
 }
 
-.chip.selected input {
-  accent-color: var(--on-accent);
-}
-
-.mode-warning {
-  margin: 0;
-  color: var(--danger-text);
-  font-weight: 600;
-}
-
-.mode-hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-/* ---- 오늘 현황: 묶음 라벨 + 습관별 칸 3개 (한 줄, 칸 간격 --space-cell-gap) ---- */
-.today {
+/* 라디오 16(테두리 2) + 선택 점 8 / 체크(습관 칩)는 같은 크기의 둥근 네모 */
+.chip-radio,
+.chip-check {
+  box-sizing: border-box;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-cell-gap);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-radio);
+  height: var(--size-radio);
+  border: var(--size-radio-border) solid var(--radio-off);
+  border-radius: 50%;
 }
 
-.dash .today-heading {
-  margin: var(--space-tight) 0 0;
-  color: var(--text-muted);
-  font-size: 13px;
+.chip-check {
+  border-radius: calc(var(--size-radio) / 4);
+}
+
+.chip-radio::after,
+.chip-check::after {
+  content: '';
+  width: var(--size-radio-dot);
+  height: var(--size-radio-dot);
+  border-radius: inherit;
+  background: var(--accent);
+  opacity: 0;
+}
+
+.chip.selected .chip-radio,
+.chip.selected .chip-check {
+  border-color: var(--accent);
+}
+
+.chip.selected .chip-radio::after,
+.chip.selected .chip-check::after {
+  opacity: 1;
+}
+
+.dash .mode-warning {
+  color: var(--danger);
+  font-size: var(--font-hint);
   font-weight: 700;
+}
+
+.dash .mode-hint {
+  color: var(--text-subtle);
+  font-size: var(--font-small);
+}
+
+/* ---- 오늘 현황 카드 (요소 간격 16): 제목 ··· 어제보다, 칸 3개(간격 12) ---- */
+.card.today {
+  gap: var(--space-today-gap);
+}
+
+.today-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-chip-gap);
+}
+
+.today-compare {
+  color: var(--text-subtle);
+  font-size: var(--font-small);
 }
 
 .today-cards {
@@ -623,40 +746,72 @@ main[data-testid='dashboard'] .home {
   gap: var(--space-cell-gap);
 }
 
-.today-card.off {
-  opacity: 0.6;
-}
-
-.dash .today-name .habit-dot {
-  margin-right: 0;
-}
-
+/* 횟수 40/900 포인트, 행간 1.1 */
 .today-count {
-  color: var(--accent-text);
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.2;
+  color: var(--accent);
+  font-size: var(--font-count);
+  font-weight: 900;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
+.today-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-dot-gap);
+  color: var(--text);
+  font-size: var(--font-label);
+  font-weight: 500;
+}
+
 .today-card.off .today-count {
-  color: var(--text-muted2);
+  color: var(--text-subtle);
 }
 
 .today-off {
-  font-size: 12px;
-  color: var(--text-muted2);
+  color: var(--text-subtle);
+  font-size: var(--font-small);
 }
 
-/* ---- 세그먼트 (리포트 기간, 테마). 트랙 34 = 칸 28 + 안쪽 3×2 (키트 실측). 선택 배경(thumb)은 accent 면, 칸 번호만큼 옆으로 이동(B1) ---- */
+.habit-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--size-habit-dot);
+  height: var(--size-habit-dot);
+  border-radius: 50%;
+}
+
+/* ---- 리포트 화면: 카드를 세로로 (간격 22) ---- */
+.dash-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-column-stack);
+}
+
+.card.report,
+.card.advice {
+  display: block;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-chip-gap);
+  margin-bottom: var(--space-section);
+}
+
+/* 세그먼트 (리포트 기간): 알약 트랙(#1C231D, 테두리 #2A342B, 안쪽 4) + 포인트 선택 배경이 칸 번호만큼 옆으로 이동(B1) */
 .segment {
   position: relative;
   display: inline-grid;
-  grid-auto-flow: column;
   grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   padding: var(--space-segment-pad);
-  border-radius: 17px;
-  background: var(--surface2);
+  border: var(--size-border) solid var(--pill-border);
+  border-radius: var(--size-pill-radius);
+  background: var(--pill);
 }
 
 .segment-thumb {
@@ -666,23 +821,24 @@ main[data-testid='dashboard'] .home {
   left: var(--space-segment-pad);
   box-sizing: border-box;
   width: calc((100% - 2 * var(--space-segment-pad)) / var(--segment-count));
-  border-radius: 14px;
+  border-radius: var(--size-pill-radius);
   background: var(--accent);
   transform: translateX(calc(var(--segment-index) * 100%));
   transition: transform var(--motion-segment) ease-in-out;
   pointer-events: none;
 }
 
-.segment button {
+.dash .segment button {
   position: relative;
-  min-width: 64px;
-  height: var(--space-segment-item);
-  padding: 0 var(--space-inset);
-  border-radius: 14px;
+  min-width: var(--size-segment-min);
+  height: var(--size-control-height);
+  padding: 0 var(--space-chip-pad-x);
+  border: none;
+  border-radius: var(--size-pill-radius);
   background: transparent;
-  color: var(--text-muted2);
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--text-soft);
+  font-size: var(--font-label);
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -691,176 +847,192 @@ main[data-testid='dashboard'] .home {
   font-weight: 700;
 }
 
-/* ---- 리포트: 표 → 차트 → 시간대 → 세션 목록을 --space-section 간격으로 ---- */
-.report h3 {
-  margin: var(--space-section) 0 var(--space-item);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.report h4 {
-  margin: var(--space-heading) 0 var(--space-tight);
-  font-size: 13px;
-}
-
-/* 표: 줄 구분선 없이 머리만 면 색, 행은 위아래 여백으로 나눈다 */
+/* 표: 머리는 칸 면(모서리 12), 행 사이는 얇은 선 */
 .report-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: var(--font-hint);
   font-variant-numeric: tabular-nums;
 }
 
 .report-table th,
 .report-table td {
-  padding: var(--space-tight) var(--space-item);
+  padding: var(--space-table-cell-y) var(--space-table-cell-x);
   text-align: left;
 }
 
 .report-table thead th {
-  background: var(--surface2);
-  color: var(--text-muted2);
+  background: var(--cell);
+  color: var(--text-muted);
+  font-size: var(--font-small);
   font-weight: 700;
 }
 
 .report-table thead th:first-child {
-  border-radius: 8px 0 0 8px;
+  border-radius: var(--size-small-radius) 0 0 var(--size-small-radius);
 }
 
 .report-table thead th:last-child {
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--size-small-radius) var(--size-small-radius) 0;
 }
 
-.habit-dot {
-  display: inline-block;
-  flex: none;
-  width: 10px;
-  height: 10px;
-  margin-right: var(--space-tight);
-  border-radius: 50%;
+.report-table tbody th,
+.report-table tbody td {
+  border-bottom: var(--size-border) solid var(--chart-grid);
 }
 
+.report-table tbody th {
+  font-weight: 500;
+}
+
+.report-table .habit-dot {
+  margin-right: var(--space-dot-gap);
+}
+
+.report-table tbody td {
+  color: var(--text-description);
+}
+
+.report h3 {
+  margin: var(--space-section) 0 var(--space-heading);
+  font-size: var(--font-sub-title);
+  font-weight: 700;
+}
+
+.report h4 {
+  margin: var(--space-today-gap) 0 var(--space-heading);
+  font-size: var(--font-hint);
+  font-weight: 700;
+}
+
+/* 막대 차트 3개: 칸 3개 한 줄(간격 12), 칸 안쪽 16 */
 .metric-charts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-tight);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-cell-gap);
   margin-top: var(--space-section);
 }
 
-.metric-chart {
-  margin: 0;
+.cell.metric-chart,
+.cell.timeline-chart {
+  padding: var(--space-chart-pad);
+  overflow: hidden;
 }
 
 .metric-chart figcaption {
-  margin-bottom: var(--space-micro);
-  font-size: 12px;
   color: var(--text-muted);
-}
-
-.timeline-chart {
-  min-width: 0;
-  max-width: 100%;
+  font-size: var(--font-small);
 }
 
 .dash .recharts-default-tooltip {
-  border-radius: 8px;
+  border-radius: var(--size-small-radius);
 }
 
+/* 세션 목록: 칩과 같은 알약 */
 .session-list {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-tight);
+  gap: var(--space-chip-gap);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.session-list button {
-  min-height: var(--space-pill);
-  padding: 0 var(--space-pill-pad-x);
-  border-radius: 999px;
-  background: var(--surface2);
-  font-size: 13px;
+.dash .session-list button {
+  padding: var(--space-micro) var(--space-chip-pad-x);
+  border: var(--size-border) solid var(--pill-border);
+  border-radius: var(--size-pill-radius);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: var(--font-hint);
+  font-weight: 500;
+  line-height: 1.6;
   font-variant-numeric: tabular-nums;
 }
 
 .dash .session-list button.active {
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--chip-selected-border);
+  background: var(--tag);
+  color: var(--text);
   font-weight: 700;
 }
 
-.report-empty {
-  margin: 0;
+.dash .report-empty {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--font-hint);
 }
 
-/* ---- 해결 방법 제안 + 면책 (SPEC 8.3 5번, task-07) ---- */
-.advice-item {
-  margin-bottom: var(--space-item);
-  padding: var(--space-inset);
-  border-radius: 12px;
-  background: var(--surface2);
+/* ---- 해결 방법 제안 + 면책 (SPEC 8.3 5번, task-07): 습관마다 칸 ---- */
+.dash .advice > .card-title {
+  margin-bottom: var(--space-section);
+}
+
+.cell.advice-item {
+  display: block;
+  margin-bottom: var(--space-cell-gap);
 }
 
 .advice-item h3 {
   display: flex;
   align-items: center;
-  gap: var(--space-tight);
-  margin: 0 0 var(--space-tight);
-  font-size: 15px;
+  gap: var(--space-dot-gap);
+  margin: 0 0 var(--space-heading);
+  font-size: var(--font-card-title);
+  font-weight: 700;
   line-height: 1.3;
 }
 
-/* 습관 이름 앞 기호(◼, advice.ts). 습관마다 색을 바꾸지 않고 본문 글자색 */
+/* 습관 이름 앞 기호(◼, advice.ts) */
 .habit-mark {
-  color: var(--text);
   flex: none;
-  font-size: 13px;
+  color: var(--accent);
+  font-size: var(--font-small);
   line-height: 1;
 }
 
 .advice-item h4 {
-  margin: var(--space-item) 0 var(--space-micro);
-  font-size: 12px;
-  color: var(--accent-text);
+  margin: var(--space-heading) 0 var(--space-micro);
+  color: var(--accent);
+  font-size: var(--font-small);
+  font-weight: 700;
 }
 
 .advice-item ul {
   margin: 0;
-  padding-left: var(--space-card-pad);
-  font-size: 13px;
-  line-height: 1.6;
+  padding-left: var(--space-cell-pad-x);
+  color: var(--text-description);
+  font-size: var(--font-hint);
+  line-height: 1.7;
 }
 
-.advice-empty,
-.advice-more {
+.dash .advice-empty,
+.dash .advice-more {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--font-hint);
 }
 
-.advice-empty {
-  margin: 0 0 var(--space-item);
+.dash .advice-empty {
+  margin-bottom: var(--space-cell-gap);
 }
 
-.advice-more {
-  margin: var(--space-tight) 0 0;
+.dash .advice-more {
+  margin-top: var(--space-heading);
 }
 
-.disclaimer {
-  margin: var(--space-item) 0 0;
-  font-size: 12px;
-  color: var(--text-muted);
+.dash .disclaimer {
+  margin-top: var(--space-heading);
+  color: var(--text-subtle);
+  font-size: var(--font-small);
 }
 
-/* ---- 기록 관리 줄: [기록 전체 삭제] (개발 모드) [좌표 녹화 도구 열기] ---- */
+/* ---- 기록 관리 줄: [기록 전체 삭제] ---- */
 .dash-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-item);
+  justify-content: flex-end;
+  gap: var(--space-chip-gap);
 }
 
 .clear-records {
@@ -868,29 +1040,19 @@ main[data-testid='dashboard'] .home {
   align-items: center;
 }
 
-.clear-button,
-.secondary-button {
-  min-height: var(--space-control);
-  padding: 0 var(--space-control-pad-x);
-  border-radius: 8px;
-  background: var(--surface2);
-  font-size: 13px;
+.dash .small-pill.clear-button {
+  color: var(--danger);
 }
 
-.dash .clear-button {
-  color: var(--danger-text);
-  font-weight: 600;
-}
-
-/* ---- 모달 (B2): 딤 페이드 + 카드가 --modal-rise 아래에서 올라오며 페이드인. 닫힘은 바로 ----
-   모달 카드 자체 테두리(1px)만 두고 안쪽 버튼은 테두리 없음. 안쪽 패딩·간격은 --space-modal(키트 14~16) */
+/* ---- 모달 (B2): 카드 모양. 딤 페이드 + 카드가 --modal-rise 아래에서 올라오며 페이드인. 닫힘은 바로 ---- */
 .modal {
   box-sizing: border-box;
-  width: min(420px, calc(100vw - 2 * var(--space-page)));
-  padding: var(--space-modal);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface2);
+  width: var(--size-modal-width);
+  max-width: calc(100vw - 2 * var(--space-page-x));
+  padding: var(--space-card-pad-y) var(--space-card-pad-x);
+  border: var(--size-border) solid var(--border);
+  border-radius: var(--size-card-radius);
+  background: var(--surface);
   color: var(--text);
 }
 
@@ -903,42 +1065,37 @@ main[data-testid='dashboard'] .home {
   animation: backdrop-in var(--motion-modal) ease-out;
 }
 
-.modal h2 {
-  margin: 0 0 var(--space-tight);
-  font-size: 17px;
+.dash .modal h2 {
+  margin: 0 0 var(--space-heading);
+  font-size: var(--font-card-title);
+  font-weight: 700;
 }
 
-.modal p {
-  margin: 0;
-  font-size: 14px;
-  color: var(--text-muted2);
+.dash .modal p {
+  color: var(--text-muted);
+  font-size: var(--font-hint);
 }
 
 .modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-tight);
-  margin-top: var(--space-modal);
+  gap: var(--space-chip-gap);
+  margin-top: var(--space-section);
 }
 
-.modal-actions button {
-  min-height: var(--space-control);
-  padding: 0 var(--space-control-pad-x);
-  border-radius: 8px;
-  font-weight: 600;
+.dash .modal-actions .pill-button {
+  height: var(--size-control-height);
+  padding: 0 var(--space-small-pill-pad-x);
+  font-size: var(--font-label);
 }
 
-.dash .modal-cancel {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.dash .modal-confirm {
+.dash .modal-actions .modal-confirm {
+  border-color: var(--danger);
   background: var(--danger);
   color: var(--on-danger);
 }
 
-.modal-actions button:disabled {
+.dash .modal-actions button:disabled {
   opacity: 0.6;
 }
 
@@ -962,20 +1119,20 @@ main[data-testid='dashboard'] .home {
   }
 }
 
-/* ---- 토스트 (B3): 화면 아래 가운데, 클릭을 막지 않는다. 올라옴 → (타이머) → 페이드아웃 ---- */
+/* ---- 토스트 (B3): 화면 아래 가운데 알약, 클릭을 막지 않는다. 올라옴 → (타이머) → 페이드아웃 ---- */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: var(--toast-bottom);
+  bottom: var(--size-toast-bottom);
   z-index: 10;
-  max-width: calc(100vw - 2 * var(--toast-bottom));
-  padding: 10px 18px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface2);
+  max-width: calc(100vw - 2 * var(--size-toast-bottom));
+  padding: var(--space-small-pill-pad-y) var(--space-small-pill-pad-x);
+  border: var(--size-border) solid var(--pill-border);
+  border-radius: var(--size-pill-radius);
+  background: var(--pill);
   color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-label);
+  font-weight: 500;
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -1017,7 +1174,13 @@ main[data-testid='dashboard'] .home {
   }
 }
 
-/* 브라우저 하네스 전용 배치 (src/dev/harness): 펫 창 크기 상자 + 미리보기 */
+/* 브라우저 하네스 전용 배치 (src/dev/harness): [펫 창 크기 상자 + 미리보기] 옆에 대시보드 */
+.harness-layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
 .harness-row {
   display: flex;
   gap: 16px;
