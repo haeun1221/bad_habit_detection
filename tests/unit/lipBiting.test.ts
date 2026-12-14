@@ -2,10 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { thresholds, type Thresholds } from '../../src/config/thresholds';
 import { lipBlendshape, lipSignal, type LipDetail } from '../../src/detectors/lipBiting';
-import { computeFeatures, createFeatureHistory } from '../../src/features/index';
+import { innerMouthDepth } from '../../src/features/faceZones';
+import { computeFeatures, createFeatureHistory, type Features } from '../../src/features/index';
 import { MouthActivityWindow, mouthActivity } from '../../src/features/mouthActivity';
 import { replayFixture } from '../fixtures/replay';
-import { faceOnlyScene as faceOnly, fingertipScene, frontalFace, lipPinchScene, lipPinchTalkingScene, lipRollScene, SYNTHETIC, type Scene } from '../fixtures/synthetic/build';
+import { faceOnlyScene as faceOnly, fingertipScene, frontalFace, lipPinchScene, lipPinchTalkingScene, lipRollScene, pinchWithOtherHandScene, SYNTHETIC, type Scene } from '../fixtures/synthetic/build';
 
 const th = thresholds as unknown as Thresholds;
 const STEP_MS = 50;
@@ -145,5 +146,37 @@ describe('입술 판정기 (합성 픽스처)', () => {
     const r = replayFixture(SYNTHETIC['synthetic/lip-roll-talking']!(), { thresholds: thNoHandOn });
     expect(r.byHabit.lipBiting.occurrences).toHaveLength(0);
     expect(r.byHabit.lipBiting.ambiguousFrames).toBeGreaterThan(0);
+  });
+});
+
+// DEC-059 (lesson 008): 집기 보류 조건은 집는 손(match인 손)의 검지 끝 깊이만 본다.
+describe('집는 검지 끝 깊이 (DEC-059)', () => {
+  const margin = th.zones.boundaryMargin;
+
+  /** 장면을 돌리고 마지막 특징과 신호를 돌려준다 */
+  function lastOf(scene: (t: number) => Scene, endMs: number): { f: Features; s: LipDetail } {
+    const h = createFeatureHistory(th);
+    let f: Features | null = null;
+    for (let t = 0; t < endMs; t += STEP_MS) f = computeFeatures({ t, ...scene(t) }, h);
+    return { f: f!, s: lipSignal(f, th) };
+  }
+
+  it('pinchIndexDepth는 집는 손(best)의 검지 끝 깊이다. 검지가 선 근처면 pinchIndexNearInnerLine', () => {
+    const { f, s } = lastOf(pinchWithOtherHandScene({ indexDepth: -margin / 2, thumbDepth: -5 * margin, otherTipDepth: -6 * margin, moving: true }), 2_000);
+    expect(f.hands).toHaveLength(2);
+    expect(s.match).toBe(true);
+    expect(s.handIndex).toBe(0);
+    expect(s.pinchIndexDepth).toBe(innerMouthDepth(f.hands[0]!.tips[1]!, f.zones));
+    expect(s.pinchIndexNearInnerLine).toBe(true);
+  });
+
+  it('다른 손의 손끝이 안쪽 입술선 근처여도(−0.75 × boundaryMargin) 집는 검지가 멀면 근처 아님', () => {
+    const { f, s } = lastOf(pinchWithOtherHandScene({ indexDepth: -2 * margin, thumbDepth: -5 * margin, otherTipDepth: -0.75 * margin, moving: true }), 2_000);
+    // 장면 확인: 다른 손(왼손) 중지 끝은 선 근처, 집는 손 검지 끝은 선 바깥 멀리
+    expect(innerMouthDepth(f.hands[1]!.tips[2]!, f.zones)).toBeGreaterThanOrEqual(-margin);
+    expect(s.match).toBe(true);
+    expect(s.handIndex).toBe(0);
+    expect(s.pinchIndexDepth!).toBeLessThan(-margin);
+    expect(s.pinchIndexNearInnerLine).toBe(false);
   });
 });

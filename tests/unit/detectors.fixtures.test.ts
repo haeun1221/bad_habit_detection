@@ -6,7 +6,9 @@
 // - 범위 밖 양성(DEC-038): 정확도 집계(표·정밀도·재현율)에서 빼고 따로 한 줄로 보여 준다. 어떤 습관으로도 확정되지 않는지는 계속 단언한다.
 // - 녹화는 이 파일에서 한 번만 로드·재생해 모든 describe가 같이 쓴다.
 // - 알려진 오탐(DEC-057, lesson 007): DEC로 결정한 (녹화, 잘못 확정되는 습관) 쌍만 정밀도 집계·교차 오판·교차 머무름 margin에서 빼고
-//   따로 한 줄로 보고한다. 그 쌍이 더 이상 오판이 아니면 실패해서 목록에서 지우라고 알린다.
+//   따로 한 줄로 보고한다. 그 쌍이 더 이상 오판이 아니면 실패해서 목록에서 지우라고 알린다. DEC-059(lesson 008)로 지금은 비어 있다.
+// - 알려진 미검출(DEC-059, lesson 008): DEC로 결정해 놓치는 (양성 녹화, 그 습관) 쌍만 재현율 단언과 DEC-039 양성 확정 단언에서 빼고
+//   따로 보고한다(재현율 줄에 포함·제외 값을 함께 적는다). 그 쌍이 확정되면 실패해서 목록에서 지우라고 알린다.
 // 기준값을 조정할 때만 실행한다(WORKFLOW 1장). 표를 보려면 --silent=false (vitest 5는 통과한 테스트의 콘솔 출력을 숨긴다):
 //   npx vitest run tests/unit/detectors.fixtures.test.ts --silent=false
 import { describe, expect, it } from 'vitest';
@@ -44,13 +46,25 @@ export interface KnownFalsePositive {
 }
 /**
  * 알려진 오탐 목록 (DEC-057, lesson 007). DEC로 결정한 경우만 넣는다. 부정 녹화(neg-*)는 넣을 수 없다(부정 → 습관 0은 예외 없이 단언).
- * - nail-04 → lipBiting (DEC-057): 손톱을 물면서 엄지를 입술에 대는 자세(7~15s)가 입술 집기 (b) 필수 조건을 모두 채운다.
- *   집기 중점 깊이가 lip-05와 겹쳐 지금 특징으로는 가를 수 없고, 기준값을 바꾸면 lip-05를 놓친다.
+ * 지금은 비어 있다: nail-04 → lipBiting(DEC-057)은 DEC-059(lesson 008, 집는 검지 끝이 안쪽 입술선 근처면 손톱·입술 보류)로 사라져
+ * 목록에서 뺐다. 구조는 남겨 둔다(빈 목록에서도 모든 단언이 그대로 동작한다).
  */
-const KNOWN_FALSE_POSITIVES: readonly KnownFalsePositive[] = [{ fixture: 'recorded/nail-04', habit: 'lipBiting', dec: 'DEC-057' }];
+const KNOWN_FALSE_POSITIVES: readonly KnownFalsePositive[] = [];
 
 function isKnownFalsePositive(fixture: string, habit: Habit): boolean {
   return KNOWN_FALSE_POSITIVES.some((k) => k.fixture === fixture && k.habit === habit);
+}
+
+/**
+ * 알려진 미검출 목록 (DEC-059, lesson 008). DEC로 결정해 놓치는 (양성 녹화, 그 녹화의 습관) 쌍만 넣는다.
+ * - lip-05 → lipBiting (DEC-059): 입술을 안쪽 입술선 바로 위에서 집어 뜯어 집는 검지 끝이 선 근처(깊이 ≥ −zones.boundaryMargin)에 있다.
+ *   손톱을 잘게 물며 엄지를 입술에 대는 자세(nail-03·04·05)와 구분되지 않아 손톱·입술 둘 다 판단 보류한다(정밀도 우선, DEC-007).
+ * 재현율 단언과 DEC-039 양성 확정 단언에서만 빼고 따로 보고한다. 다른 습관으로 확정되면 안 되는 것(교차 오판 0)은 그대로 단언한다.
+ */
+const KNOWN_MISSES: readonly KnownFalsePositive[] = [{ fixture: 'recorded/lip-05', habit: 'lipBiting', dec: 'DEC-059' }];
+
+function isKnownMiss(fixture: string, habit: Habit): boolean {
+  return KNOWN_MISSES.some((k) => k.fixture === fixture && k.habit === habit);
 }
 const MIN_RECALL = 0.7;
 const MS_PER_SECOND = 1000;
@@ -67,7 +81,7 @@ function predicted(r: ReplayResult): Col[] {
 
 interface Metrics {
   matrix: Record<Row, Record<Col, number>>;
-  perHabit: Record<Habit, { tp: number; fp: number; fn: number; knownFp: number; precision: number | null; recall: number | null }>;
+  perHabit: Record<Habit, { tp: number; fp: number; fn: number; knownFp: number; knownFn: number; precision: number | null; recall: number | null }>;
   negativesAs: Record<Habit, number>;
 }
 
@@ -75,7 +89,7 @@ function evaluate(results: ReplayResult[]): Metrics {
   const matrix = Object.fromEntries(ROWS.map((r) => [r, Object.fromEntries(COLS.map((c) => [c, 0]))])) as Metrics['matrix'];
   const negativesAs = Object.fromEntries(HABITS.map((h) => [h, 0])) as Record<Habit, number>;
   const perHabit = {} as Metrics['perHabit'];
-  for (const h of HABITS) perHabit[h] = { tp: 0, fp: 0, fn: 0, knownFp: 0, precision: null, recall: null };
+  for (const h of HABITS) perHabit[h] = { tp: 0, fp: 0, fn: 0, knownFp: 0, knownFn: 0, precision: null, recall: null };
   for (const r of results) {
     const row = expectedRow(r.fixture);
     const cols = predicted(r);
@@ -86,7 +100,9 @@ function evaluate(results: ReplayResult[]): Metrics {
       // 알려진 오탐(DEC-057)은 정밀도 집계에서 빼고 따로 보고한다 (혼동 행렬 칸에는 그대로 센다)
       if (hit && row !== h && !isKnownFalsePositive(r.fixture.name, h)) perHabit[h].fp += 1;
       if (hit && row !== h && isKnownFalsePositive(r.fixture.name, h)) perHabit[h].knownFp += 1;
-      if (!hit && row === h) perHabit[h].fn += 1;
+      // 알려진 미검출(DEC-059)은 재현율 집계에서 빼고 따로 보고한다 (혼동 행렬 칸에는 그대로 센다)
+      if (!hit && row === h && !isKnownMiss(r.fixture.name, h)) perHabit[h].fn += 1;
+      if (!hit && row === h && isKnownMiss(r.fixture.name, h)) perHabit[h].knownFn += 1;
       if (hit && row === 'negative') negativesAs[h] += 1;
     }
   }
@@ -109,7 +125,18 @@ function printKnownFalsePositives(results: ReplayResult[]): string {
     const now = !r ? '녹화 없음' : o ? `확정 ${sec(o.confirmedAt)}s (최대 머무름 ${sec(r.byHabit[k.habit].maxDwellMs)}s)` : '확정 없음(목록에서 지울 것)';
     return `${k.fixture.replace(/^\w+\//, '')} → ${k.habit} [${k.dec}] ${now}`;
   });
-  return `알려진 오탐 (정밀도·교차 오판 집계 제외, 혼동 행렬 칸에는 포함) ${items.length}개: ${items.join(', ')}`;
+  return `알려진 오탐 (정밀도·교차 오판 집계 제외, 혼동 행렬 칸에는 포함) ${items.length}개: ${items.join(', ') || '없음'}`;
+}
+
+/** 알려진 미검출 줄: 목록의 쌍과 지금 결과 */
+function printKnownMisses(results: ReplayResult[]): string {
+  const items = KNOWN_MISSES.map((k) => {
+    const r = results.find((x) => x.fixture.name === k.fixture);
+    const o = r?.byHabit[k.habit].occurrences[0];
+    const now = !r ? '녹화 없음' : o ? `확정 ${sec(o.confirmedAt)}s(목록에서 지울 것)` : `확정 없음 (최대 머무름 ${sec(r.byHabit[k.habit].maxDwellMs)}s, 예측 ${predicted(r).join(',')})`;
+    return `${k.fixture.replace(/^\w+\//, '')} → ${k.habit} [${k.dec}] ${now}`;
+  });
+  return `알려진 미검출 (재현율·DEC-039 양성 확정 단언 제외, 혼동 행렬 칸에는 포함) ${items.length}개: ${items.join(', ') || '없음'}`;
 }
 
 function printMatrix(title: string, m: Metrics): string {
@@ -120,7 +147,9 @@ function printMatrix(title: string, m: Metrics): string {
     const p = m.perHabit[h];
     // 알려진 오탐(DEC-057)이 있으면 그것까지 센 원시 정밀도도 같은 줄에 적는다 (정밀도 줄만 옮겨 적어도 오탐이 가려지지 않게)
     const raw = p.knownFp > 0 ? ` [알려진 오탐 제외. 포함하면 ${pct(p.tp / (p.tp + p.fp + p.knownFp))}, 알려진 오탐 ${p.knownFp}]` : '';
-    lines.push(`${h}: 정밀도 ${pct(p.precision)}${raw} 재현율 ${pct(p.recall)} (TP ${p.tp}, FP ${p.fp}, FN ${p.fn}), 부정 → ${h} ${m.negativesAs[h]}회`);
+    // 알려진 미검출(DEC-059)이 있으면 그것까지 센 원시 재현율도 같은 줄에 적는다
+    const rawRecall = p.knownFn > 0 ? ` [알려진 미검출 제외. 포함하면 ${pct(p.tp / (p.tp + p.fn + p.knownFn))}, 알려진 미검출 ${p.knownFn}]` : '';
+    lines.push(`${h}: 정밀도 ${pct(p.precision)}${raw} 재현율 ${pct(p.recall)}${rawRecall} (TP ${p.tp}, FP ${p.fp}, FN ${p.fn}), 부정 → ${h} ${m.negativesAs[h]}회`);
   }
   return lines.join('\n');
 }
@@ -174,6 +203,7 @@ describe('혼동 행렬: 합성 + 녹화 픽스처', () => {
         printMatrix('[녹화 픽스처]', rec),
         printOutOfScope(recordedResults),
         printKnownFalsePositives(recordedResults),
+        printKnownMisses(recordedResults),
         printMatrix('[합성 + 녹화 픽스처]', all),
         printOutOfScope([...syntheticResults, ...recordedResults]),
         printFixtures([...syntheticResults, ...recordedResults]),
@@ -215,7 +245,7 @@ describe('혼동 행렬: 합성 + 녹화 픽스처', () => {
     }
   });
 
-  it('알려진 오탐 (DEC-057): 목록의 쌍은 양성 녹화이고 지금도 그 습관으로 잘못 확정된다 (사라지면 목록에서 지울 것)', () => {
+  it('알려진 오탐 (DEC-057, DEC-059 뒤로 비어 있음): 목록의 쌍은 양성 녹화이고 지금도 그 습관으로 잘못 확정된다 (사라지면 목록에서 지울 것)', () => {
     console.log(printKnownFalsePositives(recordedResults));
     for (const k of KNOWN_FALSE_POSITIVES) {
       const r = recordedResults.find((x) => x.fixture.name === k.fixture);
@@ -230,6 +260,20 @@ describe('혼동 행렬: 합성 + 녹화 픽스처', () => {
     }
   });
 
+  it('알려진 미검출 (DEC-059): 목록의 쌍은 그 습관의 양성 녹화이고 지금도 확정되지 않으며, 다른 습관으로도 확정되지 않는다 (확정되면 목록에서 지울 것)', () => {
+    console.log(printKnownMisses(recordedResults));
+    for (const k of KNOWN_MISSES) {
+      const r = recordedResults.find((x) => x.fixture.name === k.fixture);
+      expect(r, `${k.fixture} 녹화가 없음`).toBeDefined();
+      expect(expectedRow(r!.fixture), `${k.fixture}: 기대 습관이 ${k.habit}인 양성 녹화만 알려진 미검출로 둘 수 있다`).toBe(k.habit);
+      expect(
+        r!.byHabit[k.habit].occurrences.length,
+        `${k.fixture} → ${k.habit}이 확정된다. KNOWN_MISSES에서 지우고 ${k.dec}를 갱신할 것`,
+      ).toBe(0);
+      for (const h of HABITS) expect(r!.byHabit[h].occurrences.length, `${k.fixture} → ${h}`).toBe(0);
+    }
+  });
+
   it('녹화: 정밀도 ≥ 90% (습관 3종, 픽스처 단위)', () => {
     for (const h of EVALUATED) {
       const p = rec.perHabit[h];
@@ -238,11 +282,22 @@ describe('혼동 행렬: 합성 + 녹화 픽스처', () => {
     }
   });
 
-  it('녹화: 재현율 ≥ 70% (픽스처 단위, 범위 밖 양성 제외)', () => {
+  it('녹화: 재현율 ≥ 70% (픽스처 단위, 범위 밖 양성·알려진 미검출 제외. 포함 값은 출력 줄에)', () => {
     for (const h of EVALUATED) {
       const p = rec.perHabit[h];
       expect(p.tp + p.fn, `${h} 양성 녹화 수`).toBeGreaterThan(0);
       expect(p.recall!, `${h} 재현율`).toBeGreaterThanOrEqual(MIN_RECALL);
+    }
+  });
+
+  it('알려진 미검출(DEC-059)까지 포함한 재현율도 ≥ 70% (녹화, 합성 + 녹화. 범위 밖 양성 제외)', () => {
+    for (const [name, m] of [['녹화', rec], ['합성 + 녹화', all]] as const) {
+      for (const h of EVALUATED) {
+        const p = m.perHabit[h];
+        const total = p.tp + p.fn + p.knownFn;
+        expect(total, `${name} ${h} 양성 수`).toBeGreaterThan(0);
+        expect(p.tp / total, `${name} ${h} 재현율(알려진 미검출 포함)`).toBeGreaterThanOrEqual(MIN_RECALL);
+      }
     }
   });
 });
@@ -441,7 +496,10 @@ describe('task-04 여유: 손톱·입술 (녹화)', () => {
 
   it('확신도 (DEC-039, 확정된 순간끼리): 양성 픽스처(합성·녹화, 범위 밖 제외)의 확정 시점 확신도는 모두 0 < c ≤ 1', () => {
     // 부정 픽스처의 확정 0은 위 '부정 픽스처(합성·녹화)를 습관으로 판정한 횟수 0'이 단언한다
-    const positives = [...syntheticResults, ...recordedResults].filter((r) => !isOutOfScope(r) && expectedRow(r.fixture) !== 'negative');
+    // 알려진 미검출(DEC-059)은 확정이 없는 것이 결정이라 뺀다 (따로 '알려진 미검출' 단언이 확인한다)
+    const positives = [...syntheticResults, ...recordedResults].filter(
+      (r) => !isOutOfScope(r) && expectedRow(r.fixture) !== 'negative' && !isKnownMiss(r.fixture.name, expectedRow(r.fixture) as Habit),
+    );
     expect(positives.length).toBeGreaterThan(0);
     for (const r of positives) {
       const h = expectedRow(r.fixture) as Habit;
@@ -471,7 +529,11 @@ describe('task-04 여유: 손톱·입술 (녹화)', () => {
 
 // ---- lesson 002 (입술 집기가 손톱과 헷갈려 보류됨, DEC-040) 재발 방지 ----
 
-/** lesson 002에서 추가한 녹화: 혼동 행렬에 반드시 들어 있어야 하고 입술로 확정되어야 한다 */
+/**
+ * lesson 002에서 추가한 녹화: 혼동 행렬에 반드시 들어 있어야 하고 입술로 확정되어야 한다.
+ * lip-05는 DEC-059(lesson 008)부터 알려진 미검출이다(집는 검지 끝이 안쪽 입술선 근처라 손톱·입술 둘 다 보류). 다른 습관으로
+ * 확정되지 않는 것만 확인한다.
+ */
 const LESSON_002_RECORDINGS: Record<string, Row> = {
   'recorded/lip-04': 'lipBiting',
   'recorded/lip-05': 'lipBiting',
@@ -479,6 +541,11 @@ const LESSON_002_RECORDINGS: Record<string, Row> = {
 /** 기준값 흔들기: zones.innerLineBand에 이 배수를 곱해도 녹화의 확정 결과가 같아야 한다 (한 녹화에 맞춘 값이 아님을 확인) */
 // lesson 007(DEC-040 Note): nail-04를 넣으면 통과 범위가 0.005~0.013으로 좁아져 위쪽 배수를 1.5 → 1.25로 낮춤 (사용자 결정)
 const INNER_LINE_SHAKE_FACTORS = [0.5, 1.25];
+/**
+ * 기준값 흔들기 (DEC-059, lesson 008): zones.boundaryMargin(집는 검지 끝 근처 보류)에 이 배수를 곱해도 녹화의 확정 결과가 같아야 한다.
+ * 통과 범위 0.015~0.03 (아래 nail-04: 0.01이면 입술 머무름 2.2s로 margin 실패, 위 lip-08: 0.04면 놓침)
+ */
+const BOUNDARY_MARGIN_SHAKE_FACTORS = [0.75, 1.5];
 const MEDIAN = 0.5;
 
 /** 픽스처별 확정된 습관 목록 (예측 열과 같은 기준, 확정이 없으면 빈 목록) */
@@ -493,18 +560,22 @@ function withoutKnown(confirmed: Record<string, Habit[]>): Record<string, Habit[
 
 /** 알려진 오탐 쌍이 확정됐는지 (출력만) */
 function knownLine(confirmed: Record<string, Habit[]>): string {
-  return KNOWN_FALSE_POSITIVES.map((k) => `${k.fixture} → ${k.habit} ${confirmed[k.fixture]?.includes(k.habit) ? '확정' : '확정 없음'}`).join(', ');
+  return KNOWN_FALSE_POSITIVES.map((k) => `${k.fixture} → ${k.habit} ${confirmed[k.fixture]?.includes(k.habit) ? '확정' : '확정 없음'}`).join(', ') || '없음';
 }
 
 describe('lesson 002 재발 방지: 안쪽 입술선 띠 (DEC-040, 녹화)', () => {
   const th = timing(false);
   const inScope = recorded.filter((f) => !OUT_OF_SCOPE.includes(f.name));
 
-  it('새 녹화(lip-04, lip-05)가 혼동 행렬에 들어 있고 입술로만 확정된다', () => {
+  it('새 녹화(lip-04, lip-05)가 혼동 행렬에 들어 있고 입술로만 확정된다 (lip-05는 알려진 미검출: 어떤 습관으로도 확정 없음, DEC-059)', () => {
     for (const [name, row] of Object.entries(LESSON_002_RECORDINGS)) {
       const r = recordedResults.find((x) => x.fixture.name === name);
       expect(r, `${name} 녹화가 없음`).toBeDefined();
       expect(expectedRow(r!.fixture), `${name} 라벨`).toBe(row);
+      if (isKnownMiss(name, row as Habit)) {
+        expect(predicted(r!).filter((c) => HABITS.includes(c as Habit)), name).toEqual([]);
+        continue;
+      }
       expect(predicted(r!), name).toEqual([row]);
     }
   });
@@ -520,6 +591,18 @@ describe('lesson 002 재발 방지: 안쪽 입술선 띠 (DEC-040, 녹화)', () 
     }
     console.log(['\n기준값 흔들기 (DEC-040)', `innerLineBand ${th.zones.innerLineBand}: ${evaluateLine(base)} | 알려진 오탐: ${knownLine(base)}`, ...lines].join('\n'));
   }, 30_000); // 녹화 전체를 기준값별로 다시 재생 (노트북에서 약 6.5s)
+
+  it(`기준값 흔들기: boundaryMargin(집는 검지 끝 근처 보류, DEC-059) × ${BOUNDARY_MARGIN_SHAKE_FACTORS.join(', ')}에서도 녹화의 확정 결과가 같다`, () => {
+    const base = confirmedOf(recordedResults.filter((r) => !isOutOfScope(r)));
+    const lines: string[] = [];
+    for (const k of BOUNDARY_MARGIN_SHAKE_FACTORS) {
+      const shaken: Thresholds = { ...th, zones: { ...th.zones, boundaryMargin: th.zones.boundaryMargin * k } };
+      const got = confirmedOf(inScope.map((f) => replayFixture(f, { thresholds: shaken })));
+      lines.push(`boundaryMargin ${shaken.zones.boundaryMargin}: ${evaluateLine(got)}`);
+      expect(withoutKnown(got), `boundaryMargin × ${k}`).toEqual(withoutKnown(base));
+    }
+    console.log(['\n기준값 흔들기 (DEC-059)', `boundaryMargin ${th.zones.boundaryMargin}: ${evaluateLine(base)}`, ...lines].join('\n'));
+  }, 30_000);
 
   it('신호 표 (단언 없음): 손톱·입술 양성 녹화에서 입 안 손끝 하나인 프레임의 깊이·다른 손끝 거리 중앙값', () => {
     const band = th.zones.innerLineBand;
@@ -599,7 +682,7 @@ describe('lesson 005 재발 방지: 입술 집기 손은 턱 괴기 받침이 �
       if (row === 'chinRest') expect(n, f.name).toBe(0);
     }
     console.log(lines.join('\n'));
-  });
+  }, 30_000); // 녹화 전체의 특징을 다시 계산 (lesson 008: 노트북 부하 중 6.4s로 기본 5s를 넘음)
 });
 
 // ---- lesson 006 (얼굴이 옆을 향하면 턱 괴기를 놓침, 받침 손과 머리가 함께 움직임) 재발 방지 ----
@@ -690,7 +773,8 @@ describe('lesson 007 재발 방지: 녹화 이름·라벨, 저fps 녹화, 알려
         return `${o ? `${sec(o.confirmedAt)}s` : '-'}/${sec(r.byHabit[h].maxDwellMs)}s`;
       };
       const shown = row === 'negative' ? HABITS : [row];
-      lines.push(`${f.name.padEnd(30)} ${row.padEnd(10)} ${shown.map((h) => `${h} ${cell(orig, h)} → ${cell(low, h)}`).join(', ')}`);
+      const missMark = row !== 'negative' && isKnownMiss(f.name, row) ? ` [알려진 미검출 ${KNOWN_MISSES.find((k) => k.fixture === f.name)!.dec}]` : '';
+      lines.push(`${f.name.padEnd(30)} ${row.padEnd(10)} ${shown.map((h) => `${h} ${cell(orig, h)} → ${cell(low, h)}`).join(', ')}${missMark}`);
       if (row === 'negative') {
         for (const h of HABITS) expect(low.byHabit[h].occurrences.length, `${low.fixture.name} → ${h}`).toBe(0);
         expect(low.byHabit.chinRest.maxDwellMs, `${low.fixture.name} 턱 괴기 머무름`).toBeLessThan(limit);
@@ -706,5 +790,29 @@ describe('lesson 007 재발 방지: 녹화 이름·라벨, 저fps 녹화, 알려
     lines.push(`저fps 재현율 (참고, 단언 없음): ${hits}/${positives}`);
     console.log(lines.join('\n'));
     expect(sources.length).toBeGreaterThan(0);
+  });
+});
+
+// ---- lesson 008 (유령 손·손톱 잘게 물어뜯기, DEC-058·059) 재발 방지 ----
+
+/** lesson 008에서 추가한 녹화 (DEC-055 이후 감지를 끄고 녹화, 7.1~13.8s에 같은 쪽 손이 둘로 잡힘) */
+const LESSON_008_RECORDING = 'recorded/nail-05';
+
+describe('lesson 008 재발 방지: 같은 쪽 손 중복(DEC-058), 집는 검지 끝 근처 보류(DEC-059) (녹화)', () => {
+  it('nail-05가 혼동 행렬에 있고 손톱으로만 확정된다', () => {
+    const r = recordedResults.find((x) => x.fixture.name === LESSON_008_RECORDING);
+    expect(r, `${LESSON_008_RECORDING} 녹화가 없음`).toBeDefined();
+    expect(expectedRow(r!.fixture)).toBe('nailBiting');
+    expect(predicted(r!)).toEqual(['nailBiting']);
+  });
+
+  it('같은 handedness 손 둘인 프레임 수 (단언 없음, 새 녹화를 받을 때 비교)', () => {
+    const lines = ['\n같은 handedness 손 둘인 프레임 (DEC-058: 첫 번째 손만 씀)'];
+    for (const f of recorded) {
+      const n = f.frames.filter((fr) => fr.hands.length > new Set(fr.hands.map((h) => h.handedness)).size).length;
+      if (n > 0) lines.push(`${f.name.padEnd(30)} ${n}프레임 / ${f.frames.length}`);
+    }
+    console.log(lines.join('\n'));
+    expect(lines.length).toBeGreaterThan(1);
   });
 });

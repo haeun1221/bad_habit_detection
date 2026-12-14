@@ -87,8 +87,24 @@ function windowOf<T>(map: Map<string, T>, key: string, make: () => T): T {
   return win;
 }
 
-export function computeFeatures(raw: Frame, history: FeatureHistory): Features | null {
+/**
+ * 같은 쪽 손 중복 제거 (DEC-058, lesson 008): handedness가 같은 손이 둘 이상이면 첫 번째 손만 남긴다.
+ * MediaPipe가 같은 손을 한 번 더 잡으면(유령 손) 보정기·움직임 창이 handedness로 손을 찾아 같은 관측을 두 번 세게 된다.
+ * 특징 계산 입구(보정 전)에서만 거르고, 공급자 출력과 녹화 원본은 그대로 둔다.
+ */
+export function uniqueHands(frame: Frame): Frame {
+  const seen = new Set<string>();
+  const hands = frame.hands.filter((h) => {
+    if (seen.has(h.handedness)) return false;
+    seen.add(h.handedness);
+    return true;
+  });
+  return hands.length === frame.hands.length ? frame : { ...frame, hands };
+}
+
+export function computeFeatures(input: Frame, history: FeatureHistory): Features | null {
   const { th } = history;
+  const raw = uniqueHands(input);
   // DEC-056: 손을 재사용한 프레임은 손을 새 관측으로 세지 않는다 (공급자가 단 표시만 본다)
   const handsReused = raw.meta?.handsReused === true;
   const frame = history.smoother.smooth(raw, { handsReused });

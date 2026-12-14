@@ -57,7 +57,17 @@ export function chinRestDebug(p: HabitPipeline): { score: number; supported: boo
 
 export interface MouthDebug {
   nail: { reason: string; tipsInMouth: number; maxTipDepth: number | null; motionStd: number | null; dwellMs: number } | null;
-  lip: { reason: string; blendshape: number; noHandEnabled: boolean; pinch: number | null; talking: boolean; dwellMs: number } | null;
+  lip: {
+    reason: string;
+    blendshape: number;
+    noHandEnabled: boolean;
+    pinch: number | null;
+    /** 집는 검지 끝 깊이와 안쪽 입술선 근처 여부 (DEC-059) */
+    pinchIndexDepth: number | null;
+    pinchIndexNearInnerLine: boolean;
+    talking: boolean;
+    dwellMs: number;
+  } | null;
   ambiguousMouth: { episodes: number; frames: number };
 }
 
@@ -69,7 +79,7 @@ export function mouthDebug(p: HabitPipeline): MouthDebug {
   const l = lip?.last;
   return {
     nail: nail ? { reason: n?.reason ?? 'noFace', tipsInMouth: n?.tipsInMouth ?? 0, maxTipDepth: n?.maxTipDepth ?? null, motionStd: n?.motionStd ?? null, dwellMs: nail.dwellMs } : null,
-    lip: lip ? { reason: l?.reason ?? 'noFace', blendshape: l?.blendshape ?? 0, noHandEnabled: p.detectors.th.lip.noHandEnabled, pinch: l?.pinch ?? null, talking: l?.talking ?? false, dwellMs: lip.dwellMs } : null,
+    lip: lip ? { reason: l?.reason ?? 'noFace', blendshape: l?.blendshape ?? 0, noHandEnabled: p.detectors.th.lip.noHandEnabled, pinch: l?.pinch ?? null, pinchIndexDepth: l?.pinchIndexDepth ?? null, pinchIndexNearInnerLine: l?.pinchIndexNearInnerLine ?? false, talking: l?.talking ?? false, dwellMs: lip.dwellMs } : null,
     ambiguousMouth: { ...p.detectors.ambiguousMouth },
   };
 }

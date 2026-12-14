@@ -193,9 +193,21 @@ export const devText = {
   /** 손톱 판정 근거 (task-04): 입 안 손끝 수, 가장 깊은 손끝 깊이(DEC-040, 안 +/밖 −, 입술선 띠), 손끝 움직임 흩어짐, 머무름 */
   nailDebug: (reason: string, tipsInMouth: number, maxTipDepth: number | null, band: number, motionStd: number | null, dwellSec: number) =>
     `손톱: ${nailReasonText[reason] ?? reason} · 입 안 손끝 ${tipsInMouth}개 · 손끝 깊이 ${maxTipDepth === null ? '-' : maxTipDepth.toFixed(3)} (입술선 띠 ±${band}) · 움직임 ${motionStd === null ? '-' : motionStd.toFixed(3)} · 머무름 ${dwellSec.toFixed(1)}초`,
-  /** 입술 판정 근거 (task-04): 근거, (a) blendshape(꺼져 있으면 표시, DEC-038), 집기 거리, 말하는 중, 머무름 */
-  lipDebug: (reason: string, blendshape: number, noHandEnabled: boolean, pinch: number | null, talking: boolean, dwellSec: number) =>
-    `입술: ${lipReasonText[reason] ?? reason} · 손 없이 깨물기 ${noHandEnabled ? '' : '판정 꺼짐(참고값) '}blendshape ${blendshape.toFixed(2)} · 집기 ${pinch === null ? '-' : pinch.toFixed(3)}${talking ? ' · 말하는 중' : ''} · 머무름 ${dwellSec.toFixed(1)}초`,
+  /**
+   * 입술 판정 근거 (task-04): 근거, (a) blendshape(꺼져 있으면 표시, DEC-038), 집기 거리, 집는 검지 끝 깊이(DEC-059), 말하는 중, 머무름.
+   * 집기 신호인데 검지 끝이 안쪽 입술선 근처면 손톱·입술 둘 다 보류된 이유를 붙인다(DEC-059)
+   */
+  lipDebug: (
+    reason: string,
+    blendshape: number,
+    noHandEnabled: boolean,
+    pinch: number | null,
+    pinchIndexDepth: number | null,
+    pinchIndexNearInnerLine: boolean,
+    talking: boolean,
+    dwellSec: number,
+  ) =>
+    `입술: ${lipReasonText[reason] ?? reason}${reason === 'pinch' && pinchIndexNearInnerLine ? ' (검지 끝이 안쪽 입술선 근처라 손톱·입술 보류)' : ''} · 손 없이 깨물기 ${noHandEnabled ? '' : '판정 꺼짐(참고값) '}blendshape ${blendshape.toFixed(2)} · 집기 ${pinch === null ? '-' : pinch.toFixed(3)} · 집는 검지 깊이 ${pinchIndexDepth === null ? '-' : pinchIndexDepth.toFixed(3)}${talking ? ' · 말하는 중' : ''} · 머무름 ${dwellSec.toFixed(1)}초`,
   /** ambiguous_mouth (DEC-017) 개발 로그 */
   ambiguousMouth: (episodes: number, frames: number) => `손톱·입술 구분 보류(ambiguous_mouth) ${episodes}회 · ${frames}프레임`,
   ambiguousMouthLog: 'ambiguous_mouth',

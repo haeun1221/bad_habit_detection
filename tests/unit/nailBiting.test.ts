@@ -9,6 +9,8 @@ import { fingertipScene, innerLineScene, nailScene, SYNTHETIC, type Scene } from
 
 const th = thresholds as unknown as Thresholds;
 const STEP_MS = 50;
+/** 합성 얼굴 너비 (정규화 x, tests/fixtures/synthetic/build.ts DEFAULT_FACE.width) */
+const FACE_WIDTH_NORM = 0.3;
 
 /** 장면을 [0, endMs) 동안 돌리고 마지막 신호를 돌려준다 */
 function lastSignal(scene: (t: number) => Scene, endMs: number): NailDetail {
@@ -136,5 +138,92 @@ describe('손톱 판정기 (합성 픽스처)', () => {
     for (let t = 0; t < 5_000; t += STEP_MS) verdict = d.step(computeFeatures({ t, ...scene(t) }, h), t).verdict;
     expect(verdict).toBe('confirmed');
     expect(d.last?.reason).toBe('match');
+  });
+});
+
+// DEC-058 (lesson 008): 같은 손을 MediaPipe가 한 번 더 잡으면(유령 손, handedness 같음) 첫 번째 손만 쓴다.
+// 보정기·움직임 창이 handedness로 손을 찾아, 중복 손은 같은 검지 끝을 두 번 세게 만들었다(nail-05 multiTip).
+describe('같은 쪽 손 중복 (DEC-058, lesson 008)', () => {
+  /** 장면의 손을 조금 옮긴 복사본(유령 손)을 뒤에 붙인다. 손끝은 여전히 입 안 */
+  function withGhost(scene: (t: number) => Scene, handedness?: 'Left' | 'Right') {
+    return (t: number): Scene => {
+      const s = scene(t);
+      const real = s.hands[0]!;
+      const ghost = { handedness: handedness ?? real.handedness, landmarks: real.landmarks.map(([x, y, z]) => [x + 0.002, y + 0.002, z] as [number, number, number]) };
+      return { ...s, hands: [real, ghost] };
+    };
+  }
+
+  it('handedness가 같은 손 둘 → 특징의 손은 하나, 손톱은 multiTip이 아니라 match', () => {
+    const scene = withGhost(nailScene(true));
+    const h = createFeatureHistory(th);
+    let f = computeFeatures({ t: 0, ...scene(0) }, h);
+    for (let t = STEP_MS; t < 2_000; t += STEP_MS) f = computeFeatures({ t, ...scene(t) }, h);
+    expect(f!.hands).toHaveLength(1);
+    const s = nailSignal(f, th);
+    expect(s.reason).toBe('match');
+    expect(s.tipsInMouth).toBe(1);
+  });
+
+  it('유령 손이 있어도 손끝 움직임 값은 손 하나일 때와 같다 (같은 표본을 두 번 넣지 않음)', () => {
+    const one = createFeatureHistory(th);
+    const two = createFeatureHistory(th);
+    const base = nailScene(true);
+    const ghost = withGhost(base);
+    let a = null;
+    let b = null;
+    for (let t = 0; t < 2_000; t += STEP_MS) {
+      a = computeFeatures({ t, ...base(t) }, one);
+      b = computeFeatures({ t, ...ghost(t) }, two);
+    }
+    expect(b!.hands[0]!.tipMotion).toEqual(a!.hands[0]!.tipMotion);
+    expect(b!.hands[0]!.tips).toEqual(a!.hands[0]!.tips);
+  });
+
+  it('실측과 비슷한 유령 손(손목 약 0.4, 검지 끝 약 0.05 떨어짐, 손이 더 작음)도 첫 번째 손만 쓴다 (nail-05 7.1~13.8s)', () => {
+    const base = nailScene(true);
+    // 첫 손을 검지 끝을 중심으로 돌리고(GHOST_TURN_RAD) 줄인(GHOST_SHRINK) 복사본을 검지 끝 0.05 옆에 둔다.
+    // 손목이 검지 끝 둘레로 돌아가 약 0.4 떨어지고 손이 더 작아진다(nail-05 실측: 손목 0.43, 검지 끝 0.055, 크기 0.35 vs 0.47)
+    const GHOST_SHRINK = 0.75;
+    const GHOST_TURN_RAD = Math.PI / 4;
+    const IMAGE_ASPECT = th.camera.width / th.camera.height;
+    const scene = (t: number): Scene => {
+      const s = base(t);
+      const real = s.hands[0]!;
+      const tip = real.landmarks[8]!;
+      const cos = Math.cos(GHOST_TURN_RAD) * GHOST_SHRINK;
+      const sin = Math.sin(GHOST_TURN_RAD) * GHOST_SHRINK;
+      const shift = 0.05 * FACE_WIDTH_NORM;
+      const ghost = {
+        handedness: real.handedness,
+        landmarks: real.landmarks.map(([x, y, z]) => {
+          const dx = (x - tip[0]) * IMAGE_ASPECT;
+          const dy = y - tip[1];
+          return [tip[0] + (dx * cos - dy * sin) / IMAGE_ASPECT + shift, tip[1] + dx * sin + dy * cos, z] as [number, number, number];
+        }),
+      };
+      return { ...s, hands: [real, ghost] };
+    };
+    // 장면 확인: 보정 없이 두 손을 따로 재면 실측과 비슷하다
+    const raw = scene(0);
+    const one = (hi: number) => computeFeatures({ t: 0, face: raw.face, hands: [raw.hands[hi]!] }, createFeatureHistory(th, 'none'))!.hands[0]!;
+    const [a, b] = [one(0), one(1)];
+    const dist = (p: [number, number], q: [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    expect(dist(a.tips[1]! as [number, number], b.tips[1]! as [number, number])).toBeGreaterThan(0.03);
+    expect(dist(a.tips[1]! as [number, number], b.tips[1]! as [number, number])).toBeLessThan(0.08);
+    expect(dist(a.wrist as [number, number], b.wrist as [number, number])).toBeGreaterThan(0.3);
+    expect(dist(a.wrist as [number, number], b.wrist as [number, number])).toBeLessThan(0.5);
+    expect(b.size).toBeLessThan(a.size);
+    const s = lastSignal(scene, 2_000);
+    expect(s.reason).toBe('match');
+    expect(s.tipsInMouth).toBe(1);
+  });
+
+  it('handedness가 다른 두 손은 그대로 둘이다 (손끝 둘이 입 안이면 multiTip 보류)', () => {
+    const real = nailScene(true)(0).hands[0]!;
+    const other = real.handedness === 'Right' ? 'Left' : 'Right';
+    const s = lastSignal(withGhost(nailScene(true), other), 2_000);
+    expect(s.reason).toBe('multiTip');
+    expect(s.tipsInMouth).toBe(2);
   });
 });

@@ -8,13 +8,15 @@
 //       중점의 작은 반복 움직임(lip.motionMin~motionMax 또는 lip.minReversals/초).
 //   말하는 중(features.mouth.talking)이면 판정하지 않는다: match = false, 판단 보류, confidence 0.
 // confidence: (a) blendshape 값의 초과 정도, (b) 집기 거리·위치·움직임 충족 정도의 평균. 둘 중 큰 값.
+// DEC-059(lesson 008): 집는 손(best)의 검지 끝 깊이(innerMouthDepth)와 "안쪽 입술선 근처"(깊이 ≥ −zones.boundaryMargin) 여부를
+// 판단 근거로 내놓는다. 이 판정기는 match를 바꾸지 않고, 통합기(combine.ts)가 손톱·입술 둘 다 보류(ambiguous_mouth)로 바꾼다.
 // 얼굴이 없으면 판단 보류(입력 없음). 손: (a)가 꺼져 있으면(lip.noHandEnabled = false, DEC-038) 판정에 쓰는 신호가 (b) 집기뿐이라
 // 손이 필수 입력이다. 손이 없으면 입력 없음(noHand) → 판단 보류(FR-07, SPEC 4.3 공통 규칙, 알림·기록 없음).
 // (a)가 켜져 있으면 손 없이도 판정하므로 손은 필수 입력이 아니다.
 import type { Thresholds } from '../config/thresholds';
-import { distanceToLips } from '../features/faceZones';
+import { distanceToLips, innerMouthDepth } from '../features/faceZones';
 import type { Features, HandFeatures } from '../features/index';
-import { BLENDSHAPE } from '../shared/mediapipe';
+import { BLENDSHAPE, HAND, HAND_TIPS } from '../shared/mediapipe';
 import { atLeastScore, atMostScore, mean, repeatMotion } from './confidence';
 import { lipPinchPosture } from './lipPinch';
 import { createSignalDetector, type DetailBase, type SignalDetector } from './signalDetector';
@@ -22,6 +24,8 @@ import { NO_INPUT } from './stateMachine';
 
 /** blendshape 값의 최대 (0~1) */
 const BLENDSHAPE_FULL = 1;
+/** HandFeatures.tips 안의 검지 끝 위치 */
+const INDEX_TIP = HAND_TIPS.indexOf(HAND.indexTip);
 
 export interface LipDetail extends DetailBase {
   /** noFace·noHand = 입력 없음(noHand는 (a)가 꺼져 있을 때만), talking = 말하는 중(보류), blendshape = (a) 충족, pinch = (b) 충족, none = 둘 다 아님 */
@@ -40,6 +44,10 @@ export interface LipDetail extends DetailBase {
   pinch: number | null;
   /** (b)에 쓴 손의 집기 중점 흩어짐 */
   pinchMotionStd: number | null;
+  /** (b)에 쓴 손(집는 손)의 검지 끝 깊이 (innerMouthDepth: 안 +, 밖 −). 손이 없으면 null (DEC-059) */
+  pinchIndexDepth: number | null;
+  /** 집는 손의 검지 끝이 안쪽 입술선 근처(깊이 ≥ −zones.boundaryMargin). 통합기가 ambiguous_mouth에 쓴다 (DEC-059) */
+  pinchIndexNearInnerLine: boolean;
   handIndex: number | null;
 }
 
@@ -79,6 +87,8 @@ export function lipSignal(f: Features | null, th: Thresholds): LipDetail {
       noHandEnabled: th.lip.noHandEnabled,
       pinch: null,
       pinchMotionStd: null,
+      pinchIndexDepth: null,
+      pinchIndexNearInnerLine: false,
       handIndex: null,
     };
   }
@@ -96,6 +106,8 @@ export function lipSignal(f: Features | null, th: Thresholds): LipDetail {
     null,
   );
   const bestHand = best ? f.hands[best.handIndex]! : null;
+  const indexTip = bestHand ? bestHand.tips[INDEX_TIP] : undefined;
+  const pinchIndexDepth = indexTip ? innerMouthDepth(indexTip, f.zones) : null;
   const common = {
     talking: f.mouth.talking,
     jawOpenStd: f.mouth.jawOpenStd,
@@ -104,6 +116,8 @@ export function lipSignal(f: Features | null, th: Thresholds): LipDetail {
     noHandEnabled: th.lip.noHandEnabled,
     pinch: bestHand ? bestHand.pinch : null,
     pinchMotionStd: bestHand ? bestHand.pinchMotion.std : null,
+    pinchIndexDepth,
+    pinchIndexNearInnerLine: pinchIndexDepth !== null && pinchIndexDepth >= -th.zones.boundaryMargin,
     handIndex: best ? best.handIndex : null,
   };
   // (a)가 꺼져 있으면 손이 필수 입력: 손이 없으면 입력 없음(판단 보류)

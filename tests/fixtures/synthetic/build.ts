@@ -513,6 +513,35 @@ export function innerLineScene(options: InnerLineSceneOptions) {
   };
 }
 
+/** 다른 손(왼손)의 엄지·검지 끝: 입에서 멀고 서로 떨어져 있어 집기가 아니다 (DEC-059 테스트) */
+const OTHER_HAND_THUMB: [number, number] = [-0.7, 0.7];
+const OTHER_HAND_INDEX: [number, number] = [-0.4, 0.4];
+
+export interface PinchWithOtherHandOptions extends InnerLineSceneOptions {
+  /** 다른 손(왼손) 중지 끝의 안쪽 입술선 깊이 (안 +, 밖 −) */
+  otherTipDepth: number;
+}
+
+/**
+ * innerLineScene의 오른손(집는 손)에 더해, 왼손 중지 끝을 같은 세로선의 안쪽 입술선 깊이 otherTipDepth에 둔다 (DEC-059 테스트:
+ * 보류 조건은 집는 손의 검지 끝만 본다). 왼손은 handedness가 달라 DEC-058 중복 제거 대상이 아니다
+ */
+export function pinchWithOtherHandScene(options: PinchWithOtherHandOptions) {
+  const face = INNER_LINE_FACE;
+  const [mu] = mouthFacePoint(face);
+  const pinching = innerLineScene(options);
+  const otherV = innerLineV(face, mu, options.otherTipDepth);
+  const other = withPoints(placeHandOnFace(face, { handedness: 'Left', wrist: [-0.5, 0.45], angleDeg: 20, curl: CURLED }), face, {
+    4: OTHER_HAND_THUMB,
+    8: OTHER_HAND_INDEX,
+    12: [mu, otherV],
+  });
+  return (t: number): Scene => {
+    const s = pinching(t);
+    return { ...s, hands: [...s.hands, other] };
+  };
+}
+
 const CHIN = { habit: 'chinRest', expected: 'positive' } as const;
 const NAIL = { habit: 'nailBiting', expected: 'positive' } as const;
 const LIP = { habit: 'lipBiting', expected: 'positive' } as const;
