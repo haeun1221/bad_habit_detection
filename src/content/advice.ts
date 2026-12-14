@@ -10,7 +10,8 @@
 import type { SaveFixtureResult } from '../shared/ipc';
 import type { FaceNoticeReason, Habit, ProviderStatus, SessionStateName, Verdict } from '../shared/types';
 
-export const appTitle = '나쁜 습관 교정기';
+/** 앱 이름 (곡선 따옴표 ’ U+2019). package.json name·폴더 이름은 그대로 */
+export const appTitle = 'Mo’ Steady';
 
 export const habitName: Record<Habit, string> = {
   chinRest: '턱 괴기',
@@ -71,7 +72,8 @@ export const providerStatusText: Record<ProviderStatus, string> = {
 /** 대시보드 상태 바·감지 모드 (SPEC 8.3 1~2, task-05) */
 export const dashboardText = {
   statusHeading: '상태',
-  modelLabel: '모델',
+  /** 기본 화면 상태 줄의 모델 상태 라벨 (뒤에 상태 값이 붙는다) */
+  modelStatusLabel: '모델 상태 : ',
   /** 상태 바 모델 상태 (로딩 중/준비됨/감지 중/정지/오류/CPU 사용 중) */
   modelStatus: {
     idle: '정지',
@@ -87,6 +89,8 @@ export const dashboardText = {
   /** 시작 버튼 옆 안내 (DEC-024: 카메라는 시작 버튼을 눌러야 켜진다) */
   cameraHint: '감지 시작을 누르면 카메라가 켜지고, 정지하면 꺼져요. 영상은 저장하지 않아요.',
   modeHeading: '감지 모드',
+  /** 감지 모드 칸 제목 아래 설명 (무엇을 감지하는지) */
+  modeDescription: '웹캠으로 턱 괴기·손톱·입술 습관을 알아채고 펫이 말풍선으로 살짝 알려 줘요.',
   modeAll: '전체 감지 (3가지 모두)',
   modeSelected: '선택 감지',
   /** 선택 감지에서 하나도 고르지 않았을 때 (FR-03, DEC-023) */
@@ -162,10 +166,10 @@ export const reportText = {
 export const homeText = {
   /** 제목 위 연두 알약 태그 */
   tag: '기기 안에서만 감지',
-  titleLead: '나쁜 습관',
-  titleAccent: '교정기',
-  /** 제목 아래 설명 두 줄 */
-  description: ['웹캠으로 턱 괴기·손톱·입술 습관을 알아채고', '펫이 말풍선으로 살짝 알려 줘요.'],
+  titleLead: 'Mo’',
+  titleAccent: 'Steady',
+  /** 제목 아래 설명 (무엇을 감지하는지는 감지 모드 칸 설명 dashboardText.modeDescription) */
+  description: ['마리모처럼 천천히, 더 꾸준히 자라나는 AI 습관 케어 펫'],
   /** 기본 화면 → 리포트 화면 */
   openReport: '리포트 보기',
   /** 리포트 화면 → 기본 화면 */

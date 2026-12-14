@@ -6,6 +6,7 @@
 //     (+ 개발 모드의 녹화 도구 버튼 footer). 오른쪽 열 = 칸 그리드(감지 모드 칸, 오늘 현황 칸 3개).
 //   - 리포트 화면(report): [← 기본 화면] + 제목 → 리포트 → 해결 방법 제안 + 면책(task-07) → 기록 전체 삭제.
 //   화면이 바뀌면 새 화면이 --motion-view 동안 올라오며 나타나고(reduce면 0), 포커스는 새 화면의 이동 버튼으로 간다.
+// 개발 모드 스위치(개발 실행에서만, DEC-051)는 두 화면 모두 테마 세그먼트 바로 아래 오른쪽 정렬(.topbar-controls).
 // pageHeading: 대시보드 창은 기본 화면 큰 제목을 h1로 그린다. 하네스는 자기 h1이 있어 h2로 그린다(h1이 둘 생기지 않게).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { homeText } from '../../content/advice';
@@ -14,7 +15,7 @@ import type { Api } from '../../shared/api';
 import { AdvicePanel } from './AdvicePanel';
 import { ClearRecords } from './ClearRecords';
 import { ReportPanel } from './ReportPanel';
-import { ModeCell, StatusBlock, useSessionControls } from './SessionControls';
+import { DevModeSwitch, ModeCell, StatusBlock, useSessionControls } from './SessionControls';
 import { dashboardMotion, themeStyle } from './theme';
 import { ThemeControl } from './ThemeControl';
 import { TodayCards } from './TodayCards';
@@ -53,7 +54,12 @@ export function DashboardContent({ api, pageHeading = false, footer }: { api: Ap
   };
 
   const Heading = pageHeading ? 'h1' : 'h2';
-  const themeControl = <ThemeControl pref={pref} theme={theme} onChange={setPref} />;
+  const themeControl = (
+    <div className="topbar-controls">
+      <ThemeControl pref={pref} theme={theme} onChange={setPref} />
+      {api.devBuild && <DevModeSwitch api={api} />}
+    </div>
+  );
 
   return (
     <div

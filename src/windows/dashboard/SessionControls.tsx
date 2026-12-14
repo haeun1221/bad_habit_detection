@@ -8,6 +8,9 @@
 // task-08(SPEC 8.3.1): 모양만 바뀜. 모델 상태는 알약(status-pill), 선택 감지 습관은 칩(chip, 진짜 체크박스를 보이게).
 // 기본 화면 분리: 상태·버튼(StatusBlock)은 왼쪽 열 설명 아래, 감지 모드(ModeCell)는 오른쪽 칸 그리드에 따로 놓는다.
 //   두 조각이 같은 설정·세션 상태를 쓰므로 useSessionControls 한 번의 결과를 둘에 넘긴다(기능·DOM 속성은 그대로).
+// 검수 반영: 상태 줄 한 줄 = [감지 시작/정지] → "모델 상태 : " + 값(알약) → fps. 세 요소 높이(--space-control)·글자·굵기(--weight-status) 같음.
+//   개발 모드 스위치는 상태 줄에서 빠져 테마 세그먼트 아래(DashboardContent)에 토글 스위치 모양으로 놓인다(DevModeSwitch export).
+//   감지 모드 칸 제목 아래 설명(dashboardText.modeDescription).
 import { useEffect, useRef, useState } from 'react';
 import { dashboardText, faceNoticeText, habitName } from '../../content/advice';
 import { HABITS } from '../../detectors/index';
@@ -31,13 +34,21 @@ export function modelStatusLabel(s: SessionStatePayload): string {
 const INITIAL_STATE: SessionStatePayload = { state: 'idle', providerStatus: null, fps: 0 };
 const RECORDER_OFF: RecorderCameraPayload = { inUse: false, stoppedSession: false };
 
-/** 개발 모드 스위치 (DEC-051). 기본 꺼짐, 저장하지 않음. 화면 값은 응답과 devMode:changed로만 정한다 */
-function DevModeSwitch({ api }: { api: Api }) {
+/**
+ * 개발 모드 스위치 (DEC-051). 기본 꺼짐, 저장하지 않음. 화면 값은 응답과 devMode:changed로만 정한다.
+ * 진짜 checkbox(role="switch")를 트랙 위에 투명하게 겹쳐 두고(클릭·키보드·.check() 그대로), 트랙·손잡이는 그 옆 span으로 그린다.
+ */
+export function DevModeSwitch({ api }: { api: Api }) {
   const [on, set] = useDevMode(api);
   return (
     <label className="dev-mode-switch">
-      <input type="checkbox" role="switch" data-testid="dev-mode-switch" data-dev-mode={on ? 'on' : 'off'} checked={on} onChange={(e) => set(e.target.checked)} />
       {t.devModeSwitch}
+      <span className="switch">
+        <input type="checkbox" role="switch" data-testid="dev-mode-switch" data-dev-mode={on ? 'on' : 'off'} checked={on} onChange={(e) => set(e.target.checked)} />
+        <span className="switch-track" aria-hidden="true">
+          <span className="switch-knob" />
+        </span>
+      </span>
     </label>
   );
 }
@@ -113,9 +124,9 @@ export function useSessionControls(api: Api) {
   return { api, settings, state, busy, notice, recorder, active, startable, selectedMode, selected, noneSelected, update, toggleHabit, onStart, onStop };
 }
 
-/** 상태 바: 모델 상태 알약, fps, 감지 시작/정지, 안내 줄, 개발 모드 스위치 */
+/** 상태 바: 감지 시작/정지, 모델 상태(라벨 + 알약), fps 한 줄 + 안내 줄 */
 export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
-  const { api, state, busy, notice, recorder, active, startable, onStart, onStop } = ctl;
+  const { state, busy, notice, recorder, active, startable, onStart, onStop } = ctl;
   return (
     <section
       className="status-bar"
@@ -127,12 +138,6 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
       data-recorder-camera={recorder.inUse ? 'in-use' : 'off'}
       data-recorder-stopped={String(recorder.stoppedSession)}
     >
-      <span className="status-model status-pill" data-testid="model-status">
-        {t.modelLabel}: {modelStatusLabel(state)}
-      </span>
-      <span className="status-fps" data-testid="fps">
-        {t.fps(state.fps)}
-      </span>
       {active ? (
         <button type="button" className="session-button stop" data-testid="session-stop" disabled={busy} onClick={onStop}>
           {t.stop}
@@ -142,8 +147,14 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
           {t.start}
         </button>
       )}
+      <span className="status-model" data-testid="model-status">
+        <span className="status-model-label">{t.modelStatusLabel}</span>
+        <span className="status-pill">{modelStatusLabel(state)}</span>
+      </span>
+      <span className="status-fps" data-testid="fps">
+        {t.fps(state.fps)}
+      </span>
       <span className="status-hint">{t.cameraHint}</span>
-      {api.devBuild && <DevModeSwitch api={api} />}
       <p className="recorder-notice" data-testid="recorder-stopped" role="status" hidden={!recorder.stoppedSession}>
         {recorder.stoppedSession ? t.recorderStoppedSession : ''}
       </p>
@@ -163,6 +174,7 @@ export function ModeCell({ ctl }: { ctl: SessionControlsState }) {
   return (
     <section className="cell mode" data-testid="detection-mode" aria-label={t.modeHeading} data-mode={settings?.detectionMode ?? ''}>
       <h2 className="cell-label">{t.modeHeading}</h2>
+      <p className="cell-description">{t.modeDescription}</p>
       <div className="mode-options" role="radiogroup" aria-label={t.modeHeading}>
         <label>
           <input
