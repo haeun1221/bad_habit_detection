@@ -473,3 +473,23 @@ test('기록 삭제 모달·토스트 (task-08 B2·B3): Esc → 닫힘·안 지�
   await expect(page.getByTestId('report-chinRest')).toHaveAttribute('data-count', '0');
   await expect(toast).toHaveCount(0);
 });
+
+test('글꼴 (task-08): 앱 안의 Pretendard 400·600·700이 로드되고 외부 글꼴 요청이 없다', async ({ page }) => {
+  const external: string[] = [];
+  page.on('request', (req) => {
+    const u = new URL(req.url());
+    if (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1' && u.protocol.startsWith('http')) external.push(req.url());
+  });
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  await expect(page.getByTestId('dashboard-root')).toBeVisible();
+  const loaded = await page.evaluate(async () => {
+    await Promise.all(['400', '600', '700'].map((w) => document.fonts.load(`${w} 16px Pretendard`, '가')));
+    // check()는 맞는 FontFace가 없어도 true라서, 실제로 로드된 Pretendard FontFace의 굵기를 본다
+    return [...document.fonts]
+      .filter((f) => f.family.replace(/['"]/g, '') === 'Pretendard' && f.status === 'loaded')
+      .map((f) => f.weight)
+      .sort();
+  });
+  expect(loaded).toEqual(['400', '600', '700']);
+  expect(external).toEqual([]);
+});

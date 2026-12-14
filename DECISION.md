@@ -598,3 +598,8 @@
 - **Consequences**: 기록 삭제의 인라인 확인이 모달로 바뀐다(testid는 그대로). 인라인 "기록을 모두 지웠어요"는 토스트로 옮긴다(`data-cleared`는 그대로).
 - **Status**: Accepted (2026-12-14, 사용자 결정: 범위 A + B1~B3(세그먼트 이동 모션, 기록 삭제 모달, 삭제 완료 토스트). B4~B7은 미룸)
 
+## DEC-063 글꼴 Pretendard를 앱에 포함
+- **Context**: task-08 검수에서 사용자가 Figma 키트(Pretendard)의 글꼴을 그대로 적용해 달라고 했다. 설치되지 않은 PC에서는 맑은 고딕으로 보인다.
+- **Decision**: npm `pretendard@1.3.9`(OFL-1.1)를 devDependency로 설치하고, 대시보드가 쓰는 굵기 400·600·700의 woff2만 `src/windows/dashboard/fonts/`에 복사해 `@font-face`로 번들한다(라이선스 파일 함께). 외부 CDN·요청 없음.
+- **Consequences**: 렌더러 산출물 약 2.3MB 증가. 다른 굵기(500, 800)를 쓰면 브라우저가 합성한다. 펫 창은 범위 밖.
+- **Status**: Accepted (2026-12-14, 사용자 승인: "pretendard 설치해서 적용해줘")
