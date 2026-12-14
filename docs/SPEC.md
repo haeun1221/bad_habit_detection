@@ -604,7 +604,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 **클릭 통과 (lesson 003)**
 - 기본 `setIgnoreMouseEvents(true, { forward: true })`. 포인터 아래 요소가 `[data-interactive]` 안이면 `pet:mouseRegion { interactive: true }`, 아니면 false. 판정은 `document.elementFromPoint`/이벤트 target의 `closest('[data-interactive]')`다.
 - **hit 영역은 칠해진 도형 기준이고 요소 박스가 아니다.**
-  - 펫: 버튼(`.pet`)과 바깥 `<svg>`(`.pet-svg`)는 `pointer-events: none`. 캐릭터 도형(몸통·귀·배·눈 등)만 `pointer-events: visiblePainted`. 이벤트는 도형에서 버튼으로 버블링되므로 `onPointerDown`/`onClick`/`setPointerCapture`(버튼 `currentTarget`)는 그대로 쓴다.
+  - 펫: 버튼(`.pet`)과 바깥 `<svg>`(`.pet-svg`)는 `pointer-events: none`. 캐릭터 도형(몸통·귀·배·눈 등)만 `pointer-events: visiblePainted`. 이벤트는 도형에서 버튼으로 버블링되므로 `onPointerDown`/`onClick`/`setPointerCapture`(버튼 `currentTarget`)는 그대로 쓴다. **(DEC-065 이후)**: 마리모 PNG로 바뀌어 hit 영역은 포즈별 투명 타원 5개(`.pet-hit-shape`, `pointer-events: fill`, 몸통·팔 둘·발 둘, `src/windows/pet/petPose.ts`의 `petHitShapes`)다. 새싹과 투명 여백은 통과.
   - **그림자(`.pet-shadow`)는 hit 대상이 아니다**(`pointer-events: none`). 그림자는 캐릭터가 아니다.
   - "DEV" 표시(아래)도 hit 대상이 아니다(`pointer-events: none`).
   - 말풍선(`.balloon`, 둥근 사각형)은 박스와 보이는 모양이 거의 같으므로 박스가 hit 영역이다. 말풍선 사이 간격, 말풍선 자리의 빈 곳, 말풍선 컨테이너(`.balloons`) 자체는 통과한다(컨테이너는 `pointer-events: none`, 말풍선만 `auto`).
@@ -673,7 +673,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 > **알려진 한계 (lesson 004)**
 > - opacity 0(숨김) 동안 드래그 입력(포인터 캡처)이 끊기지 않는지는 실제 마우스로 확인하지 않았다. e2e는 `pet:drag`를 직접 보내므로 확인할 수 없다(사용자 검수 항목).
 > - 경계에서 빠르게 왕복하면 방향이 바뀔 때마다 새 seq로 다시 숨기므로, 숨김 시간이 길어진다(왕복하는 동안 펫이 계속 안 보일 수 있다).
-- SVG 캐릭터: 직접 그린 단순한 둥근 캐릭터, 미소 표정 1개(`src/windows/pet/PetSvg.tsx`).
+- 펫 캐릭터 (DEC-065): 사용자가 만든 마리모 PNG 3장(`src/windows/pet/images/marimo-idle|greet|alert.png`, 원본 `assets/pet/기본·인사·주의.png`를 공통 495×495로 자름). 포즈 우선순위 alert(말풍선 표시 중) > greet(클릭·드래그 중과 뗀 뒤 600ms) > idle, `data-pet-pose`. 전환은 세 장을 겹친 crossfade 220ms + greet 들썩·alert 튀어오름·idle 복귀(값은 `petPose.ts`의 `petMotion`), reduced-motion이면 즉시 교체.
 
 ### 8.3 대시보드 창
 일반 창(약 960×720 DIP). 펫 클릭 시 열기, 이미 열려 있으면 `show()` + `focus()`. 첫 실행이면 자동으로 열고 `firstRunDone=true`.

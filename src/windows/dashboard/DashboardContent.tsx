@@ -2,8 +2,9 @@
 // task-08: 맨 바깥 루트 div.dash[data-testid=dashboard-root][data-theme][data-theme-pref][data-motion]에 테마 CSS 변수(인라인)와
 //   color-scheme을 넣는다. 토큰·모션은 DashboardThemeContext로 하위에 전달.
 // 두 화면 (React 상태, 라우터 없음). 루트 data-dashboard-view="home"|"report". 테마 세그먼트는 두 화면 모두 오른쪽 위.
-//   - 기본 화면(home, Figma Cover 레이아웃): 왼쪽 열 = 연두 태그 → 큰 제목 두 줄 → 설명 → 상태·감지 시작/정지 → [리포트 보기]
-//     (+ 개발 모드의 녹화 도구 버튼 footer). 오른쪽 열 = 칸 그리드(감지 모드 칸, 오늘 현황 칸 3개).
+//   - 기본 화면(home, Figma Cover 레이아웃): 왼쪽 열 = 연두 태그 → 큰 제목 두 줄 → 설명 → 상태·감지 시작/정지
+//     → (개발 모드만) 녹화 도구 버튼 footer. 오른쪽 열 = 칸 그리드(감지 모드 칸, 오늘 현황 칸 3개) → [리포트 보기](오른쪽 정렬).
+//     위 줄(테마·개발 모드)을 뺀 남은 높이에서 두 열 본문이 세로 가운데.
 //   - 리포트 화면(report): [← 기본 화면] + 제목 → 리포트 → 해결 방법 제안 + 면책(task-07) → 기록 전체 삭제.
 //   화면이 바뀌면 새 화면이 --motion-view 동안 올라오며 나타나고(reduce면 0), 포커스는 새 화면의 이동 버튼으로 간다.
 // 개발 모드 스위치(개발 실행에서만, DEC-051)는 두 화면 모두 테마 세그먼트 바로 아래 오른쪽 정렬(.topbar-controls).
@@ -92,16 +93,16 @@ export function DashboardContent({ api, pageHeading = false, footer }: { api: Ap
                   ))}
                 </p>
                 <StatusBlock ctl={ctl} />
-                <div className="home-actions">
-                  <button ref={openReportRef} type="button" className="secondary-button open-report" data-testid="open-report" onClick={() => go('report')}>
-                    {homeText.openReport}
-                  </button>
-                  {footer}
-                </div>
+                {footer ? <div className="home-actions">{footer}</div> : null}
               </div>
               <div className="home-grid">
                 <ModeCell ctl={ctl} />
                 <TodayCards api={api} data={today} />
+                <div className="home-grid-actions">
+                  <button ref={openReportRef} type="button" className="secondary-button open-report" data-testid="open-report" onClick={() => go('report')}>
+                    {homeText.openReport}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

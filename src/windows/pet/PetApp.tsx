@@ -1,4 +1,4 @@
-// 펫 창 (SPEC 8.2). task-01: 클릭 시 pet:click. task-06: 둥근 SVG 펫, 말풍선, 드래그, 클릭 통과(PetView).
+// 펫 창 (SPEC 8.2). task-01: 클릭 시 pet:click. task-06: 펫(마리모 PNG, 검수 반영), 말풍선, 드래그, 클릭 통과(PetView).
 import { useState } from 'react';
 import { getApi } from '../../shared/api';
 import { parseQuery } from '../../shared/query';

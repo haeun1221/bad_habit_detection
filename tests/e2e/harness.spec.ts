@@ -251,7 +251,53 @@ function hitAt(page: import('@playwright/test').Page, x: number, y: number): Pro
   return page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('[data-interactive]') != null, [x, y] as const);
 }
 
-test('클릭 통과 hit 영역 (lesson 003): 펫 박스 모서리·귀 사이·그림자는 통과, 몸통은 펫, 말풍선 위 빈 곳은 통과', async ({ page }) => {
+declare global {
+  interface Window {
+    /** 펫 data-pet-pose가 바뀔 때마다 { pose, balloons } 기록 (greet 유지가 짧아 MutationObserver로 놓치지 않게) */
+    __poseLog?: { pose: string; balloons: number }[];
+  }
+}
+
+async function recordPoses(page: import('@playwright/test').Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__poseLog = [];
+    let last = '';
+    const record = () => {
+      const view = document.querySelector('[data-testid="pet-view"]');
+      const pose = view?.getAttribute('data-pet-pose');
+      if (!view || !pose || pose === last) return;
+      last = pose;
+      window.__poseLog!.push({ pose, balloons: Number(view.getAttribute('data-balloon-count')) });
+    };
+    new MutationObserver(record).observe(document, { subtree: true, attributes: true, childList: true });
+  });
+}
+
+const poseLog = (page: import('@playwright/test').Page) => page.evaluate(() => window.__poseLog ?? []);
+
+test('펫 포즈 (마리모 PNG): idle → 클릭하면 greet → idle, 확정 알림 동안 alert → 말풍선이 사라지면 idle', async ({ page }) => {
+  await recordPoses(page);
+  await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
+  const pet = page.getByTestId('pet');
+  await expect(pet).toHaveAttribute('data-pet-pose', 'idle');
+  // 세 이미지가 모두 DOM에 있고(미리 로드), 보이는 것은 하나
+  await expect(pet.locator('img')).toHaveCount(3);
+  await expect(pet.locator('img[data-visible="true"]')).toHaveAttribute('data-pose-img', 'idle');
+
+  await pet.click();
+  await expect.poll(async () => (await poseLog(page)).map((s) => s.pose).join('>')).toBe('idle>greet>idle');
+
+  await page.getByTestId('session-start').click();
+  await expect.poll(async () => (await poseLog(page)).slice(0, 5).map((s) => s.pose).join('>'), { timeout: 10_000 }).toBe('idle>greet>idle>alert>idle');
+  const log = await poseLog(page);
+  // alert는 말풍선이 뜬 순간, idle은 말풍선이 모두 사라진 순간
+  expect(log[3]!.balloons).toBeGreaterThan(0);
+  expect(log[4]!.balloons).toBe(0);
+  await expect(pet.locator('img[data-visible="true"]')).toHaveAttribute('data-pose-img', 'idle');
+  await page.getByTestId('session-stop').click();
+});
+
+test('클릭 통과 hit 영역 (lesson 003): 펫 박스 모서리·새싹 위·그림자는 통과, 몸통은 펫, 말풍선 위 빈 곳은 통과', async ({ page }) => {
   await recordBalloons(page);
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   // 쿼리가 없으면 설치본과 같다: 스위치·DEV 표시 없음
@@ -268,10 +314,12 @@ test('클릭 통과 hit 영역 (lesson 003): 펫 박스 모서리·귀 사이·�
     [box.x + box.width - INSET, box.y + box.height - INSET],
   ];
   for (const [x, y] of corners) expect(await hitAt(page, x, y), `corner ${x},${y}`).toBe(false);
-  // 몸통 중심(viewBox 50,55)과 귀(27,22)는 펫
+  // 마리모 PNG(사용자 검수): hit은 petPose.ts petHitShapes의 타원. idle 자세에서 몸통 중심(50,55)·왼팔(21,68)·왼발(37,83)은 펫
+  await expect(page.getByTestId('pet')).toHaveAttribute('data-pet-pose', 'idle');
   expect(await at(0.5, 0.55)).toBe(true);
-  expect(await at(0.27, 0.22)).toBe(true);
-  // 귀 사이(50,10), 몸통 옆(5,55), 그림자만 있는 곳(25,93)은 통과
+  expect(await at(0.21, 0.68)).toBe(true);
+  expect(await at(0.37, 0.83)).toBe(true);
+  // 새싹 줄기 위(50,10), 몸통 옆(5,55), 발 아래 그림자 자리(25,93)는 통과
   expect(await at(0.5, 0.1)).toBe(false);
   expect(await at(0.05, 0.55)).toBe(false);
   expect(await at(0.25, 0.93)).toBe(false);

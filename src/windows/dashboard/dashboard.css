@@ -226,6 +226,12 @@ main[data-testid='dashboard'] > .dash > .home-view {
   gap: var(--space-tight);
 }
 
+/* 오른쪽 열 맨 아래(오늘 현황 마지막 칸 아래): [리포트 보기] 오른쪽 정렬. 녹화 도구 버튼(왼쪽 열)과 화면 양쪽에 놓인다 */
+.home-grid-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .dash .open-report {
   color: var(--text);
   font-weight: 600;
