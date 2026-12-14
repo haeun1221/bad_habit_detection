@@ -330,7 +330,7 @@ main[data-testid='dashboard'] > .dash > .home-view {
   outline: none;
 }
 
-/* ---- 상태 (기본 화면 왼쪽 열, 설명 아래). 한 줄: [감지 시작/정지] → [모델 상태 : 값] 알약 → fps.
+/* ---- 상태 (기본 화면 왼쪽 열, 설명 아래). 한 줄: [감지 시작/정지] → 모델 상태 : 값 (틀 없는 보조 글자). fps는 표시하지 않는다.
    세 요소 높이 --space-control, 글자 14, 굵기 --weight-status, 세로 가운데. 안내 줄은 그 아래 ---- */
 .status-bar {
   display: flex;
@@ -340,8 +340,7 @@ main[data-testid='dashboard'] > .dash > .home-view {
 }
 
 .status-bar > .session-button,
-.status-model,
-.status-fps {
+.status-model {
   box-sizing: border-box;
   height: var(--space-control);
   font-size: 14px;
@@ -349,43 +348,16 @@ main[data-testid='dashboard'] > .dash > .home-view {
   line-height: 1;
 }
 
-.status-model,
-.status-fps {
+.status-model {
   display: inline-flex;
   align-items: center;
+  color: var(--text-muted);
 }
 
-/* 검수 반영: "모델 상태 : " 라벨과 값을 한 알약 안에(같은 글자색·굵기) */
+/* 검수 반영: "모델 상태 : 값"은 틀 없이 보조 글자(예전 fps 모양) */
 .status-model-label {
   color: inherit;
   white-space: pre;
-}
-
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  height: var(--space-control);
-  padding: 0 var(--space-pill-pad-x);
-  border-radius: 999px;
-  background: var(--surface2);
-  color: var(--text);
-  font-weight: var(--weight-status);
-}
-
-.status-bar[data-session-state='running'] .status-pill {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.status-bar[data-session-state='error'] .status-pill {
-  background: var(--danger);
-  color: var(--on-danger);
-}
-
-.status-fps {
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 /* 투명 input 자체에는 포커스 링을 그리지 않는다(트랙에 그림) */
