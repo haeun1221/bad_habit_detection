@@ -628,4 +628,18 @@
 - **Reason**: 사용자 요청. 판정 로직을 건드리지 않아 정밀도 위험이 없고, 펫 창·설정만 고친다.
 - **Alternatives**: 렌더러가 `prefers-color-scheme`로 직접 판단 — 설정·OS 판단을 메인 한 곳에 두려고 택하지 않음.
 - **Consequences**: 움직임 효과 없음. 펫 창 크기가 커지면 클릭 통과 도형·드래그 위치 보정이 필요할 수 있다.
-- **Status**: Accepted (2026-12-14, 사용자 요청)
+- **Status**: Accepted (2026-12-14, 사용자 요청). 순서 부분(트레이 10, 설치 파일 11)은 Superseded in part by DEC-068
+
+## DEC-068 설치 파일을 트레이보다 먼저, 설치 방식 (electron-builder NSIS)
+- **Context**: 2026-12-14 사용자가 시스템 트레이보다 Windows 설치 파일(.exe)을 먼저 하기로 했다. electron-builder 26.18.0(MIT)을 devDependency로 승인했고 메인 세션이 정확 버전으로 설치했다.
+- **Decision**: 순서 task-10 Windows 설치 파일 → task-11 시스템 트레이(DEC-067 순서 갱신). 설치 방식:
+  - electron-builder `nsis`, x64. 사용자별 설치(`perMachine: false`, 관리자 권한 없음), 원클릭 대신 설치 마법사(`oneClick: false`, 설치 위치 변경 허용).
+  - 바탕화면·시작 메뉴 바로가기 생성. 제품 이름 `Mo’ Steady`, appId `com.mosteady.app`, 설치 파일 이름은 ASCII `MoSteady-Setup-${version}.exe`(따옴표 문자 때문).
+  - 제거 시 userData(설정·세션 JSON) **보존**(`deleteAppDataOnUninstall: false`, 기본값). 재설치·업데이트에서 기록이 사라지지 않게 하고, 지우는 방법은 README에 적는다.
+  - 아이콘: `assets/pet/기본.png`(정사각형으로 잘라 256×256 이상)에서 만든 PNG를 `build/icon.png`로 두고 electron-builder가 .ico로 변환. 안 되면 기본 Electron 아이콘으로 두고 검수에서 알린다.
+  - 결과물은 `release/`(.gitignore)에만. GitHub Release 업로드 없음, 자동 업데이트 없음. 코드 서명 없음 → README에 SmartScreen 경고("추가 정보 → 실행") 안내.
+  - 설치본에서도 CSP·netGuard·contextIsolation·모델/WASM 로컬 번들(CDN 금지) 유지. 개발 전용 기능(녹화 도구, 개발 모드 스위치, "아니에요")은 `app.isPackaged` 기본 실행에서 꺼짐.
+- **Reason**: 사용자 결정. 다른 PC에 설치해 써 보는 것이 트레이보다 먼저 필요하다. 사용자별 설치는 관리자 권한·UAC 없이 설치된다.
+- **Alternatives**: portable .exe(설치 없음) — 바로가기·제거가 없어 택하지 않음. perMachine 설치 — UAC가 필요해 택하지 않음. 제거 시 userData 삭제 — 실수로 기록을 잃어 택하지 않음.
+- **Consequences**: SmartScreen 경고가 뜬다. 설치 파일은 Electron·모델·WASM·글꼴 포함 약 100~150MB 예상. 트레이는 task-11로 밀린다.
+- **Status**: Accepted (2026-12-14, 사용자 결정·의존성 승인)

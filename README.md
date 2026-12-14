@@ -43,7 +43,20 @@ npm run dev        # 개발 실행 (대시보드의 개발 모드 스위치를 �
 npm run build      # 빌드
 npm run test:unit  # unit 테스트
 npm run test:e2e   # e2e 테스트
+npm run dist       # Windows 설치 파일 → release/MoSteady-Setup-<버전>.exe
 ```
+
+### Windows 설치 파일로 설치하기
+1. `release/MoSteady-Setup-<버전>.exe`를 실행한다.
+2. 코드 서명이 없어서 "Windows의 PC 보호"(SmartScreen) 경고가 뜬다. **추가 정보 → 실행**을 누른다.
+   Windows 11의 스마트 앱 컨트롤이 켜져 있으면 서명 없는 앱이 아예 실행되지 않는다.
+3. 설치 마법사에서 설치 위치를 고르면 사용자 계정에 설치된다(관리자 권한 필요 없음). 바탕화면·시작 메뉴에 바로가기가 생긴다.
+4. 설치본에서는 개발 전용 기능(녹화 도구, 개발 모드 스위치, "아니에요")이 보이지 않는다.
+
+### 제거와 기록
+- 제거: 설정 → 앱 → 설치된 앱 → Mo’ Steady → 제거.
+- 제거해도 설정·세션 기록은 남는다(다시 설치하면 이어서 보인다). 위치: `%APPDATA%\bad-habit-detection`
+  (`settings.json`, `sessions\`). 기록까지 지우려면 제거한 뒤 이 폴더를 직접 삭제한다.
 
 ## 문서
 

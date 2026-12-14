@@ -12,7 +12,7 @@
 ## 다음 작업
 
 1. 사용자 실기 확인(lesson 007): 감지를 끈 채 녹화 도구만 켰을 때 fps가 다시 20 이상인지, 녹화 중 대시보드 감지 시작이 막히는지. (권장) 손톱 잘게 물어뜯기·화면 젖힘 입술 집기 녹화 추가(DEC-057 재판단)
-2. 기존 노트북에서 이어서 작업(guide.md). 순서(DEC-060, 2026-12-14 사용자 동의): **task-08 대시보드 디자인·다크 모드**(구현·reviewer PASS, 사용자 검수 대기) → task-09 펫 배경 효과(DEC-067) → task-10 시스템 트레이 → task-11 Windows 설치 파일(.exe). 그 뒤 후보: 개인 캘리브레이션, AI 습관 코치(Claude API, 통계만 전송)
+2. 기존 노트북에서 이어서 작업(guide.md). 순서(DEC-060, 2026-12-14 사용자 동의): **task-08 대시보드 디자인·다크 모드**(구현·reviewer PASS, 사용자 검수 대기) → task-09 펫 배경 효과(DEC-067) → task-10 Windows 설치 파일(.exe) → task-11 시스템 트레이(DEC-068, 2026-12-14 사용자 결정). 그 뒤 후보: 개인 캘리브레이션, AI 습관 코치(Claude API, 통계만 전송)
 
 ## task 계획 (DEC-028)
 
@@ -29,8 +29,8 @@
 | **합계** | | **17h** | - | |
 | 08 | 대시보드 디자인·다크 모드 (여유 시, DEC-060~062) | A+B1~B3 약 2h (A만 1.5h, 검수 포함) | 약 26분 (planner 12:11~12:19, generator 12:23~12:35, reviewer 12:35~12:36, 기록 ~12:38) | PASS, 검수 대기 |
 | 09 | 펫 배경 효과: 외곽 빛·바닥 그림자, 대시보드 선택 자동/밝은/어두운 (FR-23, DEC-067) | 약 1h (검수 포함) | 약 8분 | 검수 대기 |
-| 10 | 시스템 트레이 (여유 시) | 1~1.5h (guide.md 5장) | - | 예정 |
-| 11 | Windows 설치 파일 .exe (여유 시, 의존성 승인 필요) | 1.5~2h (guide.md 5장) | - | 예정 |
+| 10 | Windows 설치 파일 .exe (DEC-068, electron-builder 26.18.0 승인) | 1.5~2h (검수 포함) | 약 15분 | 검수 대기 |
+| 11 | 시스템 트레이 (여유 시) | 1~1.5h (guide.md 5장) | - | 예정 |
 
 ## 측정한 소요 시간
 
@@ -81,3 +81,5 @@
 | 2026-12-14 | 좌표 녹화 도구 버튼: [리포트 보기]와 같은 알약, 같은 가로선 왼쪽 끝(감지 시작 안내 아래) | 가벼운 수정 | 17:24 | 17:31 | 약 7분 | typecheck·lint, electron e2e 6/6(정렬 단언 추가), harness e2e |
 | 2026-12-14 | 해결 방법 글자 15·14 → 17·16, 차트 막대 흑백 계열(chartBar), 하네스 펫 줄 sticky(말풍선 hit 테스트 안정) | 가벼운 수정 | 17:33 | 17:45 | 약 12분 | theme unit 47, typecheck·lint, 전체 e2e(하네스 2개 불안정 → sticky 수정 후 하네스 재실행) |
 | 2026-12-14 | task-09 펫 배경 효과 (planner → generator → reviewer PASS) | task | 17:31 | 17:39 | 약 8분 | planner 1.5분, generator 4분, reviewer 1분. unit 423(+1 skip), petEffect 5, typecheck·lint, 전체 e2e 1회 26/26 |
+| 2026-12-14 | task-09 검수: 펫 배경 효과 라디오 → 드롭다운(개발 모드 알약 모양) | 가벼운 수정 | 17:40 | 17:44 | 약 4분 | typecheck·lint, electron+harness e2e 25/25 |
+| 2026-12-14 | task-10 Windows 설치 파일 (planner → generator → reviewer FAIL(e2e 근거·보고서 없음) → 메인이 전체+packaged e2e 1회·보고서 → reviewer 재검증) | task | 17:43 | 17:58 | 약 15분 | generator 7.5분(dist 2회: 1회차 스마트 앱 컨트롤 차단, 2회차 142초), packaged e2e 2회, 전체+packaged e2e 1회 27/27, unit 423 |

@@ -689,7 +689,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 - 타입: `PetEffectPreference = 'auto' | 'light' | 'dark'`, `PetEffect = 'light' | 'dark'`, `Settings.petEffect?: PetEffectPreference`(없으면 `'auto'`).
 - 순수 함수 `resolvePetEffect(pref: PetEffectPreference, osDark: boolean): PetEffect` — `src/shared/petEffect.ts`(Electron·브라우저 API import 금지, `src/config/petEffects.ts`와 타입만 import). auto → osDark ? dark : light, 나머지는 그대로.
 - 흐름: 메인이 `settings.petEffect` + `nativeTheme.shouldUseDarkColors`로 `resolvePetEffect`를 불러 펫 창에 IPC로 보낸다(시작 시, 설정 변경 시, `nativeTheme.on('updated')` 시 — 자동일 때 OS 테마 변경을 바로 반영). 대시보드는 기존 settings 저장 IPC로 `petEffect`를 바꾼다.
-- 펫 창 루트 DOM: `data-pet-effect="light|dark"`. 대시보드 선택 UI는 라디오/세그먼트 3개, 테스트 id `pet-effect-option-auto|light|dark`.
+- 펫 창 루트 DOM: `data-pet-effect="light|dark"`. 대시보드 선택 UI는 드롭다운(개발 모드 알약과 같은 모양, 2026-12-14 검수), 테스트 id `pet-effect-select`, 옵션 `pet-effect-option-auto|light|dark`.
 - 창 크기: 외곽 빛(최대 5px)·그림자(아래 4px + blur 8px)·바닥 그림자(높이 10px + blur 4px)가 120 DIP 창 안에서 잘리면 창 여백만 늘린다. 이미지 크기·화면상 펫 위치·클릭 통과 도형(DEC-050)·말풍선 기준점은 바뀌지 않게 한다(창 원점이 바뀌면 같은 양만큼 보정).
 
 ### 8.3 대시보드 창
@@ -1139,5 +1139,35 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 | 07 제안·마무리 | FR-17, FR-18 | NFR-15~17 |
 | 08 대시보드 디자인·다크 모드 | FR-22 (FR-01~03, 08, 15~19 화면 재배치, 기능 그대로) | NFR-22 |
 | 09 펫 배경 효과 (DEC-067) | FR-23 | – |
-| 10 시스템 트레이 (예정) | – | – |
-| 11 Windows 설치 파일 (예정) | – | – |
+| 10 Windows 설치 파일 (DEC-068, 13장) | – (FR 동작 그대로, 패키징만) | NFR 보안·네트워크 차단 항목 유지 확인 |
+| 11 시스템 트레이 (예정) | – | – |
+
+---
+
+## 13. Windows 설치 파일 (task-10, DEC-068)
+
+### 13.1 빌드
+- `npm run dist` = `electron-vite build` → `electron-builder --win nsis --x64`. 결과 `release/MoSteady-Setup-<version>.exe`와 `release/win-unpacked/`.
+- 설정은 `electron-builder.yml` 한 곳(package.json `build` 키 대신). 값:
+
+| 키 | 값 |
+|---|---|
+| appId / productName | `com.mosteady.app` / `Mo’ Steady` |
+| directories.output | `release` |
+| files | `out/**`(main·preload·renderer)만. `src`, `tests`, `docs`, `dev` 하네스, 픽스처 제외 |
+| extraResources / asarUnpack | **둘 다 쓰지 않음**(task-10 결정): 모델·WASM은 Vite publicDir로 `out/renderer/models`에 들어가 `app.asar` 안에서 렌더러가 `file://` 상대 경로로 읽는다(packaged e2e로 확인). `electronDist: node_modules/electron/dist`로 설치된 Electron 사용 |
+| win.target / icon | `nsis` x64 / `build/icon.png`(마리모 기본 포즈, 256×256 이상) |
+| nsis | `oneClick: false`, `perMachine: false`, `allowToChangeInstallationDirectory: true`, `createDesktopShortcut: true`, `createStartMenuShortcut: true`, `deleteAppDataOnUninstall: false`, `artifactName: MoSteady-Setup-${version}.${ext}` |
+| 서명·게시 | 없음 (`publish: null`, 서명 설정 없음) |
+
+### 13.2 설치본에서 지킬 것
+- 경로: 모델·WASM·글꼴(Noto Sans KR woff2)·펫 PNG가 `app.asar` 또는 `resources/` 안에서 로드된다. 개발 경로(`process.cwd()`, 상대 `../assets`) 의존이 있으면 `app.isPackaged`일 때 `process.resourcesPath` 기준으로 바꾼다. 외부(CDN) 요청 0.
+- CSP(DEC-034)·netGuard·`contextIsolation: true`·`nodeIntegration: false` 그대로. WASM 로드에 필요한 CSP 값이 빌드본 CSP와 같아야 한다.
+- 설치본 기본 실행(`app.isPackaged`, `--dev` 없음): 녹화 도구, 개발 모드 스위치, "아니에요" 버튼이 보이지 않고 dev IPC 핸들러가 등록되지 않는다(DEC-051 그대로). `BHD_USER_DATA_DIR` 무시.
+- userData 폴더 이름을 보고서에 적는다(개발 실행과 다르면 그 사실도). 제거해도 userData는 남는다.
+
+### 13.3 테스트
+| 근거 | 종류 | 확인 내용 |
+|---|---|---|
+| DEC-068 | e2e Electron (`--project=packaged`, 새 파일 1개 `tests/e2e/packaged.spec.ts`) | `release/win-unpacked/Mo’ Steady.exe`(실제 exe 이름은 빌드 결과로 확인)를 `_electron.launch({ executablePath })`로 실행 → 펫 창·대시보드 창 로드, 대시보드에 개발 모드 스위치·녹화 도구 버튼 없음, 감지 창 `data-habit-state` 존재. `release/`가 없으면 skip(일반 `test:e2e`에 넣지 않음) |
+| DEC-068 | 수동 검수 | 설치 마법사 → 바로가기 2개 → 실행 → 카메라 감지 시작(실제 모델 로드) → 제거 후 userData 남음 |

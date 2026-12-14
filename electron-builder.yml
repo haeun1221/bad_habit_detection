@@ -1,0 +1,30 @@
+# Windows 설치 파일 설정 (task-10, SPEC 13.1, DEC-068). package.json의 build 키는 쓰지 않는다.
+appId: com.mosteady.app
+productName: Mo’ Steady
+directories:
+  output: release
+  buildResources: build
+# 앱에 넣는 것은 electron-vite 빌드 결과(out/: main·preload·renderer)뿐이다.
+# 모델·WASM·글꼴·펫 PNG는 Vite publicDir/번들로 out/renderer 안에 들어가고, 렌더러가 file:// 상대 경로로 읽는다(app.asar 안, Electron이 투명하게 읽음).
+# 메인은 electron·node 내장 모듈만 쓰고 렌더러는 의존성을 번들하므로 node_modules는 넣지 않는다.
+files:
+  - out/**
+  - package.json
+  - "!node_modules/**"
+# Electron 바이너리는 설치된 devDependency(electron 45.7.0)의 dist를 그대로 쓴다(내려받지 않음).
+electronDist: node_modules/electron/dist
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.png
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+  artifactName: MoSteady-Setup-${version}.${ext}
+publish: null
