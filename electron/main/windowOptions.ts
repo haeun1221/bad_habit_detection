@@ -59,7 +59,7 @@ export function petWindowOptions(
 }
 
 /**
- * 대시보드 창 (SPEC 8.3). 내용 크기는 디자인 1400:960 비율로 workArea의 약 85% 안에 맞추고(theme.ts dashboardWindowSize),
+ * 대시보드 창 (SPEC 8.3). 내용 크기는 디자인 1400:960 비율로 workArea의 workAreaRatio(0.625) 안에 맞추고(theme.ts dashboardWindowSize),
  * 최소 크기는 디자인 × 0.5. 화면은 창 크기에 맞춰 통째로 줄거나 커진다(DashboardContent fit).
  */
 export function dashboardWindowOptions(preload: string, devBuild: boolean, workArea: Pick<Rectangle, 'width' | 'height'>): BrowserWindowConstructorOptions {

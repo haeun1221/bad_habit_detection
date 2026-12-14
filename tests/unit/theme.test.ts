@@ -140,16 +140,16 @@ describe('fitScale (1400×960 디자인을 창에 통째로 맞춤)', () => {
   });
 });
 
-describe('대시보드 창 크기 (workArea의 85% 안, 1400:960)', () => {
+describe('대시보드 창 크기 (workArea의 workAreaRatio 안, 1400:960)', () => {
   it('1536×816 작업 영역 → 높이 기준 약 694, 비율 1400:960', () => {
     const s = dashboardWindowSize({ width: 1536, height: 816 });
-    expect(s.height).toBe(Math.round(816 * 0.85));
+    expect(s.height).toBe(Math.round(816 * dashboardDesign.workAreaRatio));
     expect(s.width / s.height).toBeCloseTo(1400 / 960, 2);
-    expect(s.width).toBeLessThanOrEqual(1536 * 0.85);
+    expect(s.width).toBeLessThanOrEqual(1536 * dashboardDesign.workAreaRatio);
   });
-  it('넓은 화면(2560×1400) → 1400:960 비율로 85% 안', () => {
+  it('넓은 화면(2560×1400) → 1400:960 비율로 workAreaRatio 안', () => {
     const s = dashboardWindowSize({ width: 2560, height: 1400 });
-    expect(s.height).toBe(Math.round(1400 * 0.85));
+    expect(s.height).toBe(Math.round(1400 * dashboardDesign.workAreaRatio));
     expect(s.width / s.height).toBeCloseTo(1400 / 960, 2);
   });
   it('최소 크기 = 디자인 × 0.5, 창 옵션은 내용 크기 기준', () => {
@@ -202,5 +202,15 @@ describe('themeStyle', () => {
     expect(motionFor(true).toastHoldMs).toBe(dashboardMotion.toastHoldMs);
     expect(motionFor(true).toastInMs).toBe(0);
     expect(motionFor(false)).toBe(dashboardMotion);
+  });
+});
+
+describe('대시보드 기본 창 크기 (사용자 검수 스크린샷 기준)', () => {
+  it('작업 영역 1707×1019 DIP → 내용 약 930×640', () => {
+    const s = dashboardWindowSize({ width: 1707, height: 1019 });
+    expect(s.width).toBeGreaterThanOrEqual(900);
+    expect(s.width).toBeLessThanOrEqual(960);
+    expect(s.height).toBeGreaterThanOrEqual(610);
+    expect(s.height).toBeLessThanOrEqual(660);
   });
 });

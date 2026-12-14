@@ -103,8 +103,9 @@ export const tokens: ThemeTokens = {
 export const dashboardDesign = {
   widthDip: 1400,
   heightDip: 960,
-  /** 대시보드 창 기본 크기: 화면 작업 영역의 이 비율 안에 1400:960으로 맞춘다 */
-  workAreaRatio: 0.85,
+  /** 대시보드 창 기본 크기: 화면 작업 영역의 이 비율 안에 1400:960으로 맞춘다.
+      사용자 검수(2026-12-14 스크린샷): 작업 영역 1707×1019 DIP 노트북에서 내용 약 930×640 DIP가 알맞음 → 0.625 */
+  workAreaRatio: 0.625,
   /** 대시보드 창 최소 크기 = 디자인 크기 × 이 비율 */
   minScale: 0.5,
 } as const;
