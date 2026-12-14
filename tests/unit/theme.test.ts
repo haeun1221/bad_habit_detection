@@ -1,6 +1,6 @@
 // 대시보드 테마 (SPEC 8.3.1, 11.4, FR-22, NFR-22, DEC-061, task-08): resolveTheme, WCAG 대비, CSS 변수.
 import { describe, expect, it } from 'vitest';
-import { chartColors, contrastRatio, dashboardMotion, dashboardShape, motionFor, resolveTheme, themeStyle, themeTokens, type ThemeName, type ThemeTokens } from '../../src/windows/dashboard/theme';
+import { chartColors, contrastRatio, dashboardMotion, dashboardShape, dashboardSpacing, motionFor, resolveTheme, themeStyle, themeTokens, type ThemeName, type ThemeTokens } from '../../src/windows/dashboard/theme';
 import type { ThemePreference } from '../../src/shared/types';
 
 const THEMES: ThemeName[] = ['dark', 'light'];
@@ -123,6 +123,12 @@ describe('themeStyle', () => {
     expect(style['--modal-rise']).toBe(`${dashboardMotion.modalRiseDip}px`);
     const r = dashboardShape.barRadiusDip;
     expect(chartColors(themeTokens.light).barRadius).toEqual([r, r, 0, 0]);
+  });
+
+  it('간격은 dashboardSpacing에서 --space-* 변수로 나오고, 세그먼트 트랙은 thumb + 안쪽×2 (키트 34 = 28 + 3×2)', () => {
+    const style = themeStyle(themeTokens.dark, dashboardMotion, false);
+    for (const [k, v] of Object.entries(dashboardSpacing)) expect(style[`--space-${kebab(k)}`]).toBe(`${v}px`);
+    expect(dashboardSpacing.segmentItem + 2 * dashboardSpacing.segmentPad).toBe(34);
   });
 
   it('reduce면 --motion-* 가 모두 0ms (full이면 0이 아님)', () => {

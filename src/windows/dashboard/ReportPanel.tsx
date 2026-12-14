@@ -18,7 +18,9 @@ import { useDashboardTheme } from './useTheme';
 const MS_PER_SECOND = 1000;
 const VALUE_DIGITS = 1;
 /** 차트 크기 (DIP) */
-const METRIC_CHART = { width: 270, height: 180 };
+/** 막대 차트 3개 + 간격 2개가 960 DIP 창의 카드 안(약 810)에 한 줄로 들어가는 폭 */
+const METRIC_CHART = { width: 256, height: 180 };
+/** 시간대 차트는 카드 폭에 맞춰 줄어든다(최대 width). 960 DIP 창에서 가로 스크롤이 생기지 않게 */
 const TIMELINE_CHART = { width: 860, height: 200 };
 const CHART_MARGIN = { top: 8, right: 8, bottom: 0, left: -16 };
 
@@ -56,7 +58,7 @@ function StackedTimeline({ data, xKey, tick, testId }: { data: object[]; xKey: s
   const c = chartColors(tokens);
   return (
     <div className="timeline-chart" data-testid={testId}>
-      <BarChart width={TIMELINE_CHART.width} height={TIMELINE_CHART.height} data={data} margin={CHART_MARGIN}>
+      <BarChart responsive width="100%" height={TIMELINE_CHART.height} style={{ maxWidth: TIMELINE_CHART.width }} data={data} margin={CHART_MARGIN}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
         <XAxis dataKey={xKey} tickFormatter={tick} fontSize={11} stroke={c.axis} tick={c.tick} />
         <YAxis allowDecimals={false} fontSize={11} stroke={c.axis} tick={c.tick} />

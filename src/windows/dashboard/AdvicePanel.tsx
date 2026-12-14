@@ -5,10 +5,8 @@
 import { adviceText, disclaimer, habitName } from '../../content/advice';
 import { buildAdvice, type ReportRange } from '../../report/index';
 import type { ReportData } from './useReport';
-import { useDashboardTheme } from './useTheme';
 
 export function AdvicePanel({ range, data }: { range: ReportRange; data: ReportData | null }) {
-  const { tokens } = useDashboardTheme();
   const items = data ? buildAdvice(data.sessions, range, data.now) : [];
   const state = data === null ? 'loading' : items.length === 0 ? 'empty' : 'ready';
   return (
@@ -18,7 +16,9 @@ export function AdvicePanel({ range, data }: { range: ReportRange; data: ReportD
       {items.map((item) => (
         <article key={item.habit} className="advice-item" data-testid={`advice-${item.habit}`} data-personalized={item.personalized}>
           <h3>
-            <span className="habit-dot" style={{ background: tokens.habit[item.habit] }} />
+            <span className="habit-mark" aria-hidden="true">
+              {adviceText.habitMark}
+            </span>
             {habitName[item.habit]}
           </h3>
           {item.personalized && (

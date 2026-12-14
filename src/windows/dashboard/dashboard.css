@@ -3,6 +3,7 @@
    이 파일은 var(--…)만 쓰고 색 hex·rgb를 직접 쓰지 않는다(맨 아래 .harness-* 줄만 예외).
    글자 강조는 늘 --accent-text(라이트에서 연두 글자 금지). --accent는 면(배경)으로만 쓴다.
    모양은 키트 실측(docs/design/dashboard-reference.md): 카드 18(테두리 2.5), 세그먼트 트랙 알약 17·thumb 14, 모달 14, 버튼 8.
+   간격은 theme.ts dashboardSpacing → --space-* 변수만 쓴다.
    글자는 실측 비율(제목 40/700 : 카드 제목 13/700 : 라벨 11.5/700)을 앱 창(960 DIP)에 맞게 줄였다. 본문 400. */
 
 /* Pretendard 1.3.9 (OFL-1.1, fonts/Pretendard-LICENSE.txt). 앱 안 파일만 쓴다 — 외부 요청 없음. 400·600·700 세 굵기만 포함 */
@@ -45,23 +46,28 @@ body:has(> #root > main[data-testid='dashboard']) {
 main[data-testid='dashboard'] > .dash {
   box-sizing: border-box;
   height: 100vh;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: 16px 16px 32px;
+  padding: var(--space-page);
 }
 
 /* 하네스: 대시보드 루트 상자만 테마를 입는다 (펫·감지 표시는 그대로) */
 main[data-testid='harness'] > .dash {
   margin-top: 16px;
-  padding: 16px;
+  padding: var(--space-page);
   border-radius: 16px;
 }
 
+/* 간격은 모두 theme.ts dashboardSpacing → --space-* 변수(4의 배수 단위, 세그먼트 안쪽 3만 키트 실측 그대로).
+   카드(2.5px 테두리)만 선을 쓰고, 카드 안 요소는 테두리 없이 면 색(--surface2)과 간격으로 나눈다. 포커스 링은 유지 */
 .dash {
+  /* 상태 알약과 감지 시작·정지 버튼이 같은 굵기를 쓴다 */
+  --weight-status: 600;
   background: var(--bg);
   color: var(--text);
   font-size: 14px;
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .dash h1,
@@ -76,8 +82,8 @@ main[data-testid='harness'] > .dash {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: var(--space-heading);
+  margin-bottom: var(--space-card-gap);
 }
 
 .dash-header h1 {
@@ -93,7 +99,7 @@ main[data-testid='harness'] > .dash {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  gap: 16px;
+  gap: var(--space-card-gap);
 }
 
 .dash-grid > * {
@@ -115,16 +121,17 @@ main[data-testid='harness'] > .dash {
 .today,
 .report,
 .advice {
-  padding: 20px;
+  padding: var(--space-card-pad);
   border: 2.5px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
 }
 
 .dash h2 {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-heading);
   font-size: 15px;
   font-weight: 700;
+  line-height: 1.3;
 }
 
 .card-head {
@@ -132,16 +139,18 @@ main[data-testid='harness'] > .dash {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 12px;
+  gap: var(--space-tight) var(--space-heading);
+  margin-bottom: var(--space-heading);
 }
 
 .card-head h2 {
   margin: 0;
 }
 
-/* ---- 버튼 공통 ---- */
+/* ---- 버튼 공통: 테두리 없음, 높이 --space-control, 모서리 8 ---- */
 .dash button {
+  box-sizing: border-box;
+  border: none;
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -165,17 +174,19 @@ main[data-testid='harness'] > .dash {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: var(--space-item);
 }
 
 .status-pill {
   display: inline-flex;
   align-items: center;
-  padding: 4px 12px;
+  box-sizing: border-box;
+  min-height: var(--space-pill);
+  padding: 0 var(--space-pill-pad-x);
   border-radius: 999px;
   background: var(--surface2);
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-status);
 }
 
 .status-bar[data-session-state='running'] .status-pill {
@@ -193,16 +204,16 @@ main[data-testid='harness'] > .dash {
   font-variant-numeric: tabular-nums;
 }
 
-.session-button {
-  padding: 7px 20px;
-  border: 1px solid transparent;
+/* .dash button의 font: inherit보다 앞서야 굵기가 먹는다(.dash 접두) */
+.dash .session-button {
+  min-height: var(--space-control);
+  padding: 0 var(--space-control-pad-x);
   border-radius: 8px;
-  font-weight: 700;
+  font-weight: var(--weight-status);
 }
 
 .dash .session-button.start {
   background: var(--accent);
-  border-color: var(--accent-border);
   color: var(--on-accent);
 }
 
@@ -213,7 +224,6 @@ main[data-testid='harness'] > .dash {
 
 .dash .session-button:disabled {
   background: var(--surface2);
-  border-color: var(--border);
   color: var(--text-muted2);
 }
 
@@ -221,7 +231,7 @@ main[data-testid='harness'] > .dash {
 .dev-mode-switch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-tight);
   margin-left: auto;
   color: var(--danger-text);
   font-size: 13px;
@@ -248,7 +258,7 @@ main[data-testid='harness'] > .dash {
 .recorder-notice,
 .face-notice {
   margin: 0;
-  padding: 6px 10px;
+  padding: var(--space-tight) var(--space-item);
   border-radius: 8px;
   background: var(--warn-bg);
   color: var(--warn-text);
@@ -264,34 +274,36 @@ main[data-testid='harness'] > .dash {
 .mode-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: var(--space-tight) var(--space-card-pad);
 }
 
 .mode-options label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-tight);
   cursor: pointer;
 }
 
 .mode-options input {
+  margin: 0;
   accent-color: var(--accent-border);
 }
 
 .mode-habits {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--space-tight);
+  margin-top: var(--space-heading);
 }
 
-/* 칩: 진짜 체크박스를 보이게 둔다(e2e .check()가 누른다). 선택되면 accent 면 + accentBorder 테두리 */
+/* 칩: 진짜 체크박스를 보이게 둔다(e2e .check()가 누른다). 선택되면 accent 면 */
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 1px solid var(--border);
+  box-sizing: border-box;
+  gap: var(--space-tight);
+  min-height: var(--space-pill);
+  padding: 0 var(--space-pill-pad-x);
   border-radius: 999px;
   background: var(--surface2);
   color: var(--text);
@@ -306,7 +318,6 @@ main[data-testid='harness'] > .dash {
 
 .chip.selected {
   background: var(--accent);
-  border-color: var(--accent-border);
   color: var(--on-accent);
   font-weight: 600;
 }
@@ -316,13 +327,13 @@ main[data-testid='harness'] > .dash {
 }
 
 .mode-warning {
-  margin: 10px 0 0;
+  margin: var(--space-item) 0 0;
   color: var(--danger-text);
   font-weight: 600;
 }
 
 .mode-hint {
-  margin: 10px 0 0;
+  margin: var(--space-item) 0 0;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -330,15 +341,16 @@ main[data-testid='harness'] > .dash {
 /* ---- 오늘 현황 ---- */
 .today-cards {
   display: flex;
-  gap: 10px;
+  gap: var(--space-item);
 }
 
 .today-card {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
+  gap: var(--space-micro);
+  padding: var(--space-inset);
   border-radius: 12px;
   background: var(--surface2);
 }
@@ -352,13 +364,14 @@ main[data-testid='harness'] > .dash {
   align-items: center;
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-muted2);
+  color: var(--text);
 }
 
 .today-count {
   color: var(--accent-text);
   font-size: 28px;
   font-weight: 700;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
@@ -371,26 +384,24 @@ main[data-testid='harness'] > .dash {
   color: var(--text-muted2);
 }
 
-/* ---- 세그먼트 (리포트 기간, 테마). 선택 배경(thumb)은 accent 면 + accentBorder 테두리, 칸 번호만큼 옆으로 이동(B1) ---- */
+/* ---- 세그먼트 (리포트 기간, 테마). 트랙 34 = 칸 28 + 안쪽 3×2 (키트 실측). 선택 배경(thumb)은 accent 면, 칸 번호만큼 옆으로 이동(B1) ---- */
 .segment {
-  --segment-pad: 3px;
   position: relative;
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  padding: var(--segment-pad);
+  padding: var(--space-segment-pad);
   border-radius: 17px;
   background: var(--surface2);
 }
 
 .segment-thumb {
   position: absolute;
-  top: var(--segment-pad);
-  bottom: var(--segment-pad);
-  left: var(--segment-pad);
+  top: var(--space-segment-pad);
+  bottom: var(--space-segment-pad);
+  left: var(--space-segment-pad);
   box-sizing: border-box;
-  width: calc((100% - 2 * var(--segment-pad)) / var(--segment-count));
-  border: 1px solid var(--accent-border);
+  width: calc((100% - 2 * var(--space-segment-pad)) / var(--segment-count));
   border-radius: 14px;
   background: var(--accent);
   transform: translateX(calc(var(--segment-index) * 100%));
@@ -401,8 +412,8 @@ main[data-testid='harness'] > .dash {
 .segment button {
   position: relative;
   min-width: 64px;
-  padding: 5px 14px;
-  border: none;
+  height: var(--space-segment-item);
+  padding: 0 var(--space-inset);
   border-radius: 14px;
   background: transparent;
   color: var(--text-muted2);
@@ -416,18 +427,19 @@ main[data-testid='harness'] > .dash {
   font-weight: 700;
 }
 
-/* ---- 리포트 ---- */
+/* ---- 리포트: 표 → 차트 → 시간대 → 세션 목록을 --space-section 간격으로 ---- */
 .report h3 {
-  margin: 20px 0 8px;
+  margin: var(--space-section) 0 var(--space-item);
   font-size: 14px;
   font-weight: 700;
 }
 
 .report h4 {
-  margin: 14px 0 6px;
+  margin: var(--space-heading) 0 var(--space-tight);
   font-size: 13px;
 }
 
+/* 표: 줄 구분선 없이 머리만 면 색, 행은 위아래 여백으로 나눈다 */
 .report-table {
   width: 100%;
   border-collapse: separate;
@@ -438,16 +450,14 @@ main[data-testid='harness'] > .dash {
 
 .report-table th,
 .report-table td {
-  padding: 7px 12px;
+  padding: var(--space-tight) var(--space-item);
   text-align: left;
-  border-bottom: 1px solid var(--border);
 }
 
 .report-table thead th {
   background: var(--surface2);
   color: var(--text-muted2);
   font-weight: 700;
-  border-bottom: none;
 }
 
 .report-table thead th:first-child {
@@ -458,25 +468,20 @@ main[data-testid='harness'] > .dash {
   border-radius: 0 8px 8px 0;
 }
 
-.report-table tbody tr:last-child th,
-.report-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
 .habit-dot {
   display: inline-block;
   flex: none;
   width: 10px;
   height: 10px;
-  margin-right: 6px;
+  margin-right: var(--space-tight);
   border-radius: 50%;
 }
 
 .metric-charts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--space-tight);
+  margin-top: var(--space-section);
 }
 
 .metric-chart {
@@ -484,9 +489,14 @@ main[data-testid='harness'] > .dash {
 }
 
 .metric-chart figcaption {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-micro);
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.timeline-chart {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dash .recharts-default-tooltip {
@@ -496,15 +506,15 @@ main[data-testid='harness'] > .dash {
 .session-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-tight);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .session-list button {
-  padding: 5px 14px;
-  border: 1px solid var(--border);
+  min-height: var(--space-pill);
+  padding: 0 var(--space-pill-pad-x);
   border-radius: 999px;
   background: var(--surface2);
   font-size: 13px;
@@ -513,7 +523,6 @@ main[data-testid='harness'] > .dash {
 
 .dash .session-list button.active {
   background: var(--accent);
-  border-color: var(--accent-border);
   color: var(--on-accent);
   font-weight: 700;
 }
@@ -526,8 +535,8 @@ main[data-testid='harness'] > .dash {
 
 /* ---- 해결 방법 제안 + 면책 (SPEC 8.3 5번, task-07) ---- */
 .advice-item {
-  margin-bottom: 12px;
-  padding: 14px 16px;
+  margin-bottom: var(--space-item);
+  padding: var(--space-inset);
   border-radius: 12px;
   background: var(--surface2);
 }
@@ -535,19 +544,29 @@ main[data-testid='harness'] > .dash {
 .advice-item h3 {
   display: flex;
   align-items: center;
-  margin: 0 0 6px;
+  gap: var(--space-tight);
+  margin: 0 0 var(--space-tight);
   font-size: 15px;
+  line-height: 1.3;
+}
+
+/* 습관 이름 앞 기호(◼, advice.ts). 습관마다 색을 바꾸지 않고 본문 글자색 */
+.habit-mark {
+  color: var(--text);
+  flex: none;
+  font-size: 13px;
+  line-height: 1;
 }
 
 .advice-item h4 {
-  margin: 12px 0 4px;
+  margin: var(--space-item) 0 var(--space-micro);
   font-size: 12px;
   color: var(--accent-text);
 }
 
 .advice-item ul {
   margin: 0;
-  padding-left: 20px;
+  padding-left: var(--space-card-pad);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -559,15 +578,15 @@ main[data-testid='harness'] > .dash {
 }
 
 .advice-empty {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-item);
 }
 
 .advice-more {
-  margin: 8px 0 0;
+  margin: var(--space-tight) 0 0;
 }
 
 .disclaimer {
-  margin: 8px 0 0;
+  margin: var(--space-item) 0 0;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -577,8 +596,7 @@ main[data-testid='harness'] > .dash {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding-top: 4px;
+  gap: var(--space-item);
 }
 
 .clear-records {
@@ -588,24 +606,24 @@ main[data-testid='harness'] > .dash {
 
 .clear-button,
 .secondary-button {
-  padding: 6px 14px;
-  border: 1px solid var(--border);
+  min-height: var(--space-control);
+  padding: 0 var(--space-control-pad-x);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--surface2);
   font-size: 13px;
 }
 
 .dash .clear-button {
-  border-color: var(--danger-text);
   color: var(--danger-text);
   font-weight: 600;
 }
 
-/* ---- 모달 (B2): 딤 페이드 + 카드가 --modal-rise 아래에서 올라오며 페이드인. 닫힘은 바로 ---- */
+/* ---- 모달 (B2): 딤 페이드 + 카드가 --modal-rise 아래에서 올라오며 페이드인. 닫힘은 바로 ----
+   모달 카드 자체 테두리(1px)만 두고 안쪽 버튼은 테두리 없음. 안쪽 패딩·간격은 --space-modal(키트 14~16) */
 .modal {
   box-sizing: border-box;
-  width: min(420px, calc(100vw - 32px));
-  padding: 20px;
+  width: min(420px, calc(100vw - 2 * var(--space-page)));
+  padding: var(--space-modal);
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface2);
@@ -622,7 +640,7 @@ main[data-testid='harness'] > .dash {
 }
 
 .modal h2 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-tight);
   font-size: 17px;
 }
 
@@ -635,13 +653,13 @@ main[data-testid='harness'] > .dash {
 .modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 20px;
+  gap: var(--space-tight);
+  margin-top: var(--space-modal);
 }
 
 .modal-actions button {
-  padding: 7px 18px;
-  border: 1px solid var(--border);
+  min-height: var(--space-control);
+  padding: 0 var(--space-control-pad-x);
   border-radius: 8px;
   font-weight: 600;
 }
@@ -653,7 +671,6 @@ main[data-testid='harness'] > .dash {
 
 .dash .modal-confirm {
   background: var(--danger);
-  border-color: var(--danger);
   color: var(--on-danger);
 }
 

@@ -14,7 +14,7 @@ export interface ThemeTokens {
   surface: string;
   /** 카드 안 요소(표 머리, 세그먼트 트랙, 칩, 세션 칩, 모달 카드) */
   surface2: string;
-  /** 카드 테두리(2.5px), 표 줄, 모달 카드 테두리 */
+  /** 카드 테두리(2.5px), 모달 카드 테두리, 차트 축 (카드 안 요소에는 테두리를 쓰지 않는다) */
   border: string;
   /** 본문·제목 */
   text: string;
@@ -101,6 +101,46 @@ export const dashboardShape = {
   toastBottomDip: 24,
 } as const;
 
+/**
+ * 간격 값 (DIP). 키트 실측(카드 안 패딩 24, 요소 간격 24, 세그먼트 트랙 안쪽 3·thumb 28, 모달 14~16,
+ * 페이지 80·카드 사이 64는 문서 페이지 기준이라 960 DIP 창에 맞게 축소)을 4의 배수 단위로 정리했다.
+ * themeStyle이 `--space-<kebab>` CSS 변수로 내보내고 dashboard.css는 이 변수만 쓴다.
+ */
+export const dashboardSpacing = {
+  /** 페이지(창) 안쪽 여백 */
+  page: 32,
+  /** 카드 사이 */
+  cardGap: 24,
+  /** 카드 안 패딩 (키트 24) */
+  cardPad: 24,
+  /** 카드 안 큰 덩어리 사이(표 → 차트 → 세션 목록) (키트 요소 간격 24) */
+  section: 24,
+  /** 카드 제목 → 내용 */
+  heading: 16,
+  /** 같은 종류 항목 사이(오늘 현황 칸, 해결 방법 항목, 상태 줄) */
+  item: 12,
+  /** 작은 항목 사이(칩, 세션 목록, 버튼 묶음), 소제목 → 목록 */
+  tight: 8,
+  /** 이름 ↔ 숫자 같은 아주 가까운 줄 */
+  micro: 4,
+  /** 칸 안쪽 패딩(오늘 현황 칸, 해결 방법 항목, 표 칸 가로) */
+  inset: 16,
+  /** 세그먼트 트랙 안쪽 (키트 3, 트랙 34 = thumb 28 + 3×2) */
+  segmentPad: 3,
+  /** 세그먼트 thumb·칸 높이 (키트 28) */
+  segmentItem: 28,
+  /** 버튼 높이 (모서리 8에 맞춘 일반 버튼) */
+  control: 32,
+  /** 버튼 가로 패딩 */
+  controlPadX: 16,
+  /** 작은 알약(칩, 세션 목록, 상태 알약) 높이 */
+  pill: 28,
+  /** 작은 알약 가로 패딩 */
+  pillPadX: 12,
+  /** 모달 카드 안 패딩·요소 간격 (키트 14~16) */
+  modal: 16,
+} as const;
+
 /** 모션 값 (SPEC 8.3.1 모션 표, B1~B3만. ms, 거리는 DIP) */
 export const dashboardMotion = {
   /** B1 세그먼트 선택 배경(thumb) 이동 */
@@ -170,7 +210,8 @@ const dip = (v: number) => `${v}px`;
 
 /**
  * 토큰·모션 → 루트 인라인 style의 CSS 변수. 색은 `--<kebab 이름>`(습관은 `--habit-<kebab>`),
- * 모션 시간은 `--motion-*`(ms, reduce면 모두 0ms), 거리는 `--modal-rise`·`--toast-rise`·`--toast-bottom`.
+ * 모션 시간은 `--motion-*`(ms, reduce면 모두 0ms), 거리는 `--modal-rise`·`--toast-rise`·`--toast-bottom`,
+ * 간격은 `--space-<kebab>`(dashboardSpacing).
  */
 export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced: boolean): Record<string, string> {
   const style: Record<string, string> = {};
@@ -186,6 +227,7 @@ export function themeStyle(tokens: ThemeTokens, motion: DashboardMotion, reduced
   style['--modal-rise'] = dip(m.modalRiseDip);
   style['--toast-rise'] = dip(m.toastRiseDip);
   style['--toast-bottom'] = dip(dashboardShape.toastBottomDip);
+  for (const [name, value] of Object.entries(dashboardSpacing)) style[`--space-${kebab(name)}`] = dip(value);
   return style;
 }
 
@@ -196,7 +238,7 @@ export function chartColors(tokens: ThemeTokens) {
     axis: tokens.border,
     tick: { fill: tokens.textMuted },
     tooltip: {
-      contentStyle: { backgroundColor: tokens.surface2, borderColor: tokens.border, color: tokens.text },
+      contentStyle: { backgroundColor: tokens.surface2, border: 'none', color: tokens.text },
       labelStyle: { color: tokens.text },
       itemStyle: { color: tokens.text },
       cursor: { fill: tokens.surface2 },
