@@ -15,7 +15,7 @@
 3. `src/shared/petEffect.ts`: 순수 함수 `resolvePetEffect(pref, osDark)`. Electron·브라우저 API import 금지.
 4. 메인: 시작 시·설정 변경 시·`nativeTheme.on('updated')` 시 효과를 계산해 펫 창에 IPC로 보낸다(preload 채널 추가, `src/shared/ipc.ts`).
 5. 펫 창: 루트 `data-pet-effect`, 이미지에 `filter`, 바닥 그림자 요소(light만). 포즈 crossfade·드래그·말풍선은 그대로.
-6. 대시보드: "펫 배경 효과" 선택 3개(`pet-effect-option-*`), 문구는 `src/content/advice.ts`. 바꾸면 settings에 저장 → 펫에 바로 반영.
+6. 대시보드: "펫 배경 효과" 드롭다운(`pet-effect-select`, 옵션 `pet-effect-option-*`, 검수 후 라디오 → 드롭다운), 문구는 `src/content/advice.ts`. 바꾸면 settings에 저장 → 펫에 바로 반영.
 7. 하네스 api: 같은 흐름(메모리 settings, osDark는 `prefers-color-scheme`로 대신).
 8. 펫 창 크기 확인: 효과가 잘리면 창 여백만 늘리고 펫 화면 위치·클릭 통과 도형·말풍선 기준점은 유지.
 

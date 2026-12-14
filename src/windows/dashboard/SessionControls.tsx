@@ -190,24 +190,27 @@ const PET_EFFECT_OPTIONS: readonly PetEffectPreference[] = ['auto', 'light', 'da
 export function PetEffectSelect({ ctl }: { ctl: SessionControlsState }) {
   const { settings, update } = ctl;
   const current = settings?.petEffect ?? DEFAULT_PET_EFFECT_PREFERENCE;
+  // 드롭다운 (검수 2026-12-14): 개발 모드 알약과 같은 모양. 진짜 <select>를 알약 전체 위에 투명하게 겹친다(클릭·키보드는 select가 받는다)
   return (
-    <div className="pet-effect" data-testid="pet-effect" data-pet-effect-pref={settings ? current : ''} role="radiogroup" aria-label={t.petEffectHeading}>
-      <span className="pet-effect-label">{t.petEffectHeading}</span>
-      {PET_EFFECT_OPTIONS.map((opt) => (
-        <label key={opt} className={`chip${settings && current === opt ? ' selected' : ''}`} title={t.petEffectDescriptions[opt]}>
-          <input
-            type="radio"
-            name="pet-effect"
-            data-testid={`pet-effect-option-${opt}`}
-            checked={settings !== null && current === opt}
-            disabled={!settings}
-            onChange={() => update({ petEffect: opt })}
-          />
-          <span className="chip-radio" aria-hidden="true" />
-          {t.petEffectOptions[opt]}
-        </label>
-      ))}
-    </div>
+    <label className="pet-effect" data-testid="pet-effect" data-pet-effect-pref={settings ? current : ''} title={t.petEffectDescriptions[current]}>
+      <select
+        data-testid="pet-effect-select"
+        aria-label={t.petEffectHeading}
+        value={current}
+        disabled={!settings}
+        onChange={(e) => update({ petEffect: e.target.value as (typeof PET_EFFECT_OPTIONS)[number] })}
+      >
+        {PET_EFFECT_OPTIONS.map((opt) => (
+          <option key={opt} value={opt} data-testid={`pet-effect-option-${opt}`}>
+            {t.petEffectOptions[opt]}
+          </option>
+        ))}
+      </select>
+      <span className="dev-mode-pill pet-effect-pill" aria-hidden="true">
+        {t.petEffectHeading} · {t.petEffectOptions[current]}
+        <span className="pet-effect-caret">▾</span>
+      </span>
+    </label>
   );
 }
 
