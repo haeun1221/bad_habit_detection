@@ -1,10 +1,10 @@
 // 창 옵션 (DEC-002, SPEC 8장). electron은 타입만 쓴다.
 // lesson 004: 펫 창은 opacity 0으로 만들고(첫 배치 handshake 뒤 보인다), 복원 방향을 PLACEMENT_ARG로 preload에 넘긴다.
 import type { BrowserWindowConstructorOptions, Rectangle } from 'electron';
-import { thresholds } from '../../src/config/thresholds';
 import { windowTitle } from '../../src/content/advice';
 import { DEV_ARG, PLACEMENT_ARG } from '../../src/shared/ipc';
 import { dashboardWindowSize, tokens } from '../../src/windows/dashboard/theme';
+import { BASE_PET_GEOMETRY, type PetGeometry } from '../../src/shared/petGeometry';
 import type { PetPlacement } from '../../src/shared/types';
 
 /** 펫 기본 위치: 주 디스플레이 workArea 오른쪽 아래에서 떨어지는 거리 (SPEC 8.2) */
@@ -35,13 +35,14 @@ export function petWindowOptions(
   devBuild: boolean,
   position: { x: number; y: number },
   placement: PetPlacement,
+  geo: PetGeometry = BASE_PET_GEOMETRY,
 ): BrowserWindowConstructorOptions {
   return {
     ...position,
     // 첫 배치가 그려질 때까지 보이지 않게 (pet:layoutApplied를 받으면 1로, lesson 004). show:false는 rAF가 멈춰 쓰지 않는다
     opacity: 0,
-    width: thresholds.pet.windowDip.width,
-    height: thresholds.pet.windowDip.height,
+    width: geo.windowDip.width,
+    height: geo.windowDip.height,
     title: windowTitle.pet,
     transparent: true,
     backgroundColor: '#00000000',
@@ -87,8 +88,8 @@ export function recorderWindowOptions(preload: string, devBuild: boolean): Brows
 }
 
 /** workArea 오른쪽 아래, 여백 PET_EDGE_MARGIN_DIP (DIP) */
-export function petDefaultPosition(workArea: Rectangle): { x: number; y: number } {
-  const { width, height } = thresholds.pet.windowDip;
+export function petDefaultPosition(workArea: Rectangle, geo: PetGeometry = BASE_PET_GEOMETRY): { x: number; y: number } {
+  const { width, height } = geo.windowDip;
   return {
     x: workArea.x + workArea.width - width - PET_EDGE_MARGIN_DIP,
     y: workArea.y + workArea.height - height - PET_EDGE_MARGIN_DIP,

@@ -50,6 +50,12 @@ export const IPC = {
   petLayoutApplied: 'pet:layoutApplied',
   /** 메인 → 펫: 펫 배경 효과 (task-09, SPEC 8.2.1) */
   petEffect: 'pet:effect',
+  /** 대시보드 → 메인: 크기 슬라이더 미리보기 (저장 안 함, task-11, SPEC 8.2.2) */
+  petPreviewScale: 'pet:previewScale',
+  /** 메인 → 펫: 펫 배율·펫 영역 크기 (task-11) */
+  petGeometry: 'pet:geometry',
+  /** 펫 → 메인: 말풍선 표시 중인지 (0 ↔ 1+ 바뀔 때만, 돌아다니기 멈춤용, task-11) */
+  petBusy: 'pet:busy',
   devModeGet: 'devMode:get',
   devModeSet: 'devMode:set',
   devModeChanged: 'devMode:changed',
@@ -117,6 +123,22 @@ export interface PetLayoutAppliedPayload {
   placement: PetPlacement;
 }
 
+/** pet:previewScale — 슬라이더 값(배율, 0.8~1.6). 메인이 normalizePetScale로 다시 맞춘다 */
+export interface PetPreviewScalePayload {
+  scale: number;
+}
+
+/** pet:geometry — 펫 창이 그릴 배율과 펫 영역 한 변 (DIP) */
+export interface PetGeometryPayload {
+  scale: number;
+  petAreaDip: number;
+}
+
+/** pet:busy — 말풍선이 하나 이상 떠 있으면 true */
+export interface PetBusyPayload {
+  balloon: boolean;
+}
+
 export interface FalsePositivePayload {
   eventId: string;
   habit: Habit;
@@ -181,6 +203,10 @@ export interface SendChannels {
   'pet:mouseRegion': PetMouseRegionPayload;
   /** 펫 → 메인: pet:layout의 배치를 그렸다 (커밋 후 requestAnimationFrame 2번). 메인은 최신 seq면 창을 다시 보인다 (lesson 004) */
   'pet:layoutApplied': PetLayoutAppliedPayload;
+  /** 대시보드 → 메인: 크기 미리보기 (task-11) */
+  'pet:previewScale': PetPreviewScalePayload;
+  /** 펫 → 메인: 말풍선 표시 중 (task-11) */
+  'pet:busy': PetBusyPayload;
   /** 대시보드 → 메인: 좌표 녹화 도구 창 열기 (개발 모드 전용, task-02) */
   'dev:openRecorder': void;
   /** 감지 창 → 메인: dev:snapshot 요청에 대한 응답 (링 버퍼 3초, 개발 모드 전용, task-06) */
@@ -198,6 +224,8 @@ export interface PushChannels {
   'pet:layout': PetLayoutPayload;
   /** 메인 → 펫: 펫 배경 효과 (로드 때, 설정 변경 때, OS 테마 변경 때. task-09) */
   'pet:effect': PetEffect;
+  /** 메인 → 펫: 배율·펫 영역 (로드 때, 배율이 바뀔 때. task-11) */
+  'pet:geometry': PetGeometryPayload;
   /** 메인 → 모든 창: 개발 모드 변경 (DEC-051) */
   'devMode:changed': boolean;
   /** 메인 → 모든 창: 녹화 도구 카메라 사용 상태 (DEC-055) */

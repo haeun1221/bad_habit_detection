@@ -18,7 +18,8 @@ import marimoSrc from '../pet/images/marimo-idle.png';
 import { AdvicePanel } from './AdvicePanel';
 import { ClearRecords } from './ClearRecords';
 import { ReportPanel } from './ReportPanel';
-import { DevModeSwitch, ModeCell, PetEffectSelect, StatusBlock, useSessionControls } from './SessionControls';
+import { PetSettings } from './PetSettings';
+import { DevModeSwitch, ModeCell, StatusBlock, useSessionControls } from './SessionControls';
 import { dashboardMotion, themeStyle, tokens } from './theme';
 import { TodayCards } from './TodayCards';
 import { useRefreshTick, useSessions } from './useReport';
@@ -81,7 +82,7 @@ export function DashboardContent({ api, pageHeading = false, footer, fit = false
           {view === 'home' ? (
             <div key="home" className="dash-view home-view" data-testid="home-view">
               <header className="dash-topbar">
-                <PetEffectSelect ctl={ctl} />
+                <PetSettings ctl={ctl} />
                 {devSwitch}
               </header>
               <div className="home">

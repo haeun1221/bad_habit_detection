@@ -20,8 +20,7 @@ import { HABITS } from '../../detectors/index';
 import { canStart } from '../../session/settings.pure';
 import type { Api } from '../../shared/api';
 import type { RecorderCameraPayload, SessionStatePayload } from '../../shared/ipc';
-import { DEFAULT_PET_EFFECT_PREFERENCE } from '../../config/petEffects';
-import type { FaceNoticeReason, Habit, PetEffectPreference, Settings } from '../../shared/types';
+import type { FaceNoticeReason, Habit, Settings } from '../../shared/types';
 import { useDevMode } from '../useDevMode';
 
 const FPS_DIGITS = 1;
@@ -181,36 +180,6 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
         {active && notice ? faceNoticeText[notice] : ''}
       </p>
     </section>
-  );
-}
-
-const PET_EFFECT_OPTIONS: readonly PetEffectPreference[] = ['auto', 'light', 'dark'];
-
-/** 펫 배경 효과 선택 (task-09, SPEC 8.2.1): 라디오형 알약 칩 3개. 저장은 settings:set, 펫 반영은 메인이 한다 */
-export function PetEffectSelect({ ctl }: { ctl: SessionControlsState }) {
-  const { settings, update } = ctl;
-  const current = settings?.petEffect ?? DEFAULT_PET_EFFECT_PREFERENCE;
-  // 드롭다운 (검수 2026-12-14): 개발 모드 알약과 같은 모양. 진짜 <select>를 알약 전체 위에 투명하게 겹친다(클릭·키보드는 select가 받는다)
-  return (
-    <label className="pet-effect" data-testid="pet-effect" data-pet-effect-pref={settings ? current : ''} title={t.petEffectDescriptions[current]}>
-      <select
-        data-testid="pet-effect-select"
-        aria-label={t.petEffectHeading}
-        value={current}
-        disabled={!settings}
-        onChange={(e) => update({ petEffect: e.target.value as (typeof PET_EFFECT_OPTIONS)[number] })}
-      >
-        {PET_EFFECT_OPTIONS.map((opt) => (
-          <option key={opt} value={opt} data-testid={`pet-effect-option-${opt}`}>
-            {t.petEffectOptions[opt]}
-          </option>
-        ))}
-      </select>
-      <span className="dev-mode-pill pet-effect-pill" aria-hidden="true">
-        {t.petEffectHeading} · {t.petEffectOptions[current]}
-        <span className="pet-effect-caret">▾</span>
-      </span>
-    </label>
   );
 }
 

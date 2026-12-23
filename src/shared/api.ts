@@ -18,7 +18,9 @@ import type {
   DetectorControlPayload,
   DetectorStatusPayload,
   FalsePositivePayload,
+  PetBusyPayload,
   PetDragPayload,
+  PetGeometryPayload,
   PetLayoutAppliedPayload,
   PetLayoutPayload,
   PetMouseRegionPayload,
@@ -28,6 +30,7 @@ import type {
   SessionStatePayload,
 } from './ipc';
 import { resolvePetEffect } from './petEffect';
+import { normalizePetScale, petGeometry } from './petGeometry';
 import type { FaceNoticeReason, Fixture, Frame, HabitEvent, PetEffect, PetPlacement, Session, Settings } from './types';
 
 export interface DevApi {
@@ -76,6 +79,12 @@ export interface Api {
     layoutApplied(payload: PetLayoutAppliedPayload): void;
     /** pet:effect — 펫 배경 효과 (task-09). 이미 받은 값이 있으면 구독할 때 한 번 바로 알린다 */
     onEffect(cb: (effect: PetEffect) => void): Unsubscribe;
+    /** pet:geometry — 배율·펫 영역 (task-11). 이미 받은 값이 있으면 구독할 때 한 번 바로 알린다 */
+    onGeometry(cb: (geometry: PetGeometryPayload) => void): Unsubscribe;
+    /** pet:busy — 말풍선 표시 중 여부 (0 ↔ 1+ 바뀔 때, task-11) */
+    busy(payload: PetBusyPayload): void;
+    /** pet:previewScale — 대시보드 크기 슬라이더 미리보기 (저장 안 함, task-11) */
+    previewScale(scale: number): void;
   };
   readonly settings: {
     /** settings:get */
@@ -197,6 +206,7 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
   const faceNotice = listeners<FaceNoticeReason | null>();
   const devModeChanged = listeners<boolean>();
   const recorderChanged = listeners<RecorderCameraPayload>();
+  const previewScale = listeners<number>();
   const devBuild = options.devBuild ?? false;
   // 메인의 devMode 상태와 같은 동작 (electron/main/devMode.ts): 개발 실행이 아니면 켤 수 없고, 바뀔 때만 알린다
   let devModeOn = devBuild && options.devMode === true;
@@ -323,6 +333,21 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
           off();
           mq?.removeEventListener('change', send);
         };
+      },
+      // 메인의 pet:geometry 흉내 (task-11): 구독할 때 지금 배율, 설정이 바뀌거나 미리보기가 오면 다시. 창 이동은 없다
+      onGeometry: (cb) => {
+        const send = (scale: number) => cb({ scale, petAreaDip: petGeometry(scale).petAreaDip });
+        async(() => send(normalizePetScale(controller.getSettings().petScale)));
+        const offSettings = settingsChanged.add((s) => send(normalizePetScale(s.petScale)));
+        const offPreview = previewScale.add((scale) => send(scale));
+        return () => {
+          offSettings();
+          offPreview();
+        };
+      },
+      busy() {},
+      previewScale(scale) {
+        async(() => previewScale.emit(normalizePetScale(scale)));
       },
     },
     settings: {

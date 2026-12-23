@@ -2,7 +2,7 @@
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
-const PURE_FILES = ['src/features/**/*.{ts,tsx}', 'src/detectors/**/*.{ts,tsx}', 'src/report/**/*.{ts,tsx}', 'src/session/**/*.pure.ts'];
+const PURE_FILES = ['src/features/**/*.{ts,tsx}', 'src/detectors/**/*.{ts,tsx}', 'src/report/**/*.{ts,tsx}', 'src/session/**/*.pure.ts', 'src/shared/petWander.ts', 'src/shared/petGeometry.ts'];
 
 const PURE_MESSAGE = '순수 영역(src/features, src/detectors, src/report, src/session/*.pure.ts)은 Electron·DOM·MediaPipe를 쓰지 않는다.';
 

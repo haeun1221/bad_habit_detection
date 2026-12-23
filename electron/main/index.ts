@@ -6,7 +6,7 @@ import { registerIpc } from './ipc';
 import { installNetGuard } from './netGuard';
 import { initSessionHost, shutdownSessionHost } from './sessionHost';
 import { initDevMode } from './devMode';
-import { createDetectorWindow, createPetWindow, openDashboard } from './windows';
+import { createDetectorWindow, createPetWindow, disposePetWindowTimers, openDashboard } from './windows';
 
 // SPEC 1.1, DEC-051: 개발 실행(devBuild)은 실행 동안 고정. 개발 모드(스위치)는 기본 꺼짐이고 저장하지 않는다
 const devBuild = !app.isPackaged || process.argv.includes('--dev');
@@ -26,7 +26,7 @@ void app.whenReady().then(() => {
   const controller = initSessionHost(app.getPath('userData'));
   registerIpc();
   createDetectorWindow();
-  createPetWindow(controller.getSettings().petPosition);
+  createPetWindow(controller.getSettings().petPosition, controller.getSettings());
   // 첫 실행이면 대시보드를 자동으로 연다 (SPEC 8.3)
   if (!controller.getSettings().firstRunDone) {
     openDashboard();
@@ -35,6 +35,8 @@ void app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  // 돌아다니기 타이머 등 펫 창 타이머 정리 (task-11)
+  disposePetWindowTimers();
   shutdownSessionHost();
 });
 

@@ -9,10 +9,12 @@ import { join } from 'node:path';
 import { BrowserWindow, screen, type Rectangle } from 'electron';
 import { thresholds } from '../../src/config/thresholds';
 import { IPC, type PetDragPayload, type PetLayoutAppliedPayload } from '../../src/shared/ipc';
-import type { PetPlacement, Settings } from '../../src/shared/types';
+import { BASE_PET_GEOMETRY, normalizePetScale, petGeometry, type PetGeometry } from '../../src/shared/petGeometry';
+import { nextWander, startWander, type WanderBounds, type WanderState } from '../../src/shared/petWander';
+import type { PetMotion, PetPlacement, Settings } from '../../src/shared/types';
 import { isDevBuild, isDevModeOn } from './devMode';
 import { beginLayout, initialGate, layoutApplied, layoutTimeout, type GateStep, type LayoutGate } from './petLayoutGate';
-import { dragPosition, petFromWindow, restorePosition, type Point } from './petPlacement';
+import { dragPosition, petFromWindow, rescalePet, restorePosition, type Point } from './petPlacement';
 import {
   dashboardWindowOptions,
   detectorWindowOptions,
@@ -69,6 +71,9 @@ let petPlacement: PetPlacement = 'above';
 /** 배치 handshake 상태 (lesson 004) */
 let petGate: LayoutGate = initialGate();
 let petRevealTimer: ReturnType<typeof setTimeout> | null = null;
+/** 지금 펫 배율과 기하 (task-11, DEC-069) */
+let petScale: number = thresholds.pet.scale.default;
+let petGeo: PetGeometry = BASE_PET_GEOMETRY;
 
 /** 배치 handshake 순서 로그 한 줄 (개발 실행에서만 남긴다. e2e가 app.evaluate로 globalThis에서 읽는다, lesson 004) */
 export interface PetLayoutLogEntry {
@@ -146,26 +151,145 @@ export function petLayoutApplied(payload: PetLayoutAppliedPayload): void {
  * lesson 004: 복원 방향을 명령줄 인자(PLACEMENT_ARG)로 넘겨 첫 렌더부터 그 방향으로 그리고, 창은 opacity 0으로 만들어
  * 로드 때의 handshake(pet:layout → pet:layoutApplied) 뒤에 보인다.
  */
-export function createPetWindow(saved: Settings['petPosition'] = null): BrowserWindow {
-  const size = thresholds.pet.windowDip;
+export function createPetWindow(saved: Settings['petPosition'] = null, settings: Partial<Settings> = {}): BrowserWindow {
+  petScale = normalizePetScale(settings.petScale);
+  petGeo = petGeometry(petScale);
+  const size = petGeo.windowDip;
   const displays = screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea }));
-  const placed = restorePosition(saved, displays, petDefaultPosition(screen.getPrimaryDisplay().workArea));
+  const placed = restorePosition(saved, displays, petDefaultPosition(screen.getPrimaryDisplay().workArea, petGeo), petGeo);
   petPlacement = placed.placement;
   petGate = initialGate();
   clearPetRevealTimer();
-  const win = new BrowserWindow(petWindowOptions(preloadPath(), isDevBuild(), placed.window, petPlacement));
-  // 페이지를 (다시) 읽을 때마다: 숨김 → 지금 방향 보내기 → 그린 뒤 보임 (개발 중 새로고침에서도 옛 방향이 보이지 않게)
+  const win = new BrowserWindow(petWindowOptions(preloadPath(), isDevBuild(), placed.window, petPlacement, petGeo));
+  // 페이지를 (다시) 읽을 때마다: 배율 → 숨김 → 지금 방향 보내기 → 그린 뒤 보임 (개발 중 새로고침에서도 옛 방향이 보이지 않게)
   win.webContents.on('did-finish-load', () => {
+    sendPetGeometry(win);
     hidePetAndSendLayout(win);
     for (const fn of petLoaded) fn(win);
   });
-  win.on('closed', clearPetRevealTimer);
+  win.on('closed', () => {
+    clearPetRevealTimer();
+    stopPetWander();
+    petBusy = false;
+  });
   // Windows 배율(예: 150%)에서 투명·테두리 없음·resizable:false 창이 몇 DIP 크게 만들어진다(Electron 45에서 확인).
-  // 만든 뒤 내용 영역 크기를 다시 지정해 160x320 DIP로 맞춘다.
+  // 만든 뒤 내용 영역 크기를 다시 지정해 펫 기하(배율 1이면 160x320 DIP)로 맞춘다.
   win.setContentSize(size.width, size.height);
   // 기본은 클릭 통과. 펫·말풍선 위에서만 렌더러가 pet:mouseRegion으로 interactive를 켠다 (forward: 마우스 이동은 계속 받는다)
   win.setIgnoreMouseEvents(true, { forward: true });
-  return track('pet', win);
+  track('pet', win);
+  setPetMotion(settings.petMotion === 'wander' ? 'wander' : 'still');
+  return win;
+}
+
+/** pet:geometry — 펫 창이 펫 영역·이미지·그림자를 이 배율로 그린다 (task-11) */
+function sendPetGeometry(win: BrowserWindow): void {
+  if (!win.webContents.isDestroyed()) win.webContents.send(IPC.petGeometry, { scale: petScale, petAreaDip: petGeo.petAreaDip });
+}
+
+/** 지금 창 위치에서 펫 위치와 그 디스플레이 */
+function currentPet(win: BrowserWindow): { pet: Point; workArea: Rectangle; displayId: number } {
+  const [x = 0, y = 0] = win.getPosition();
+  const pet = petFromWindow({ x, y }, petPlacement, petGeo);
+  const display = screen.getDisplayMatching({ x, y, ...petGeo.windowDip });
+  return { pet, workArea: display.workArea, displayId: display.id };
+}
+
+/**
+ * 배율 바꾸기 (task-11, DEC-069): 발 위치(펫 영역 아래 가운데)를 고정하고 새 크기로 다시 놓는다(rescalePet).
+ * 방향이 바뀌면 배치 handshake, 같으면 setContentBounds만. 바뀐 뒤 실제 펫 위치(저장용)를 돌려준다(같은 배율이면 지금 자리, 펫 창이 없으면 null).
+ */
+export function setPetScale(scale: unknown): Settings['petPosition'] {
+  const next = normalizePetScale(scale);
+  const win = getWindow('pet');
+  if (next === petScale) {
+    // 미리보기로 이미 바뀐 배율을 저장할 때: 지금 자리를 돌려준다
+    if (!win) return null;
+    const { pet, displayId } = currentPet(win);
+    return { ...pet, displayId };
+  }
+  const from = petGeo;
+  petScale = next;
+  petGeo = petGeometry(next);
+  if (!win) return null;
+  const { pet, workArea, displayId } = currentPet(win);
+  const placed = rescalePet(pet, from, petGeo, workArea);
+  const bounds = { ...placed.window, ...petGeo.windowDip };
+  sendPetGeometry(win);
+  if (placed.placement !== petPlacement) {
+    petPlacement = placed.placement;
+    hidePetAndSendLayout(win, bounds);
+  } else {
+    win.setContentBounds(bounds);
+  }
+  // 걷는 중이면 새 크기 기준으로 이어 간다
+  if (wander) wander = { ...wander, x: placed.window.x };
+  return { ...placed.pet, displayId };
+}
+
+// ---- 돌아다니기 (task-11, DEC-069): 메인 타이머로 x만 옮긴다. 드래그 중·말풍선 표시 중에는 멈춘다. 걷는 동안 저장하지 않는다 ----
+let petMotion: PetMotion = 'still';
+let wanderTimer: ReturnType<typeof setInterval> | null = null;
+/** 걷기 상태. null이면 다음 틱에 지금 창 위치에서 새로 시작한다(드래그 뒤 포함) */
+let wander: WanderState | null = null;
+/** 펫 창이 알린 말풍선 표시 중 여부 (pet:busy) */
+let petBusy = false;
+
+function wanderBounds(workArea: Rectangle): WanderBounds {
+  return { minX: workArea.x, maxX: workArea.x + workArea.width - petGeo.windowDip.width };
+}
+
+function wanderTick(): void {
+  const win = getWindow('pet');
+  if (!win) {
+    stopPetWander();
+    return;
+  }
+  if (petDrag || petBusy) return;
+  const [x = 0, y = 0] = win.getPosition();
+  const workArea = screen.getDisplayMatching({ x, y, ...petGeo.windowDip }).workArea;
+  const bounds = wanderBounds(workArea);
+  wander = wander ? nextWander(wander, thresholds.pet.wander.tickMs, bounds, Math.random) : startWander(x, bounds, Math.random);
+  const nx = Math.round(wander.x);
+  if (nx !== x) win.setContentBounds({ x: nx, y, ...petGeo.windowDip });
+}
+
+function stopPetWander(): void {
+  if (wanderTimer !== null) clearInterval(wanderTimer);
+  wanderTimer = null;
+  wander = null;
+}
+
+/** 앱 종료 때 타이머 정리 */
+export function disposePetWindowTimers(): void {
+  stopPetWander();
+  clearPetRevealTimer();
+}
+
+/**
+ * 움직임 바꾸기 (task-11). wander면 타이머 시작, still이면 멈춤.
+ * wander → still이면 멈춘 자리(실제 펫 위치)를 돌려준다(한 번 저장). 그 밖에는 null.
+ */
+export function setPetMotion(motion: PetMotion): Settings['petPosition'] {
+  const prev = petMotion;
+  petMotion = motion;
+  if (motion === 'wander') {
+    if (wanderTimer === null && getWindow('pet')) {
+      wander = null;
+      wanderTimer = setInterval(wanderTick, thresholds.pet.wander.tickMs);
+    }
+    return null;
+  }
+  stopPetWander();
+  const win = getWindow('pet');
+  if (prev !== 'wander' || !win) return null;
+  const { pet, displayId } = currentPet(win);
+  return { ...pet, displayId };
+}
+
+/** pet:busy — 말풍선이 떠 있는 동안 걷지 않는다 */
+export function setPetBusy(balloon: boolean): void {
+  petBusy = balloon;
 }
 
 /** pet:mouseRegion — 펫·말풍선 위면 마우스를 받고, 아니면 뒤 창으로 통과시킨다 */
@@ -187,15 +311,15 @@ export function movePet(payload: PetDragPayload): Settings['petPosition'] {
   const pointer = { x: payload.screenX, y: payload.screenY };
   if (payload.phase === 'start') {
     const [x = 0, y = 0] = win.getPosition();
-    petDrag = { startPet: petFromWindow({ x, y }, petPlacement), startPointer: pointer };
+    petDrag = { startPet: petFromWindow({ x, y }, petPlacement, petGeo), startPointer: pointer };
     // 드래그마다 순서 로그를 새로 시작한다 (개발 실행)
     if (isDevBuild()) (globalThis as PetLayoutLogHolder).__bhdPetLayoutLog = [];
     return null;
   }
   if (!petDrag) return null;
-  const size = thresholds.pet.windowDip;
+  const size = petGeo.windowDip;
   const display = screen.getDisplayNearestPoint({ x: Math.round(pointer.x), y: Math.round(pointer.y) });
-  const placed = dragPosition(petDrag.startPet, petDrag.startPointer, pointer, display.workArea);
+  const placed = dragPosition(petDrag.startPet, petDrag.startPointer, pointer, display.workArea, petGeo);
   // 크기까지 함께 지정한다(배율이 있는 Windows에서 위치만 바꾸면 창 크기가 조금씩 달라질 수 있다)
   const bounds = { ...placed.window, ...size };
   if (placed.placement !== petPlacement) {
@@ -207,6 +331,8 @@ export function movePet(payload: PetDragPayload): Settings['petPosition'] {
   }
   if (payload.phase !== 'end') return null;
   petDrag = null;
+  // 돌아다니기: 놓은 자리에서 잠깐 멈춘 뒤 이어 간다
+  wander = null;
   return { ...placed.pet, displayId: display.id };
 }
 

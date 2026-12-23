@@ -12,7 +12,7 @@ import { timing } from '../../config/thresholds';
 import type { LandmarkProvider } from '../../camera/provider';
 import { createFaceVisibility } from '../../detectors/faceVisibility';
 import { FrameRingBuffer } from '../../dev/ringBuffer';
-import { createAlertPolicy } from '../../session/alertPolicy.pure';
+import { alertCooldownMs, createAlertPolicy } from '../../session/alertPolicy.pure';
 import { createEventAssembler, type AssemblerOutput, type EventAssembler } from '../../session/eventAssembler.pure';
 import type { Api } from '../../shared/api';
 import type { DetectorControlPayload } from '../../shared/ipc';
@@ -22,7 +22,7 @@ import { habitStatesKey } from './HabitStateView';
 import { exposeStatus, startDetection, type Detection } from './loop';
 
 export interface DetectorSessionOptions {
-  api: Pick<Api, 'detector' | 'dev' | 'devMode'>;
+  api: Pick<Api, 'detector' | 'dev' | 'devMode' | 'settings'>;
   createProvider(): LandmarkProvider;
   video: HTMLVideoElement | null;
   fast: boolean;
@@ -48,8 +48,23 @@ function newEventId(): string {
 export function createDetectorSession(options: DetectorSessionOptions): DetectorSession {
   const { api, target } = options;
   const th = timing(options.fast);
-  // 쿨다운은 습관마다, 창이 살아 있는 동안 이어진다 (정지 후 바로 다시 시작해도 60초 안이면 알리지 않음)
-  const policy = createAlertPolicy(th.alert.cooldownMs);
+  // 쿨다운은 습관마다, 창이 살아 있는 동안 이어진다 (정지 후 바로 다시 시작해도 간격 안이면 알리지 않음).
+  // 간격은 settings.alertIntervalMs(task-11, DEC-069): 시작 시 읽고 settings:changed로 바꾼다. 판정기는 그대로
+  let cooldownMs = 0;
+  const setCooldown = (intervalMs: unknown) => {
+    cooldownMs = alertCooldownMs(intervalMs, options.fast);
+    target.alertCooldownMs = String(cooldownMs);
+  };
+  setCooldown(undefined);
+  let settingsChanged = false;
+  const offSettings = api.settings.onChanged((s) => {
+    settingsChanged = true;
+    setCooldown(s.alertIntervalMs);
+  });
+  void api.settings.get().then((s) => {
+    if (!settingsChanged) setCooldown(s.alertIntervalMs);
+  });
+  const policy = createAlertPolicy(() => cooldownMs);
   const toEpoch = (t: number) => performance.timeOrigin + t;
 
   let detection: Detection | null = null;
@@ -175,6 +190,7 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
       stop();
       offSnapshot?.();
       offDevMode();
+      offSettings();
       disposed = true;
       ring?.clear();
       ring = null;

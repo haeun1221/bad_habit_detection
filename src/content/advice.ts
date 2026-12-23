@@ -113,7 +113,27 @@ export const dashboardText = {
     light: '밝은 바탕화면에 맞춘 외곽 빛과 바닥 그림자',
     dark: '어두운 바탕화면에 맞춘 연두 외곽 빛',
   },
+  /** 펫 설정 버튼·패널 (task-11, FR-24, SPEC 8.2.2) */
+  petSettingsButton: '펫 설정',
+  petSettingsTitle: '펫 설정',
+  petScaleHeading: '크기',
+  petScaleDescription: '슬라이더를 움직이면 펫이 바로 커지고 작아져요.',
+  alertIntervalHeading: '알림 간격',
+  alertIntervalDescription: '같은 습관을 다시 알려 주기까지 기다리는 시간이에요.',
+  petMotionHeading: '움직임',
+  petMotionOptions: { still: '가만히', wander: '돌아다니기' },
+  petMotionDescription: '돌아다니기를 고르면 화면 아래쪽을 천천히 걸어 다녀요. 말풍선이 뜨면 멈춰요.',
 };
+
+/** 펫 크기 값 표시: 배율 1 → "100%" */
+export function petScaleText(scale: number): string {
+  return `${Math.round(scale * PERCENT)}%`;
+}
+
+/** 알림 간격 선택지 이름: 30_000 → "30초", 60_000 → "1분" */
+export function alertIntervalText(ms: number): string {
+  return formatDuration(ms);
+}
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;

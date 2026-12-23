@@ -96,7 +96,16 @@ export interface Settings {
   theme: ThemePreference;
   /** 펫 배경 효과 선택 (task-09, DEC-067). 없으면 'auto' */
   petEffect?: PetEffectPreference;
+  /** 펫 크기 배율 0.8~1.6 (task-11, DEC-069). 없으면 1 */
+  petScale?: number;
+  /** 같은 습관 알림 간격 ms (thresholds.alert.intervalOptionsMs 중 하나, task-11). 없거나 모르는 값이면 alert.cooldownMs */
+  alertIntervalMs?: number;
+  /** 펫 움직임 (task-11). 없으면 'still' */
+  petMotion?: PetMotion;
 }
+
+/** 펫 움직임: 가만히 / 돌아다니기 (FR-24, SPEC 8.2.2) */
+export type PetMotion = 'still' | 'wander';
 
 /** 펫 배경 효과 선택: 자동(OS 다크 여부) / 밝은 배경 / 어두운 배경 (FR-23, SPEC 8.2.1) */
 export type PetEffectPreference = 'auto' | 'light' | 'dark';

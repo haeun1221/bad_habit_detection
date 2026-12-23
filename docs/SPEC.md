@@ -681,16 +681,44 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 
 | 효과 | 외곽 빛 (`filter`) | 바닥 그림자 |
 |---|---|---|
-| light | `drop-shadow(0 0 1.5px rgba(255,255,255,0.9)) drop-shadow(0 4px 8px rgba(0,0,0,0.25))` | 있음: `rgba(0,0,0,0.28)`, blur 4px, 펫 너비의 70%, 높이 10px |
-| dark | `drop-shadow(0 0 5px rgba(166,215,133,0.6)) drop-shadow(0 4px 8px rgba(0,0,0,0.5))` | 없음 |
+| light | `drop-shadow(0 0 1.5px rgba(255,255,255,0.9)) drop-shadow(0 2px 4px rgba(0,0,0,0.25))` | 있음: `rgba(0,0,0,0.28)`, blur 2px, 펫 너비의 70%, 높이 6px |
+| dark | `drop-shadow(0 0 5px rgba(166,215,133,0.6)) drop-shadow(0 2px 4px rgba(0,0,0,0.5))` | 없음 |
+
+- task-11(DEC-069, 사용자 요청)에서 그림자 값을 줄였다(이전: drop-shadow `0 4px 8px`, 바닥 그림자 blur 4px·높이 10px). 근거: 펫 영역 120 DIP에서 idle 발바닥 = 458/495 = 92.5% = 111 DIP → 창 아래 여백 9 DIP. drop-shadow 아래 끝 ≈ 오프셋 2 + blur 4 = 6 DIP, 바닥 그림자 아래 끝 ≈ 높이/2 3 + blur×2 4 = 7 DIP, 둘 다 9 이하. 배율(8.2.2)을 곱하면 여백도 같은 비율이라 모든 배율에서 들어간다.
 
 - 초록 배경(green: light와 같은 filter, 바닥 그림자 `rgba(0,0,0,0.45)`)은 보류(시간 부족, 사용자 결정 2026-12-14). 이번에는 만들지 않는다.
 
 - 타입: `PetEffectPreference = 'auto' | 'light' | 'dark'`, `PetEffect = 'light' | 'dark'`, `Settings.petEffect?: PetEffectPreference`(없으면 `'auto'`).
 - 순수 함수 `resolvePetEffect(pref: PetEffectPreference, osDark: boolean): PetEffect` — `src/shared/petEffect.ts`(Electron·브라우저 API import 금지, `src/config/petEffects.ts`와 타입만 import). auto → osDark ? dark : light, 나머지는 그대로.
 - 흐름: 메인이 `settings.petEffect` + `nativeTheme.shouldUseDarkColors`로 `resolvePetEffect`를 불러 펫 창에 IPC로 보낸다(시작 시, 설정 변경 시, `nativeTheme.on('updated')` 시 — 자동일 때 OS 테마 변경을 바로 반영). 대시보드는 기존 settings 저장 IPC로 `petEffect`를 바꾼다.
-- 펫 창 루트 DOM: `data-pet-effect="light|dark"`. 대시보드 선택 UI는 드롭다운(개발 모드 알약과 같은 모양, 2026-12-14 검수), 테스트 id `pet-effect-select`, 옵션 `pet-effect-option-auto|light|dark`.
-- 창 크기: 외곽 빛(최대 5px)·그림자(아래 4px + blur 8px)·바닥 그림자(높이 10px + blur 4px)가 120 DIP 창 안에서 잘리면 창 여백만 늘린다. 이미지 크기·화면상 펫 위치·클릭 통과 도형(DEC-050)·말풍선 기준점은 바뀌지 않게 한다(창 원점이 바뀌면 같은 양만큼 보정).
+- 펫 창 루트 DOM: `data-pet-effect="light|dark"`. 대시보드 선택 UI는 task-11부터 "펫 설정" 패널 안(8.2.2)으로 옮긴다. 옵션 테스트 id `pet-effect-option-auto|light|dark`는 유지, 드롭다운 `pet-effect-select`는 없앤다.
+- 창 크기: 외곽 빛(최대 5px)·그림자(아래 2px + blur 4px)·바닥 그림자(높이 6px + blur 2px, 배율 1 기준이며 배율을 곱한다, 8.2.2)가 120 DIP 창 안에서 잘리면 창 여백만 늘린다. 이미지 크기·화면상 펫 위치·클릭 통과 도형(DEC-050)·말풍선 기준점은 바뀌지 않게 한다(창 원점이 바뀌면 같은 양만큼 보정).
+
+### 8.2.2 펫 설정 (task-11, FR-24, DEC-069)
+- **UI**: 대시보드의 기존 "펫 배경 효과" 드롭다운 자리에 "펫 설정" 버튼(개발 모드 알약과 같은 모양, `data-testid="pet-settings-button"`, `aria-expanded`). 누르면 마리모 톤 카드 팝오버(`pet-settings-panel`, `role="dialog"`)가 버튼 아래에 열린다. 바깥 클릭·Esc로 닫힘. 항목:
+  1. 배경 효과: 자동 / 밝은 / 어두운 (세그먼트, `pet-effect-option-*`, 동작은 8.2.1 그대로)
+  2. 크기: `<input type="range">` 80~160, 10 단위, 기본 100, 값 표시 "100%"(`pet-scale-slider`)
+  3. 알림 간격: 30초 / 1분 / 3분 / 5분 (세그먼트, `alert-interval-option-30000|60000|180000|300000`)
+  4. 움직임: 가만히 / 돌아다니기 (세그먼트, `pet-motion-option-still|wander`)
+  - 문구는 `advice.ts`, 색·간격은 대시보드 토큰(8.3.1). reduced-motion 규칙(NFR-22) 그대로.
+- **Settings 추가**(모두 선택적, 없으면 기본값): `petScale?: number`(0.8~1.6), `alertIntervalMs?: number`, `petMotion?: 'still' | 'wander'`. `version`은 1 그대로.
+- **기준값** (`thresholds.ts`, 5장에 추가):
+  - `pet.scale: { min: 0.8, max: 1.6, step: 0.1, default: 1 }`
+  - `alert.intervalOptionsMs: [30_000, 60_000, 180_000, 300_000]`, 기본은 `alert.cooldownMs`(60_000)
+  - `pet.wander: { speedDipPerSec, tickMs, walkMinMs, walkMaxMs, pauseMinMs, pauseMaxMs }` — 제안값 24 DIP/s, 50ms, 3000~8000ms 걷기, 1500~4000ms 멈춤 (검수에서 조정)
+- **순수 함수** (Electron·브라우저 API import 금지, unit 테스트):
+  - `normalizePetScale(v: unknown): number` — 숫자가 아니면 기본, min~max로 자르고 step에 반올림.
+  - `petGeometry(scale) → { windowDip: Size; petAreaDip: number; balloonAreaDip: number }` — `petAreaDip = round(120×s)`, `windowDip.width = max(160, round(160×s))`, `balloonAreaDip = 200`(고정), `windowDip.height = petAreaDip + 200`. 펫 영역은 창 너비 가운데(펫 정사각형 가로 위치 = (창 너비 − petAreaDip)/2).
+  - `electron/main/petPlacement.ts`의 함수들은 `thresholds.pet.windowDip` 대신 `petGeometry` 결과를 인자로 받는다(`placementFor`, `windowFromPet`, `petFromWindow`, `placePet`, `dragPosition`, `restorePosition`, `petDefaultPosition`). 배율 1이면 지금 결과와 같아야 한다(기존 unit 그대로 통과).
+  - `rescalePet(pet: Point, from: Geometry, to: Geometry, workArea) → Placed` — 펫 영역 아래 가운데를 고정하고 새 크기로 `placePet`.
+  - `alertCooldownMs(intervalMs: unknown, fast: boolean): number` — 선택지에 있으면 그 값, 아니면 `alert.cooldownMs`. fast면 1/10(기존 규칙).
+  - `nextWander(state, dtMs, bounds, rand: () => number) → WanderState` (`src/shared/petWander.ts`) — `state = { x, dir: -1|1, phase: 'walk'|'pause', remainingMs }`, `bounds = { minX, maxX }`(펫 창이 workArea 안에 있는 x 범위). walk면 x += dir×speed×dt, 끝에 닿으면 그 끝에 맞추고 방향을 바꾸고 pause로. remainingMs가 0 이하가 되면 phase를 바꾸고 새 길이를 `rand`로 min~max에서 고른다(pause → walk일 때 방향도 `rand`로). x는 항상 bounds 안.
+- **배율 흐름**: 슬라이더 `input` → `pet:previewScale`(저장 안 함, 메인이 창 크기·위치를 다시 계산해 바로 반영) / `change` → 기존 settings 저장 IPC로 `petScale` 저장. 메인은 `rescalePet` → `setContentBounds`, 방향이 바뀌면 배치 handshake(8.2). 펫 창에는 `pet:geometry { scale, petAreaDip }`로 알리고, 펫 창은 펫 영역·이미지·hit SVG(viewBox 0~100이라 자동)·그림자 px(× scale)를 그 값으로 그린다. 말풍선 글자·말풍선 자리 200 DIP는 그대로.
+- **알림 간격 흐름**: 감지 창이 settings에서 `alertIntervalMs`를 읽고(시작 시·변경 시) `alertCooldownMs`로 쿨다운을 정한다. 판정기·머무름·확신도는 바꾸지 않는다.
+- **돌아다니기 흐름** (메인): `petMotion === 'wander'`이면 `tickMs`마다 `nextWander` → x만 바꿔 `setContentBounds`(y·방향 그대로). bounds는 펫이 있는 디스플레이의 workArea(기본 위치가 주 모니터 작업 표시줄 바로 위라 기본은 아래쪽을 따라 걷는다). 멈춤 조건: 드래그 중(`pet:drag` start~end), 말풍선 표시 중(펫 창이 `pet:busy { balloon: boolean }`을 보냄, 말풍선 개수 0 ↔ 1+ 바뀔 때만). 드래그 end 뒤에는 놓은 위치에서 새 상태(`phase: 'pause'`)로 이어간다. 대시보드가 숨겨지거나 감지가 꺼져도 걷기는 계속한다.
+- **위치 저장**: 걷는 틱마다 저장하지 않는다. 저장은 드래그 end(기존)와 wander → still 전환 때 한 번. 다시 실행하면 저장된 위치에서 시작한다.
+- **펫 창 DOM**: 루트에 `data-pet-scale="0.8"~"1.6"`(소수 한 자리 문자열), `data-pet-motion="still|wander"`.
+- **범위 밖**: 말풍선 크기 배율, 걷기 애니메이션(포즈 프레임), 여러 모니터 넘나들기, 판정·감지.
 
 ### 8.3 대시보드 창
 일반 창(약 960×720 DIP). 펫 클릭 시 열기, 이미 열려 있으면 `show()` + `focus()`. 첫 실행이면 자동으로 열고 `firstRunDone=true`.
@@ -1140,7 +1168,8 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 | 08 대시보드 디자인·다크 모드 | FR-22 (FR-01~03, 08, 15~19 화면 재배치, 기능 그대로) | NFR-22 |
 | 09 펫 배경 효과 (DEC-067) | FR-23 | – |
 | 10 Windows 설치 파일 (DEC-068, 13장) | – (FR 동작 그대로, 패키징만) | NFR 보안·네트워크 차단 항목 유지 확인 |
-| 11 시스템 트레이 (예정) | – | – |
+| 11 펫 설정 (DEC-069, 8.2.2) | FR-24 (FR-23 UI 이동) | – |
+| 12 시스템 트레이 (예정) | – | – |
 
 ---
 

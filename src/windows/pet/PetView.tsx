@@ -9,13 +9,15 @@
 // - 개발 모드(DEC-051): devMode:get/changed 값. 바뀌면 떠 있는 말풍선을 모두 지운다. 켜져 있으면 펫에 "DEV" 표시.
 // - 배치 handshake(lesson 004): 첫 렌더는 api.pet.initialPlacement(메인이 넘긴 복원 방향). pet:layout { placement, seq }를 받아 그린 뒤
 //   (커밋 후 requestAnimationFrame 2번) pet:layoutApplied { seq, placement: 루트의 data-placement }로 답한다. 메인은 그때 창을 다시 보인다.
-// DOM: data-pet-effect="light|dark"(task-09, 펫 배경 효과), data-pet-pose, data-balloon-count, data-placement, data-initial-placement(첫 렌더 방향), data-dev(devMode), 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence,
+// - 펫 설정(task-11, DEC-069): pet:geometry로 펫 영역·이미지·그림자 크기, 말풍선 0 ↔ 1+ 바뀔 때 pet:busy(돌아다니기 멈춤).
+// DOM: data-pet-scale="0.8"~"1.6", data-pet-motion="still|wander"(task-11), data-pet-effect="light|dark"(task-09, 펫 배경 효과), data-pet-pose, data-balloon-count, data-placement, data-initial-placement(첫 렌더 방향), data-dev(devMode), 말풍선마다 data-habit(일반 실행은 줄의 습관을 쉼표로), data-confidence,
 //      꼬리 말풍선의 data-tail="down|up". DEV 표시는 data-testid="dev-badge".
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { thresholds, timing } from '../../config/thresholds';
 import { balloonText, devText, falsePositiveButton, petAriaLabel } from '../../content/advice';
 import type { Api } from '../../shared/api';
-import type { PetEffect, PetPlacement } from '../../shared/types';
+import { DEFAULT_PET_MOTION, petGeometry, petScaleLabel } from '../../shared/petGeometry';
+import type { PetEffect, PetMotion, PetPlacement } from '../../shared/types';
 import { useDevMode } from '../useDevMode';
 import { addAlert, dismiss, emptyBalloons, expire, nearestToPet, nextExpiry, setHover, type Balloon, type BalloonOptions } from './balloonModel';
 import { PetFigure } from './PetFigure';
@@ -29,8 +31,6 @@ interface DragState {
   dragging: boolean;
 }
 
-const PET_SIZE = { width: thresholds.pet.petAreaDip, height: thresholds.pet.petAreaDip };
-const PET_AREA = { height: thresholds.pet.petAreaDip };
 const PET_MOTION_STYLE = petMotionStyle();
 
 export function PetView({ api, fast }: { api: Api; fast: boolean }) {
@@ -57,6 +57,29 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
   const [effect, setEffect] = useState<PetEffect>('light');
   useEffect(() => api.pet.onEffect((e) => setEffect(e === 'dark' ? 'dark' : 'light')), [api]);
 
+  // 펫 배율 (task-11, DEC-069): 메인이 pet:geometry로 정한다(로드 때 pet:layout보다 먼저). 받기 전에는 배율 1
+  const [geometry, setGeometry] = useState<{ scale: number; petAreaDip: number }>(() => ({ scale: thresholds.pet.scale.default, petAreaDip: petGeometry(thresholds.pet.scale.default).petAreaDip }));
+  useEffect(() => api.pet.onGeometry((g) => setGeometry({ scale: g.scale, petAreaDip: g.petAreaDip })), [api]);
+  const petSize = useMemo(() => ({ width: geometry.petAreaDip, height: geometry.petAreaDip }), [geometry.petAreaDip]);
+  const petArea = useMemo(() => ({ height: geometry.petAreaDip }), [geometry.petAreaDip]);
+
+  // 펫 움직임 (task-11): DOM 노출용. 실제 걷기는 메인 타이머
+  const [motion, setMotion] = useState<PetMotion>(DEFAULT_PET_MOTION);
+  useEffect(() => {
+    let alive = true;
+    let changed = false;
+    const apply = (m: unknown) => setMotion(m === 'wander' ? 'wander' : 'still');
+    const off = api.settings.onChanged((s) => {
+      changed = true;
+      apply(s.petMotion);
+    });
+    void api.settings.get().then((s) => alive && !changed && apply(s.petMotion));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [api]);
+
   // 말풍선 방향 (메인이 정한다)
   useEffect(() => api.pet.onLayout((l) => setLayout({ placement: l.placement === 'below' ? 'below' : 'above', seq: l.seq })), [api]);
 
@@ -80,6 +103,15 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
 
   // 알림 → 말풍선
   useEffect(() => api.pet.onAlert((a) => setBalloons((s) => addAlert(s, a, performance.now(), opts))), [api, opts]);
+
+  // 말풍선이 떠 있는 동안 돌아다니기를 멈춘다 (task-11): 0 ↔ 1+ 바뀔 때만 알린다
+  const hasBalloon = balloons.balloons.length > 0;
+  const sentBusy = useRef(false);
+  useEffect(() => {
+    if (sentBusy.current === hasBalloon) return;
+    sentBusy.current = hasBalloon;
+    api.pet.busy({ balloon: hasBalloon });
+  }, [api, hasBalloon]);
 
   // 다음으로 사라질 말풍선에 맞춰 타이머 하나
   useEffect(() => {
@@ -205,6 +237,8 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
       data-dev={String(opts.dev)}
       data-pet-pose={pose}
       data-pet-effect={effect}
+      data-pet-scale={petScaleLabel(geometry.scale)}
+      data-pet-motion={motion}
       style={PET_MOTION_STYLE}
     >
       <div className="balloons" data-testid="balloons" style={{ gap: thresholds.alert.stackGapDip }}>
@@ -238,7 +272,7 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
           </div>
         ))}
       </div>
-      <div className="pet-area" data-testid="pet-area" style={PET_AREA}>
+      <div className="pet-area" data-testid="pet-area" style={petArea}>
         <button
           type="button"
           className="pet"
@@ -246,14 +280,14 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
           data-interactive=""
           data-pet-pose={pose}
           aria-label={petAriaLabel}
-          style={PET_SIZE}
+          style={petSize}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
           onClick={onClick}
         >
-          <PetFigure pose={pose} effect={effect} />
+          <PetFigure pose={pose} effect={effect} scale={geometry.scale} />
         </button>
         {devMode && (
           <span className="dev-badge" data-testid="dev-badge" aria-hidden="true">

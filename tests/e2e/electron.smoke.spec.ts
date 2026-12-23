@@ -298,6 +298,23 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
   // 펫 배경 효과 (task-09): 메인이 보낸 효과가 펫 루트에 있다
   await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-effect', /^(light|dark)$/);
 
+  // 펫 설정 (task-11, SPEC 8.2.2): 기본값 배율 1·가만히, 버튼으로 패널이 열리고 움직임을 바꾸면 펫에 반영, Esc로 닫힘
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-scale', '1.0');
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-motion', 'still');
+  const petSettingsButton = dashboard.getByTestId('pet-settings-button');
+  await expect(petSettingsButton).toHaveAttribute('aria-expanded', 'false');
+  await petSettingsButton.click();
+  const petSettingsPanel = dashboard.getByTestId('pet-settings-panel');
+  await expect(petSettingsPanel).toBeVisible();
+  await expect(petSettingsButton).toHaveAttribute('aria-expanded', 'true');
+  await dashboard.getByTestId('pet-motion-option-wander').click();
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-motion', 'wander');
+  // 다음 단언(펫 위치·드래그)이 걷기에 흔들리지 않게 가만히로 되돌린다
+  await dashboard.getByTestId('pet-motion-option-still').click();
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-motion', 'still');
+  await dashboard.keyboard.press('Escape');
+  await expect(petSettingsPanel).toHaveCount(0);
+
   // 개발 모드 스위치 (DEC-051): 개발 실행이라 보이고 기본 꺼짐. 펫 DEV 표시·녹화 도구 버튼 없음
   const sw = dashboard.getByTestId('dev-mode-switch');
   await expect(sw).toHaveAttribute('data-dev-mode', 'off');

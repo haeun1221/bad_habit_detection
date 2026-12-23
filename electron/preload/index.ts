@@ -14,6 +14,7 @@ import {
   PLACEMENT_ARG,
   type DetectorStatusPayload,
   type FalsePositivePayload,
+  type PetGeometryPayload,
   type PetLayoutPayload,
   type PushChannels,
   type RecorderCameraPayload,
@@ -45,6 +46,12 @@ ipcRenderer.on(IPC.petLayout, (_event, payload: PetLayoutPayload) => {
 let lastEffect: PetEffect | null = null;
 ipcRenderer.on(IPC.petEffect, (_event, payload: PetEffect) => {
   lastEffect = payload;
+});
+
+// pet:geometry (task-11): 로드 때 메인이 pet:layout보다 먼저 보낸다. React 구독보다 먼저 올 수 있어서 마지막 값을 기억한다
+let lastGeometry: PetGeometryPayload | null = null;
+ipcRenderer.on(IPC.petGeometry, (_event, payload: PetGeometryPayload) => {
+  lastGeometry = payload;
 });
 
 const dev: DevApi = {
@@ -98,6 +105,16 @@ const api: Api = {
     onEffect(cb) {
       if (lastEffect) cb(lastEffect);
       return subscribe(IPC.petEffect, cb);
+    },
+    onGeometry(cb) {
+      if (lastGeometry) cb(lastGeometry);
+      return subscribe(IPC.petGeometry, cb);
+    },
+    busy(payload) {
+      ipcRenderer.send(IPC.petBusy, payload);
+    },
+    previewScale(scale) {
+      ipcRenderer.send(IPC.petPreviewScale, { scale });
     },
   },
   settings: {

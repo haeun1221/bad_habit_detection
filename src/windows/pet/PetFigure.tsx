@@ -7,7 +7,7 @@
 import alertSrc from './images/marimo-alert.png';
 import greetSrc from './images/marimo-greet.png';
 import idleSrc from './images/marimo-idle.png';
-import { petEffects } from '../../config/petEffects';
+import { petEffectFilter, petEffects, scaledDip } from '../../config/petEffects';
 import type { PetEffect } from '../../shared/types';
 import { alignedHitShapes, PET_ALIGN_BASE, PET_IMAGE_PX, PET_POSES, petPoseAlignTransform, petPoseBody, type PetPose } from './petPose';
 
@@ -28,26 +28,27 @@ const HALF = 2;
 /** 바닥(발 바닥) 세로 위치: 기준 포즈(idle) 몸통 바닥, 이미지 한 변에 대한 % (모든 포즈가 이 높이로 보정된다) */
 const FLOOR_PERCENT = (petPoseBody[PET_ALIGN_BASE].bottom / PET_IMAGE_PX) * PERCENT;
 
-/** 바닥 그림자 (task-09, SPEC 8.2.1): 발 바닥 높이에 가운데를 둔 흐린 타원. 포즈 모션과 함께 움직이지 않는다 */
-function floorShadowStyle(effect: PetEffect) {
+/** 바닥 그림자 (task-09, SPEC 8.2.1): 발 바닥 높이에 가운데를 둔 흐린 타원. 포즈 모션과 함께 움직이지 않는다. px는 배율을 곱한다(task-11) */
+function floorShadowStyle(effect: PetEffect, scale: number) {
   const f = petEffects[effect].floorShadow;
   if (!f) return null;
+  const height = scaledDip(f.heightDip, scale);
   return {
     left: `${((1 - f.widthRatio) / HALF) * PERCENT}%`,
     width: `${f.widthRatio * PERCENT}%`,
-    height: f.heightDip,
-    top: `calc(${FLOOR_PERCENT}% - ${f.heightDip / HALF}px)`,
+    height,
+    top: `calc(${FLOOR_PERCENT}% - ${height / HALF}px)`,
     background: f.color,
-    filter: `blur(${f.blurDip}px)`,
+    filter: `blur(${scaledDip(f.blurDip, scale)}px)`,
   };
 }
 
-export function PetFigure({ pose, effect }: { pose: PetPose; effect: PetEffect }) {
-  const floor = floorShadowStyle(effect);
+export function PetFigure({ pose, effect, scale = 1 }: { pose: PetPose; effect: PetEffect; scale?: number }) {
+  const floor = floorShadowStyle(effect, scale);
   return (
     <>
       {floor && <span className="pet-floor-shadow" data-testid="pet-floor-shadow" aria-hidden="true" style={floor} />}
-      <span className="pet-figure" data-pose={pose} aria-hidden="true" style={{ filter: petEffects[effect].filter }}>
+      <span className="pet-figure" data-pose={pose} aria-hidden="true" style={{ filter: petEffectFilter(effect, scale) }}>
         {PET_POSES.map((p) => (
           <img key={p} src={IMAGES[p]} className="pet-img" data-pose-img={p} data-visible={String(p === pose)} style={ALIGN_STYLE[p]} alt="" draggable={false} />
         ))}

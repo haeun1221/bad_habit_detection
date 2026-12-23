@@ -1,6 +1,8 @@
 // 설정 기본값·검증 (SPEC 3장 Settings, FR-03). 순수 로직: Electron·DOM·MediaPipe를 쓰지 않는다.
 // 메인 store(settings.json)와 하네스 메모리 api가 같이 쓴다. 잘못된 값은 기본값으로 되돌린다.
 import { HABITS } from '../detectors/index';
+import { thresholds } from '../config/thresholds';
+import { isPetMotion, normalizePetScale } from '../shared/petGeometry';
 import type { Habit, PetEffectPreference, Settings, ThemePreference } from '../shared/types';
 
 /** 기본: 전체 감지 모드, 선택 감지로 바꾸면 3개 모두 골라진 상태에서 시작. 테마는 시스템 따름(DEC-061) */
@@ -49,6 +51,11 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   if (isThemePreference(patch['theme'])) next.theme = patch['theme'];
   // 펫 배경 효과 (task-09). 없는 이전 파일은 그대로 없음(= 'auto')
   if (isPetEffectPreference(patch['petEffect'])) next.petEffect = patch['petEffect'];
+  // 펫 설정 (task-11, DEC-069). 배율은 범위·단위로 맞추고, 알림 간격은 선택지에 있을 때만, 움직임은 still|wander만
+  if (typeof patch['petScale'] === 'number' && Number.isFinite(patch['petScale'])) next.petScale = normalizePetScale(patch['petScale']);
+  const interval = patch['alertIntervalMs'];
+  if (typeof interval === 'number' && (thresholds.alert.intervalOptionsMs as readonly number[]).includes(interval)) next.alertIntervalMs = interval;
+  if (isPetMotion(patch['petMotion'])) next.petMotion = patch['petMotion'];
   return next;
 }
 

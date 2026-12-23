@@ -618,28 +618,23 @@ main[data-testid='harness'] .dash {
   gap: var(--space-chip-gap);
 }
 
-/* 펫 배경 효과 (task-09, 검수: 드롭다운): 개발 모드 알약과 같은 모양. 투명 <select>가 알약 전체를 덮는다 */
-.pet-effect {
+/* 펫 설정 (task-11, SPEC 8.2.2): 개발 모드 알약과 같은 모양의 버튼 + 버튼 아래 마리모 톤 카드 팝오버 */
+.pet-settings {
   position: relative;
   display: inline-flex;
 }
 
-.pet-effect select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
+.dash .pet-settings-button {
+  pointer-events: auto;
   cursor: pointer;
-  font: inherit;
+  font-family: inherit;
 }
 
-.pet-effect select:disabled {
-  cursor: default;
+.dash .pet-settings-button[aria-expanded='true'] {
+  border-color: var(--accent);
 }
 
-.pet-effect select:focus-visible + .pet-effect-pill {
+.dash .pet-settings-button:focus-visible {
   outline: var(--size-border) solid var(--accent);
   outline-offset: var(--size-border);
 }
@@ -648,10 +643,55 @@ main[data-testid='harness'] .dash {
   margin-left: var(--space-dot-gap);
 }
 
-/* 드롭다운 목록(OS가 그림): 앱 톤에 맞춘 면·글자 */
-.pet-effect option {
-  background: var(--pill);
-  color: var(--text-pill);
+.pet-settings-panel {
+  position: absolute;
+  top: calc(100% + var(--space-chip-gap));
+  right: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-mode-gap);
+  width: max-content;
+  padding: var(--space-card-pad-y) var(--space-card-pad-x);
+  border: var(--size-border) solid var(--border);
+  border-radius: var(--size-card-radius);
+  background: var(--surface);
+  color: var(--text);
+  animation: view-in var(--motion-view) ease-out;
+}
+
+.pet-settings-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-dot-gap);
+  margin: 0;
+}
+
+.dash .pet-settings-heading {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--font-label);
+  font-weight: 700;
+}
+
+.pet-settings-value {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash .pet-settings-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-small);
+}
+
+.pet-scale-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 /* 라디오형 알약 칩: 비선택 = 투명 면 + #2A342B 테두리, 선택 = 태그 면 + #4E6E43 테두리.

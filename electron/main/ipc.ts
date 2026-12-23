@@ -14,7 +14,7 @@ import { createRecorderGate, type RecorderGate } from '../../src/session/recorde
 import { withCurrentSession } from '../../src/session/sessionRecord.pure';
 import { resolvePetEffect } from '../../src/shared/petEffect';
 import { IPC, type DetectorStatusPayload, type InvokeChannels, type PushChannels, type SendChannels } from '../../src/shared/ipc';
-import type { FaceNoticeReason, Frame, Session } from '../../src/shared/types';
+import type { FaceNoticeReason, Frame, Session, Settings } from '../../src/shared/types';
 import { getDevModeState, isDevBuild, isDevModeOn, rejectUnlessDevMode } from './devMode';
 import { saveFalsePositiveFixture, saveRecordedFixture } from './fixtureStore';
 import { getSessionController, getStore } from './sessionHost';
@@ -30,7 +30,10 @@ import {
   openDashboard,
   openRecorder,
   petLayoutApplied,
+  setPetBusy,
   setPetInteractive,
+  setPetMotion,
+  setPetScale,
   type WindowName,
 } from './windows';
 
@@ -120,6 +123,18 @@ function sendPetEffect(): void {
   sendTo('pet', IPC.petEffect, resolvePetEffect(getSessionController().getSettings().petEffect, nativeTheme.shouldUseDarkColors));
 }
 
+/**
+ * 펫 설정 반영 (task-11, DEC-069): 배율이 바뀌면 창 크기·위치를 다시 정하고, 움직임이 바뀌면 타이머를 켜고 끈다.
+ * 배율 변경으로 옮긴 위치와 돌아다니기 → 가만히 때 멈춘 자리는 한 번 저장한다(걷는 틱마다 저장하지 않는다).
+ */
+function applyPetSettings(patch: Partial<Settings> | undefined, next: Settings): Settings {
+  if (!patch || typeof patch !== 'object') return next;
+  let position: Settings['petPosition'] = null;
+  if ('petScale' in patch) position = setPetScale(next.petScale) ?? position;
+  if ('petMotion' in patch) position = setPetMotion(next.petMotion === 'wander' ? 'wander' : 'still') ?? position;
+  return position ? getSessionController().setSettings({ petPosition: position }) : next;
+}
+
 export function registerIpc(): void {
   // 펫 배경 효과: 펫 창 로드 때, 설정 변경 때(아래 settings:set), OS 테마 변경 때(자동이면 바로 반영)
   onPetLoaded(() => sendPetEffect());
@@ -144,7 +159,17 @@ export function registerIpc(): void {
     if (!isFrom(event, 'dashboard', 'pet')) return getSessionController().getSettings();
     const next = getSessionController().setSettings(patch);
     sendPetEffect();
-    return next;
+    return applyPetSettings(patch, next);
+  });
+  // 크기 슬라이더 미리보기 (task-11): 저장하지 않고 펫 창에만 바로 반영한다. 대시보드에서 온 것만
+  onSend(IPC.petPreviewScale, (event, payload) => {
+    if (!isFrom(event, 'dashboard')) return;
+    setPetScale(payload?.scale);
+  });
+  // 말풍선 표시 중이면 돌아다니기를 멈춘다 (task-11). 펫 창에서 온 것만
+  onSend(IPC.petBusy, (event, payload) => {
+    if (!isFrom(event, 'pet')) return;
+    setPetBusy(payload?.balloon === true);
   });
 
   // DEC-055: 녹화 도구가 카메라를 쓰는 동안에는 시작하지 않는다

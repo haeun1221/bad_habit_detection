@@ -46,3 +46,24 @@ describe('alertPolicy', () => {
     expect(p.decide('chinRest', fast)).toBe(true);
   });
 });
+
+describe('alertCooldownMs (task-11, DEC-069)', () => {
+  it('선택지 4개는 그 값, 잘못된 값은 60_000, fast는 1/10', async () => {
+    const { alertCooldownMs } = await import('../../src/session/alertPolicy.pure');
+    for (const ms of [30_000, 60_000, 180_000, 300_000]) {
+      expect(alertCooldownMs(ms, false)).toBe(ms);
+      expect(alertCooldownMs(ms, true)).toBe(ms / 10);
+    }
+    for (const bad of [undefined, null, 0, 12_345, '30000', NaN]) expect(alertCooldownMs(bad, false)).toBe(60_000);
+    expect(alertCooldownMs(undefined, true)).toBe(6_000);
+  });
+
+  it('쿨다운을 함수로 넘기면 확정 때마다 지금 값을 쓴다', () => {
+    let ms = 60_000;
+    const p = createAlertPolicy(() => ms);
+    expect(p.decide('chinRest', 0)).toBe(true);
+    expect(p.decide('chinRest', 30_000)).toBe(false);
+    ms = 30_000;
+    expect(p.decide('chinRest', 30_000)).toBe(true);
+  });
+});
