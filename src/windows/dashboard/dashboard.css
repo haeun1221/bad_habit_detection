@@ -494,7 +494,7 @@ main[data-testid='harness'] .dash {
   margin-top: var(--space-report-button-top);
 }
 
-/* ---- 상태 (왼쪽 열): [감지 시작/정지] + "● 모델 상태 · 값" 알약 한 줄, 그 아래(22) 안내 ---- */
+/* ---- 상태 (왼쪽 열): 안내 줄, 그 아래(22) [감지 시작/정지] + "● 모델 상태 · 값" 알약 한 줄 (DEC-070) ---- */
 .status-bar {
   display: flex;
   flex-wrap: wrap;
@@ -539,8 +539,12 @@ main[data-testid='harness'] .dash {
   white-space: pre;
 }
 
-/* 안내 줄은 DOM 순서와 상관없이 첫 줄(버튼·모델 상태) 아래 */
-.status-hint,
+/* DEC-070: 안내 줄(status-hint)은 맨 위 한 줄, 그 아래(같은 row-gap) 버튼·모델 상태, 알림 줄은 DOM 순서와 상관없이 그 아래 */
+.status-hint {
+  order: -1;
+  flex-basis: 100%;
+}
+
 .recorder-notice,
 .face-notice {
   order: 1;

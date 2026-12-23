@@ -309,6 +309,8 @@ test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면
   await expect(petSettingsButton).toHaveAttribute('aria-expanded', 'true');
   await dashboard.getByTestId('pet-motion-option-wander').click();
   await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-motion', 'wander');
+  // DEC-070: 돌아다니기면 서 있는 자세 또는 걷기
+  await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-pose', /^(stand|walk)$/);
   // 다음 단언(펫 위치·드래그)이 걷기에 흔들리지 않게 가만히로 되돌린다
   await dashboard.getByTestId('pet-motion-option-still').click();
   await expect(pet.getByTestId('pet-view')).toHaveAttribute('data-pet-motion', 'still');

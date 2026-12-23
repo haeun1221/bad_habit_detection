@@ -21,6 +21,7 @@ import type {
   PetBusyPayload,
   PetDragPayload,
   PetGeometryPayload,
+  PetWalkPayload,
   PetLayoutAppliedPayload,
   PetLayoutPayload,
   PetMouseRegionPayload,
@@ -81,6 +82,8 @@ export interface Api {
     onEffect(cb: (effect: PetEffect) => void): Unsubscribe;
     /** pet:geometry — 배율·펫 영역 (task-11). 이미 받은 값이 있으면 구독할 때 한 번 바로 알린다 */
     onGeometry(cb: (geometry: PetGeometryPayload) => void): Unsubscribe;
+    /** pet:walk — 돌아다니기 걷는 중·방향 (DEC-070). 이미 받은 값이 있으면 구독할 때 한 번 바로 알린다 */
+    onWalk(cb: (walk: PetWalkPayload) => void): Unsubscribe;
     /** pet:busy — 말풍선 표시 중 여부 (0 ↔ 1+ 바뀔 때, task-11) */
     busy(payload: PetBusyPayload): void;
     /** pet:previewScale — 대시보드 크기 슬라이더 미리보기 (저장 안 함, task-11) */
@@ -345,6 +348,8 @@ export function createMemoryApi(options: MemoryApiOptions = {}): MemoryApi {
           offPreview();
         };
       },
+      // 하네스에는 창 이동(돌아다니기 타이머)이 없다: 걷기 신호를 보내지 않는다(돌아다니기면 stand)
+      onWalk: () => () => {},
       busy() {},
       previewScale(scale) {
         async(() => previewScale.emit(normalizePetScale(scale)));

@@ -184,8 +184,61 @@
   animation: pet-alert var(--pet-alert-duration) ease-out;
 }
 
-.pet-figure[data-pose='idle'] {
+.pet-figure[data-pose='idle'],
+.pet-figure[data-pose='stand'] {
   animation: pet-idle var(--pet-idle-duration) ease-out;
+}
+
+/* 걷기 (DEC-070): 부위 레이어(PetFigure WALK_PARTS)를 겹쳐 그린다. 오른쪽으로 걸을 때 묶음 전체를 좌우 반전 */
+.pet-walk-flip {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.pet-walk-flip[data-facing='right'] {
+  transform: scaleX(-1);
+}
+
+.pet-walk-bob,
+.pet-walk-part {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* 보일 때만 흔든다. 팔·다리는 관절(인라인 transform-origin)을 축으로 ±--pet-swing, 몸은 걸음마다(주기의 반) 위아래 */
+.pet-walk[data-visible='true'] .pet-walk-part:not([data-walk-part='body']) {
+  animation: pet-swing var(--pet-walk-period) ease-in-out infinite;
+}
+
+.pet-walk[data-visible='true'] .pet-walk-bob {
+  animation: pet-bob var(--pet-walk-step) ease-in-out infinite;
+}
+
+@keyframes pet-swing {
+  0%,
+  100% {
+    transform: rotate(var(--pet-swing));
+  }
+  50% {
+    transform: rotate(calc(var(--pet-swing) * -1));
+  }
+}
+
+@keyframes pet-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(var(--pet-walk-bob));
+  }
 }
 
 /* greet: 살짝 들썩 */
@@ -262,7 +315,9 @@
     transition: none;
   }
 
-  .pet-figure[data-pose] {
+  .pet-figure[data-pose],
+  .pet-walk[data-visible='true'] .pet-walk-part:not([data-walk-part='body']),
+  .pet-walk[data-visible='true'] .pet-walk-bob {
     animation: none;
   }
 }

@@ -189,8 +189,13 @@ export function registerIpc(): void {
     getSessionController().onDetectorEvent(payload);
   });
   onSend(IPC.detectorAlert, (event, payload) => {
-    if (!isFrom(event, 'detector')) return;
-    getSessionController().onDetectorAlert(payload);
+    if (isFrom(event, 'detector')) {
+      getSessionController().onDetectorAlert(payload);
+      return;
+    }
+    // lesson 009(DEC-070): 녹화 도구가 확정한 습관도 펫에 알린다. 세션 기록 없이 알림만.
+    // 녹화 창에서 온 것만, 개발 모드가 켜져 있고 녹화 도구가 카메라를 쓰는 중일 때만
+    if (isFrom(event, 'recorder') && isDevModeOn() && getRecorderGate().get().inUse) sendTo('pet', IPC.petAlert, payload);
   });
 
   // 기록 전체 삭제 (FR-19). 버튼은 대시보드(task-06)

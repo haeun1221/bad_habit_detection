@@ -70,6 +70,7 @@ export function PetSettings({ ctl }: { ctl: SessionControlsState }) {
   // 슬라이더를 끄는 동안의 값 (저장 전). null이면 저장된 값
   const [draft, setDraft] = useState<number | null>(null);
   const scale = draft ?? savedScale;
+  const lastPreviewRef = useRef<number | null>(null);
 
   // 바깥 클릭·Esc로 닫기
   useEffect(() => {
@@ -97,14 +98,20 @@ export function PetSettings({ ctl }: { ctl: SessionControlsState }) {
     if (!el) return;
     const onCommit = () => {
       setDraft(null);
-      update({ petScale: normalizePetScale(Number(el.value) / PERCENT) });
+      lastPreviewRef.current = null;
+      const next = normalizePetScale(Number(el.value) / PERCENT);
+      // DEC-070: 저장된 값과 같으면 저장하지 않는다
+      if (next !== savedScale) update({ petScale: next });
     };
     el.addEventListener('change', onCommit);
     return () => el.removeEventListener('change', onCommit);
-  }, [open, update]);
+  }, [open, update, savedScale]);
 
+  // DEC-070: 슬라이더는 20% 구간 단위. 구간이 실제로 바뀔 때만 미리보기를 보낸다(같은 값 반복 전송 안 함)
   const onSlide = (percent: number) => {
     const next = normalizePetScale(percent / PERCENT);
+    if (next === (lastPreviewRef.current ?? scale)) return;
+    lastPreviewRef.current = next;
     setDraft(next);
     api.pet.previewScale(next);
   };

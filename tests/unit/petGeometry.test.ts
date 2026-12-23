@@ -16,11 +16,16 @@ describe('normalizePetScale', () => {
     expect(normalizePetScale(0.1)).toBe(thresholds.pet.scale.min);
     expect(normalizePetScale(5)).toBe(thresholds.pet.scale.max);
   });
-  it('0.1 단위로 반올림한다', () => {
+  it('0.2 구간(80/100/120/140/160%)으로 정규화한다 (DEC-070)', () => {
     expect(normalizePetScale(1.04)).toBe(1);
-    expect(normalizePetScale(1.06)).toBe(1.1);
-    expect(normalizePetScale(1.26)).toBe(1.3);
+    expect(normalizePetScale(1.09)).toBe(1);
+    expect(normalizePetScale(1.11)).toBe(1.2);
     expect(normalizePetScale(0.7 + 0.1)).toBe(0.8);
+    // 예전 10% 단위 저장값은 가장 가까운 구간으로 (같은 거리면 위쪽)
+    expect(normalizePetScale(0.9)).toBe(1);
+    expect(normalizePetScale(1.3)).toBe(1.4);
+    expect(normalizePetScale(1.5)).toBe(1.6);
+    for (const v of [0.8, 1, 1.2, 1.4, 1.6]) expect(normalizePetScale(v)).toBe(v);
   });
   it('data-pet-scale 문자열은 소수 한 자리', () => {
     expect(petScaleLabel(1)).toBe('1.0');
@@ -78,10 +83,13 @@ describe('rescalePet', () => {
 describe('Settings 펫 설정 병합 (task-11)', () => {
   it('배율은 맞추고, 알림 간격은 선택지만, 움직임은 still|wander만', () => {
     const base = defaultSettings();
-    expect(mergeSettings(base, { petScale: 1.26 }).petScale).toBe(1.3);
+    expect(mergeSettings(base, { petScale: 1.26 }).petScale).toBe(1.2);
     expect(mergeSettings(base, { petScale: 'big' }).petScale).toBeUndefined();
-    expect(mergeSettings(base, { alertIntervalMs: 30_000 }).alertIntervalMs).toBe(30_000);
+    expect(mergeSettings(base, { alertIntervalMs: 300_000 }).alertIntervalMs).toBe(300_000);
     expect(mergeSettings(base, { alertIntervalMs: 12_345 }).alertIntervalMs).toBeUndefined();
+    // DEC-070: 예전 선택지(30초·3분)는 무효 → 저장 안 함(읽을 때 기본 1분)
+    expect(mergeSettings(base, { alertIntervalMs: 30_000 }).alertIntervalMs).toBeUndefined();
+    expect(mergeSettings(base, { alertIntervalMs: 180_000 }).alertIntervalMs).toBeUndefined();
     expect(mergeSettings(base, { petMotion: 'wander' }).petMotion).toBe('wander');
     expect(mergeSettings(base, { petMotion: 'fly' }).petMotion).toBeUndefined();
   });

@@ -130,7 +130,7 @@ export function petScaleText(scale: number): string {
   return `${Math.round(scale * PERCENT)}%`;
 }
 
-/** 알림 간격 선택지 이름: 30_000 → "30초", 60_000 → "1분" */
+/** 알림 간격 선택지 이름(DEC-070): 60_000 → "1분", 1_800_000 → "30분" */
 export function alertIntervalText(ms: number): string {
   return formatDuration(ms);
 }

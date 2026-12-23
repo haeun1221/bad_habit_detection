@@ -3,7 +3,8 @@
 // - 클릭 통과: 포인터가 펫·말풍선([data-interactive]) 위에 있으면 pet:mouseRegion interactive=true, 아니면 false.
 //   hit 영역은 마리모 몸에 맞춘 투명 SVG 타원·원이다(이미지·버튼 박스가 아님, lesson 003, petPose.ts petHitShapes, PetFigure).
 // - 포즈(사용자 검수): 마리모 PNG 3장. alert(말풍선이 떠 있음) > greet(누르고 있거나 뗀 뒤 petMotion.greetHoldMs) > idle.
-//   루트와 펫 버튼에 data-pet-pose="idle|greet|alert".
+//   DEC-070: 돌아다니기면 누르고 있을 때 stand, 걷는 중 walk(부위 레이어 모션), 멈춘 동안 stand. data-pet-facing="left|right".
+//   루트와 펫 버튼에 data-pet-pose="idle|greet|alert|stand|walk".
 // - 드래그/클릭: pointerdown 위치에서 clickMaxMoveDip(5 DIP) 미만으로 떼면 클릭(대시보드 열기), 넘으면 드래그(pet:drag).
 // - 방향(DEC-050): 메인이 pet:layout으로 정한 placement. above는 말풍선이 펫 위, below는 펫 아래. 꼬리는 펫에 가장 가까운 말풍선에.
 // - 개발 모드(DEC-051): devMode:get/changed 값. 바뀌면 떠 있는 말풍선을 모두 지운다. 켜져 있으면 펫에 "DEV" 표시.
@@ -171,7 +172,11 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
     }, petMotion.greetHoldMs);
   };
   useEffect(() => clearGreetTimer, []);
-  const pose = petPose({ balloonCount: balloons.balloons.length, greeting });
+  // DEC-070: 돌아다니기 걷는 중·방향 (메인 pet:walk). 가만히면 쓰지 않는다
+  const [walk, setWalk] = useState<{ walking: boolean; dir: -1 | 1 }>({ walking: false, dir: -1 });
+  useEffect(() => api.pet.onWalk((w) => setWalk({ walking: w.walking === true, dir: w.dir === 1 ? 1 : -1 })), [api]);
+  const pose = petPose({ balloonCount: balloons.balloons.length, greeting, motion, walking: walk.walking });
+  const facing = walk.dir === 1 ? 'right' : 'left';
 
   // ---- 드래그 / 클릭 ----
   const suppressClick = useRef(false);
@@ -239,6 +244,7 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
       data-pet-effect={effect}
       data-pet-scale={petScaleLabel(geometry.scale)}
       data-pet-motion={motion}
+      data-pet-facing={facing}
       style={PET_MOTION_STYLE}
     >
       <div className="balloons" data-testid="balloons" style={{ gap: thresholds.alert.stackGapDip }}>
@@ -287,7 +293,7 @@ export function PetView({ api, fast }: { api: Api; fast: boolean }) {
           onPointerCancel={finishDrag}
           onClick={onClick}
         >
-          <PetFigure pose={pose} effect={effect} scale={geometry.scale} />
+          <PetFigure pose={pose} effect={effect} scale={geometry.scale} facing={facing} />
         </button>
         {devMode && (
           <span className="dev-badge" data-testid="dev-badge" aria-hidden="true">

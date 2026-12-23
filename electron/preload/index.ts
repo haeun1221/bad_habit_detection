@@ -15,6 +15,7 @@ import {
   type DetectorStatusPayload,
   type FalsePositivePayload,
   type PetGeometryPayload,
+  type PetWalkPayload,
   type PetLayoutPayload,
   type PushChannels,
   type RecorderCameraPayload,
@@ -52,6 +53,12 @@ ipcRenderer.on(IPC.petEffect, (_event, payload: PetEffect) => {
 let lastGeometry: PetGeometryPayload | null = null;
 ipcRenderer.on(IPC.petGeometry, (_event, payload: PetGeometryPayload) => {
   lastGeometry = payload;
+});
+
+// pet:walk (DEC-070): 로드 때 메인이 보낸 값이 React 구독보다 먼저 올 수 있어서 마지막 값을 기억한다
+let lastWalk: PetWalkPayload | null = null;
+ipcRenderer.on(IPC.petWalk, (_event, payload: PetWalkPayload) => {
+  lastWalk = payload;
 });
 
 const dev: DevApi = {
@@ -109,6 +116,10 @@ const api: Api = {
     onGeometry(cb) {
       if (lastGeometry) cb(lastGeometry);
       return subscribe(IPC.petGeometry, cb);
+    },
+    onWalk(cb) {
+      if (lastWalk) cb(lastWalk);
+      return subscribe(IPC.petWalk, cb);
     },
     busy(payload) {
       ipcRenderer.send(IPC.petBusy, payload);

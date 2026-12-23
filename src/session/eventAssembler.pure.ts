@@ -8,6 +8,9 @@
 // - 병합: 같은 습관의 새 확정이 직전 발생 끝에서 gapMs 이하 뒤에 시작하면(candidate 시작 기준) 같은 발생으로 다시 연다.
 // - confidence(발생 단위 확신도, DEC-039) = 그 발생의 confirmed 프레임 확신도 최대값. 확정 안 된 순간은 넣지 않는다.
 // - alerted: 확정 진입 때 decideAlert(알림 쿨다운, alertPolicy)로 정한다. 병합으로 다시 열면 새로 알리지 않는다.
+// - repeat(lesson 009, DEC-070): 발생이 열린 채 confirmed가 이어지는 프레임마다 decideAlert를 물어, 마지막 알림 뒤 쿨다운이
+//   지났으면 repeat를 낸다(알림만, 기록은 확정 진입 1회 그대로: 이벤트를 새로 만들거나 alerted를 바꾸지 않는다).
+//   decideAlert가 없으면 repeat를 내지 않는다.
 // - 시간: 입력 t는 performance.now 기반 프레임 시각, 출력은 toEpoch(t)로 바꾼 epoch ms.
 import type { Habit, HabitEvent, HabitState } from '../shared/types';
 
@@ -22,9 +25,9 @@ export interface EventAssemblerOptions {
   decideAlert?(habit: Habit, now: number): boolean;
 }
 
-/** start: 새 발생(확정 진입), resume: 병합으로 다시 열림, end: 발생 종료 */
+/** start: 새 발생(확정 진입), resume: 병합으로 다시 열림, end: 발생 종료, repeat: 유지 중 쿨다운이 지나 다시 알림(기록 안 함) */
 export interface AssemblerOutput {
-  kind: 'start' | 'resume' | 'end';
+  kind: 'start' | 'resume' | 'end' | 'repeat';
   event: HabitEvent;
 }
 
@@ -71,6 +74,7 @@ export function createEventAssembler(options: EventAssemblerOptions): EventAssem
       o.lastConfirmedT = t;
       o.event.confidence = Math.max(o.event.confidence, s.confidence);
       o.event.durationMs = t - o.startT;
+      if (options.decideAlert?.(s.habit, toEpoch(t))) return { kind: 'repeat', event: snapshot(o.event) };
       return null;
     }
     const prev = lastClosed.get(s.habit);

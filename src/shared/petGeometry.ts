@@ -17,12 +17,14 @@ const BASE = thresholds.pet;
 const SCALE = thresholds.pet.scale;
 /** data-pet-scale 소수 자리 */
 const SCALE_DIGITS = 1;
+/** 구간 수 계산의 부동소수 오차 제거 자리 (0.1/0.2 = 0.4999… → 0.5로 보고 반올림, DEC-070) */
+const STEP_RATIO_DIGITS = 6;
 
-/** 배율 값 검사: 숫자가 아니면 기본, min~max로 자르고 step에 반올림 */
+/** 배율 값 검사: 숫자가 아니면 기본, min~max로 자르고 step(20% 구간)의 가장 가까운 값으로 (같은 거리면 위쪽) */
 export function normalizePetScale(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return SCALE.default;
   const clamped = Math.min(SCALE.max, Math.max(SCALE.min, v));
-  const steps = Math.round((clamped - SCALE.min) / SCALE.step);
+  const steps = Math.round(Number(((clamped - SCALE.min) / SCALE.step).toFixed(STEP_RATIO_DIGITS)));
   return Number((SCALE.min + steps * SCALE.step).toFixed(SCALE_DIGITS));
 }
 

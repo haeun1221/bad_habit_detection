@@ -110,8 +110,14 @@ export function createDetectorSession(options: DetectorSessionOptions): Detector
 
   const send = (outputs: AssemblerOutput[]) => {
     for (const o of outputs) {
+      const alert = { eventId: o.event.id, habit: o.event.habit, confidence: o.event.confidence };
+      // lesson 009: 유지 중 재알림은 알림만 (세션 기록은 확정 진입 1회)
+      if (o.kind === 'repeat') {
+        api.detector.alert(alert);
+        continue;
+      }
       api.detector.event(o.event);
-      if (o.kind === 'start' && o.event.alerted) api.detector.alert({ eventId: o.event.id, habit: o.event.habit, confidence: o.event.confidence });
+      if (o.kind === 'start' && o.event.alerted) api.detector.alert(alert);
     }
   };
 

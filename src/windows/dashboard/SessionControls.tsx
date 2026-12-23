@@ -139,7 +139,7 @@ export function useSessionControls(api: Api) {
   return { api, settings, state, busy, notice, recorder, active, startable, selectedMode, selected, noneSelected, update, toggleHabit, onStart, onStop };
 }
 
-/** 상태 바: 감지 시작/정지, 모델 상태(라벨 + 알약), fps 한 줄 + 안내 줄 */
+/** 상태 바: 안내 줄 + 그 아래 감지 시작/정지·모델 상태(라벨 + 알약) 한 줄 + 알림 줄 (DEC-070) */
 export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
   const { state, busy, notice, recorder, active, startable, onStart, onStop } = ctl;
   return (
@@ -153,6 +153,10 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
       data-recorder-camera={recorder.inUse ? 'in-use' : 'off'}
       data-recorder-stopped={String(recorder.stoppedSession)}
     >
+      {/* DEC-070: 안내 줄이 위, [감지 시작] + 모델 상태가 그 아래 (간격은 그대로 row-gap) */}
+      <p className="status-hint" data-testid="status-hint">
+        {t.cameraHint}
+      </p>
       {active ? (
         <button type="button" className="pill-button session-button stop" data-testid="session-stop" disabled={busy} onClick={onStop}>
           {t.stop}
@@ -169,7 +173,6 @@ export function StatusBlock({ ctl }: { ctl: SessionControlsState }) {
           <span className="status-model-value">{modelStatusLabel(state)}</span>
         </span>
       </span>
-      <p className="status-hint">{t.cameraHint}</p>
       <p className="recorder-notice" data-testid="recorder-stopped" role="status" hidden={!recorder.stoppedSession}>
         {recorder.stoppedSession ? t.recorderStoppedSession : ''}
       </p>

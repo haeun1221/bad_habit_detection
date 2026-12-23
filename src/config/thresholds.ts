@@ -4,8 +4,8 @@
 export const thresholds = {
   dwellMs: { chinRest: 10_000, nailBiting: 3_000, lipBiting: 3_000 },
   gapMs: 2_000,
-  /** intervalOptionsMs(task-11, DEC-069): 대시보드 "알림 간격" 선택지. 기본은 cooldownMs. fast는 고른 값에 fastFactor */
-  alert: { cooldownMs: 60_000, balloonMs: 5_000, maxStacked: 3, stackGapDip: 8, intervalOptionsMs: [30_000, 60_000, 180_000, 300_000] },
+  /** intervalOptionsMs(task-11, DEC-069; DEC-070 1/5/10/30분): 대시보드 "알림 간격" 선택지. 기본은 cooldownMs. fast는 고른 값에 fastFactor */
+  alert: { cooldownMs: 60_000, balloonMs: 5_000, maxStacked: 3, stackGapDip: 8, intervalOptionsMs: [60_000, 300_000, 600_000, 1_800_000] },
   talking: { windowMs: 1_000, jawOpenStdMin: 0.08 },
   /** fpsWindowMs: 처리 fps 계산 주기. minFps 미만이면 Hand 추론을 격프레임으로 (SPEC 4.1) */
   perf: { minFps: 15, fpsWindowMs: 1_000 },
@@ -101,7 +101,7 @@ export const thresholds = {
    * 말풍선 자리 = windowDip.height − petAreaDip.
    * layoutRevealTimeoutMs(lesson 004): 방향이 바뀌어 펫 창을 숨긴(opacity 0) 뒤 펫 창이 pet:layoutApplied로 답하지 않으면
    * 이 시간 뒤에 강제로 다시 보인다.
-   * scale(task-11, DEC-069): 펫 크기 배율 슬라이더 범위·단위·기본. windowDip·petAreaDip은 배율 1의 값이다(petGeometry).
+   * scale(task-11, DEC-069; DEC-070 step 0.2 구간): 펫 크기 배율 슬라이더 범위·단위·기본. windowDip·petAreaDip은 배율 1의 값이다(petGeometry).
    * wander(task-11, DEC-069): 돌아다니기 속도(DIP/s)·틱 간격·걷기/멈춤 길이 범위(ms). fast로 줄이지 않는다.
    */
   pet: {
@@ -109,7 +109,7 @@ export const thresholds = {
     petAreaDip: 120,
     clickMaxMoveDip: 5,
     layoutRevealTimeoutMs: 300,
-    scale: { min: 0.8, max: 1.6, step: 0.1, default: 1 },
+    scale: { min: 0.8, max: 1.6, step: 0.2, default: 1 },
     wander: { speedDipPerSec: 24, tickMs: 50, walkMinMs: 3_000, walkMaxMs: 8_000, pauseMinMs: 1_500, pauseMaxMs: 4_000 },
   },
   /** 세션 저장 (SPEC 7장, task-05): 진행 중 세션을 autosaveMs마다 저장한다. 보관 기간은 report.retentionDays */

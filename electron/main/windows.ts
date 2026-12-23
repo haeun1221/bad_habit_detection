@@ -164,6 +164,8 @@ export function createPetWindow(saved: Settings['petPosition'] = null, settings:
   // 페이지를 (다시) 읽을 때마다: 배율 → 숨김 → 지금 방향 보내기 → 그린 뒤 보임 (개발 중 새로고침에서도 옛 방향이 보이지 않게)
   win.webContents.on('did-finish-load', () => {
     sendPetGeometry(win);
+    lastWalkKey = '';
+    sendPetWalk(wander);
     hidePetAndSendLayout(win);
     for (const fn of petLoaded) fn(win);
   });
@@ -250,6 +252,7 @@ function wanderTick(): void {
   const workArea = screen.getDisplayMatching({ x, y, ...petGeo.windowDip }).workArea;
   const bounds = wanderBounds(workArea);
   wander = wander ? nextWander(wander, thresholds.pet.wander.tickMs, bounds, Math.random) : startWander(x, bounds, Math.random);
+  sendPetWalk(wander);
   const nx = Math.round(wander.x);
   if (nx !== x) win.setContentBounds({ x: nx, y, ...petGeo.windowDip });
 }
@@ -258,6 +261,19 @@ function stopPetWander(): void {
   if (wanderTimer !== null) clearInterval(wanderTimer);
   wanderTimer = null;
   wander = null;
+  sendPetWalk(null);
+}
+
+/** pet:walk (DEC-070): 걷는 중·방향이 바뀔 때만 펫 창에 알린다(걷기 모션·좌우 반전) */
+let lastWalkKey = '';
+function sendPetWalk(state: WanderState | null): void {
+  const payload = { walking: state?.phase === 'walk', dir: state?.dir ?? -1 } as const;
+  const key = `${payload.walking}:${payload.dir}`;
+  if (key === lastWalkKey) return;
+  const win = getWindow('pet');
+  if (!win || win.webContents.isDestroyed()) return;
+  lastWalkKey = key;
+  win.webContents.send(IPC.petWalk, payload);
 }
 
 /** 앱 종료 때 타이머 정리 */

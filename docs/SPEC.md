@@ -437,6 +437,8 @@ confirmed 중 gap 이하의 끊김(아님·판단 보류·입력 없음 모두) 
 ### 4.4 이벤트와 알림 (`src/session`)
 - `eventAssembler.pure.ts`: HabitState 흐름 → HabitEvent 시작/갱신/종료.
 - `alertPolicy.pure.ts`: confirmed 진입 시 같은 습관의 마지막 알림 후 `alert.cooldownMs`(60초)가 지났으면 알림, 아니면 `alerted=false`로 기록만.
+  - 유지 중 재알림(lesson 009, DEC-070): 같은 습관이 confirmed로 이어지는 동안에도 마지막 알림 뒤 쿨다운이 지날 때마다 다시 알린다(`eventAssembler`의 `repeat` 출력 → 감지 창이 `detector:alert`만 보냄). 세션 이벤트(통계 횟수)는 확정 진입 1회만 기록하고 `alerted`도 바꾸지 않는다.
+  - 녹화 도구(개발 모드, lesson 009): 녹화 도구가 판정해 confirmed인 습관도 같은 정책(`confirmedAlerts`, 설정한 알림 간격, 재알림 포함)으로 `detector:alert`를 보낸다. 메인은 녹화 창에서 왔고 개발 모드이며 녹화 도구가 카메라를 쓰는 중일 때만 펫으로 넘긴다. 세션 기록은 하지 않는다(DEC-055로 세션이 멈춰 있음).
 - 감지 창은 `detector:event`(시작·종료)와 `detector:alert`를 메인으로 보낸다. 메인은 세션에 기록하고 펫 창에 `pet:alert`를 보낸다.
 - 발생 끝 시각(task-05, DEC-045): min(마지막 confirmed 프레임, confirmed가 아니게 된 첫 프레임 − `gapMs`), 시작보다 앞서지 않게. 정지·감지 습관 변경 때 감지 창은 열린 발생을 마지막 confirmed 프레임으로 닫아 보낸다. 메인 정지는 열린 이벤트를 정지 시각으로 먼저 닫아 저장하고, 뒤이어 온 종료 이벤트로 방금 끝난 세션(lastSession)의 같은 id 이벤트를 교정한다.
 - 쿨다운 범위(task-05, DEC-048): 알림 정책은 감지 창이 살아 있는 동안 하나다. 정지·재시작·감지 습관 변경으로 초기화되지 않고, 앱을 다시 켜면 초기화된다.
@@ -697,28 +699,34 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 ### 8.2.2 펫 설정 (task-11, FR-24, DEC-069)
 - **UI**: 대시보드의 기존 "펫 배경 효과" 드롭다운 자리에 "펫 설정" 버튼(개발 모드 알약과 같은 모양, `data-testid="pet-settings-button"`, `aria-expanded`). 누르면 마리모 톤 카드 팝오버(`pet-settings-panel`, `role="dialog"`)가 버튼 아래에 열린다. 바깥 클릭·Esc로 닫힘. 항목:
   1. 배경 효과: 자동 / 밝은 / 어두운 (세그먼트, `pet-effect-option-*`, 동작은 8.2.1 그대로)
-  2. 크기: `<input type="range">` 80~160, 10 단위, 기본 100, 값 표시 "100%"(`pet-scale-slider`)
-  3. 알림 간격: 30초 / 1분 / 3분 / 5분 (세그먼트, `alert-interval-option-30000|60000|180000|300000`)
+  2. 크기: `<input type="range">` 80~160, 20 단위(80/100/120/140/160, DEC-070), 기본 100, 값 표시 "100%"(`pet-scale-slider`)
+  3. 알림 간격: 1분 / 5분 / 10분 / 30분 (세그먼트, `alert-interval-option-60000|300000|600000|1800000`, DEC-070)
   4. 움직임: 가만히 / 돌아다니기 (세그먼트, `pet-motion-option-still|wander`)
   - 문구는 `advice.ts`, 색·간격은 대시보드 토큰(8.3.1). reduced-motion 규칙(NFR-22) 그대로.
 - **Settings 추가**(모두 선택적, 없으면 기본값): `petScale?: number`(0.8~1.6), `alertIntervalMs?: number`, `petMotion?: 'still' | 'wander'`. `version`은 1 그대로.
 - **기준값** (`thresholds.ts`, 5장에 추가):
-  - `pet.scale: { min: 0.8, max: 1.6, step: 0.1, default: 1 }`
-  - `alert.intervalOptionsMs: [30_000, 60_000, 180_000, 300_000]`, 기본은 `alert.cooldownMs`(60_000)
+  - `pet.scale: { min: 0.8, max: 1.6, step: 0.2, default: 1 }` (DEC-070: 0.1 → 0.2)
+  - `alert.intervalOptionsMs: [60_000, 300_000, 600_000, 1_800_000]`, 기본은 `alert.cooldownMs`(60_000). 예전 선택지(30초·3분) 저장값은 무효 → 기본 1분 (DEC-070)
   - `pet.wander: { speedDipPerSec, tickMs, walkMinMs, walkMaxMs, pauseMinMs, pauseMaxMs }` — 제안값 24 DIP/s, 50ms, 3000~8000ms 걷기, 1500~4000ms 멈춤 (검수에서 조정)
 - **순수 함수** (Electron·브라우저 API import 금지, unit 테스트):
-  - `normalizePetScale(v: unknown): number` — 숫자가 아니면 기본, min~max로 자르고 step에 반올림.
+  - `normalizePetScale(v: unknown): number` — 숫자가 아니면 기본, min~max로 자르고 가장 가까운 step 구간으로(같은 거리면 위쪽: 0.9 → 1.0, 1.3 → 1.4).
   - `petGeometry(scale) → { windowDip: Size; petAreaDip: number; balloonAreaDip: number }` — `petAreaDip = round(120×s)`, `windowDip.width = max(160, round(160×s))`, `balloonAreaDip = 200`(고정), `windowDip.height = petAreaDip + 200`. 펫 영역은 창 너비 가운데(펫 정사각형 가로 위치 = (창 너비 − petAreaDip)/2).
   - `electron/main/petPlacement.ts`의 함수들은 `thresholds.pet.windowDip` 대신 `petGeometry` 결과를 인자로 받는다(`placementFor`, `windowFromPet`, `petFromWindow`, `placePet`, `dragPosition`, `restorePosition`, `petDefaultPosition`). 배율 1이면 지금 결과와 같아야 한다(기존 unit 그대로 통과).
   - `rescalePet(pet: Point, from: Geometry, to: Geometry, workArea) → Placed` — 펫 영역 아래 가운데를 고정하고 새 크기로 `placePet`.
   - `alertCooldownMs(intervalMs: unknown, fast: boolean): number` — 선택지에 있으면 그 값, 아니면 `alert.cooldownMs`. fast면 1/10(기존 규칙).
   - `nextWander(state, dtMs, bounds, rand: () => number) → WanderState` (`src/shared/petWander.ts`) — `state = { x, dir: -1|1, phase: 'walk'|'pause', remainingMs }`, `bounds = { minX, maxX }`(펫 창이 workArea 안에 있는 x 범위). walk면 x += dir×speed×dt, 끝에 닿으면 그 끝에 맞추고 방향을 바꾸고 pause로. remainingMs가 0 이하가 되면 phase를 바꾸고 새 길이를 `rand`로 min~max에서 고른다(pause → walk일 때 방향도 `rand`로). x는 항상 bounds 안.
-- **배율 흐름**: 슬라이더 `input` → `pet:previewScale`(저장 안 함, 메인이 창 크기·위치를 다시 계산해 바로 반영) / `change` → 기존 settings 저장 IPC로 `petScale` 저장. 메인은 `rescalePet` → `setContentBounds`, 방향이 바뀌면 배치 handshake(8.2). 펫 창에는 `pet:geometry { scale, petAreaDip }`로 알리고, 펫 창은 펫 영역·이미지·hit SVG(viewBox 0~100이라 자동)·그림자 px(× scale)를 그 값으로 그린다. 말풍선 글자·말풍선 자리 200 DIP는 그대로.
+- **배율 흐름**: 슬라이더 `input` → 구간 값이 실제로 바뀔 때만 `pet:previewScale`(저장 안 함, 메인이 창 크기·위치를 다시 계산해 바로 반영) / `change` → 저장된 값과 다를 때만 기존 settings 저장 IPC로 `petScale` 저장(DEC-070). 메인은 `rescalePet` → `setContentBounds`, 방향이 바뀌면 배치 handshake(8.2). 펫 창에는 `pet:geometry { scale, petAreaDip }`로 알리고, 펫 창은 펫 영역·이미지·hit SVG(viewBox 0~100이라 자동)·그림자 px(× scale)를 그 값으로 그린다. 말풍선 글자·말풍선 자리 200 DIP는 그대로.
 - **알림 간격 흐름**: 감지 창이 settings에서 `alertIntervalMs`를 읽고(시작 시·변경 시) `alertCooldownMs`로 쿨다운을 정한다. 판정기·머무름·확신도는 바꾸지 않는다.
 - **돌아다니기 흐름** (메인): `petMotion === 'wander'`이면 `tickMs`마다 `nextWander` → x만 바꿔 `setContentBounds`(y·방향 그대로). bounds는 펫이 있는 디스플레이의 workArea(기본 위치가 주 모니터 작업 표시줄 바로 위라 기본은 아래쪽을 따라 걷는다). 멈춤 조건: 드래그 중(`pet:drag` start~end), 말풍선 표시 중(펫 창이 `pet:busy { balloon: boolean }`을 보냄, 말풍선 개수 0 ↔ 1+ 바뀔 때만). 드래그 end 뒤에는 놓은 위치에서 새 상태(`phase: 'pause'`)로 이어간다. 대시보드가 숨겨지거나 감지가 꺼져도 걷기는 계속한다.
 - **위치 저장**: 걷는 틱마다 저장하지 않는다. 저장은 드래그 end(기존)와 wander → still 전환 때 한 번. 다시 실행하면 저장된 위치에서 시작한다.
-- **펫 창 DOM**: 루트에 `data-pet-scale="0.8"~"1.6"`(소수 한 자리 문자열), `data-pet-motion="still|wander"`.
-- **범위 밖**: 말풍선 크기 배율, 걷기 애니메이션(포즈 프레임), 여러 모니터 넘나들기, 판정·감지.
+- **펫 창 DOM**: 루트에 `data-pet-scale="0.8"~"1.6"`(소수 한 자리 문자열), `data-pet-motion="still|wander"`, `data-pet-facing="left|right"`(DEC-070).
+- **포즈와 걷기 모션 (DEC-070)**: 포즈는 순수 함수 `petPose({ balloonCount, greeting, motion, walking })`(`src/windows/pet/petPose.ts`).
+  - 우선순위: 말풍선 → `alert`. 누르고 있음·드래그(뗀 뒤 greetHoldMs 포함) → 가만히 `greet`(인사), 돌아다니기 `stand`(서있는자세). 그 밖: 가만히 `idle`, 돌아다니기 걷는 중 `walk`, 멈춘 동안 `stand`.
+  - 메인은 걷는 중·방향이 바뀔 때만 `pet:walk { walking, dir }`(메인 → 펫)를 보낸다(멈춤·가만히 전환·창 다시 로드 때 포함).
+  - 그림: `assets/pet/서있는자세.png`·`왼쪽으로걸어감.png`(794×1123)를 기존 세 장과 같은 방식(배율 없이 495×495 자르기, 기존 자리 (150,265), 새 두 장은 발이 잘리지 않게 (150,270))으로 `marimo-stand.png`, `marimo-walk-*.png`로 만든다. 포즈 간 크기 맞춤(`petPoseBody`)에 stand·walk 추가.
+  - walk = 왼쪽으로걸어감을 부위 레이어 5장(몸통+새싹, 뒤팔, 앞팔, 뒷다리, 앞다리, 같은 495 캔버스)으로 나눈 것. 몸통 원(중심 (239,261), 반지름 158 px) 마스크로 나누고, 뒤팔·다리는 원 안쪽 20 px 띠까지 포함해 몸통 레이어 아래에 그린다(회전해도 틈이 안 보임). 앞팔(그림 오른쪽)은 몸 위에 겹쳐 그려져 있어 팔 타원 전체를 몸통 위 레이어로.
+  - 모션: CSS keyframes. 팔·다리는 관절(어깨·엉덩이, `walkJoints`)을 transform-origin으로 ±각도 회전, 팔과 다리는 반대 위상(뒤팔↔앞다리 같은 위상), 몸은 걸음마다 위아래(bob). 값은 `petMotion.walk { periodMs, armDeg, legDeg, bobDip }`. 오른쪽으로 걸을 때 레이어 묶음과 hit 타원을 좌우 반전. reduced-motion이면 흔들기·bob 끔.
+- **범위 밖**: 말풍선 크기 배율, 여러 모니터 넘나들기, 판정·감지.
 
 ### 8.3 대시보드 창
 일반 창(약 960×720 DIP). 펫 클릭 시 열기, 이미 열려 있으면 `show()` + `focus()`. 첫 실행이면 자동으로 열고 `firstRunDone=true`.
@@ -759,6 +767,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 구분: **A = 필수**, **B = 미룰 수 있음**(번호가 우선순위). B를 어디까지 할지는 task 시작 때 사용자가 정한다(task-08 문서).
 
 **배치 (A)**: 한 페이지 세로 스크롤, 카드 그리드. 최상위 탭은 쓰지 않는다(DEC-062).
+> **DEC-070 (task-11 검수 반영)**: 기본 화면 상태 칸은 안내 줄(cameraHint, `status-hint`)이 위, 그 아래 [감지 시작/정지] + 모델 상태 줄(같은 row-gap). 녹화·얼굴 미인식 알림 줄은 그 아래.
 ```
 ┌ 헤더: 제목 h1(대시보드 창만) ························ 테마 [시스템 | 다크 | 라이트] ┐
 ├ 상태 카드(전체 폭): 모델 상태 알약 · fps · [감지 시작/정지] · (개발) 개발 모드 스위치   │

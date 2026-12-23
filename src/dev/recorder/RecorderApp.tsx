@@ -10,6 +10,7 @@ import { modelPaths } from '../../camera/modelPaths';
 import { thresholds } from '../../config/thresholds';
 import { devText, habitName, providerStatusText, sessionStateText } from '../../content/advice';
 import { getApi } from '../../shared/api';
+import { alertCooldownMs, confirmedAlerts, createAlertPolicy, type AlertPolicy } from '../../session/alertPolicy.pure';
 import { RECORDED_NAME_PATTERN } from '../../shared/fixtureFormat';
 import type { FixtureExpected, Frame, Habit, HabitState } from '../../shared/types';
 import { chinRestDebug, createHabitPipeline, initialHabitStates, mouthDebug, type HabitPipeline } from '../../windows/detector/habitPipeline';
@@ -69,6 +70,28 @@ export function RecorderApp() {
     lipReason: 'none',
   });
 
+  // lesson 009(DEC-070): 녹화 도구가 확정해도 펫 알림을 보낸다(감지 세션과 같은 알림 간격·재알림, 세션 기록은 안 함).
+  // 간격은 settings.alertIntervalMs. 녹화 도구는 fast를 쓰지 않는다
+  const cooldownRef = useRef(alertCooldownMs(undefined, false));
+  const policyRef = useRef<AlertPolicy | null>(null);
+  const alertCountRef = useRef(0);
+  useEffect(() => {
+    const apply = (ms: unknown) => {
+      cooldownRef.current = alertCooldownMs(ms, false);
+      document.body.dataset.alertCooldownMs = String(cooldownRef.current);
+    };
+    apply(undefined);
+    let changed = false;
+    const off = api.settings.onChanged((s) => {
+      changed = true;
+      apply(s.alertIntervalMs);
+    });
+    void api.settings.get().then((s) => {
+      if (!changed) apply(s.alertIntervalMs);
+    });
+    return off;
+  }, [api]);
+
   const onFrame = useCallback((frame: Frame) => {
     const canvas = canvasRef.current;
     const video = videoRef.current;
@@ -82,6 +105,12 @@ export function RecorderApp() {
     const pipeline = pipelineRef.current;
     if (pipeline) {
       const states = pipeline.step(frame);
+      policyRef.current ??= createAlertPolicy(() => cooldownRef.current);
+      for (const s of confirmedAlerts(policyRef.current, states, Date.now())) {
+        alertCountRef.current += 1;
+        document.body.dataset.recorderAlertCount = String(alertCountRef.current);
+        api.detector.alert({ eventId: `recorder-${globalThis.crypto.randomUUID()}`, habit: s.habit, confidence: s.confidence });
+      }
       const key = habitStatesKey(states);
       if (key !== habitKeyRef.current) {
         habitKeyRef.current = key;
@@ -110,7 +139,7 @@ export function RecorderApp() {
     framesRef.current.push(frame);
     const first = framesRef.current[0]!;
     if (frame.t - first.t >= thresholds.recorder.maxMs) finishRef.current();
-  }, []);
+  }, [api]);
 
   const startPreview = useCallback(() => {
     if (detectionRef.current) return;

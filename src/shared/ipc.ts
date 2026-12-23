@@ -56,6 +56,8 @@ export const IPC = {
   petGeometry: 'pet:geometry',
   /** 펫 → 메인: 말풍선 표시 중인지 (0 ↔ 1+ 바뀔 때만, 돌아다니기 멈춤용, task-11) */
   petBusy: 'pet:busy',
+  /** 메인 → 펫: 돌아다니기 걷는 중·방향 (바뀔 때만, 걷기 모션, DEC-070) */
+  petWalk: 'pet:walk',
   devModeGet: 'devMode:get',
   devModeSet: 'devMode:set',
   devModeChanged: 'devMode:changed',
@@ -132,6 +134,12 @@ export interface PetPreviewScalePayload {
 export interface PetGeometryPayload {
   scale: number;
   petAreaDip: number;
+}
+
+/** pet:walk — 돌아다니기에서 걷는 중인지와 방향(-1 왼쪽, 1 오른쪽). 멈춤·가만히면 walking=false */
+export interface PetWalkPayload {
+  walking: boolean;
+  dir: -1 | 1;
 }
 
 /** pet:busy — 말풍선이 하나 이상 떠 있으면 true */
@@ -226,6 +234,8 @@ export interface PushChannels {
   'pet:effect': PetEffect;
   /** 메인 → 펫: 배율·펫 영역 (로드 때, 배율이 바뀔 때. task-11) */
   'pet:geometry': PetGeometryPayload;
+  /** 메인 → 펫: 걷는 중·방향 (바뀔 때, 로드 때. DEC-070) */
+  'pet:walk': PetWalkPayload;
   /** 메인 → 모든 창: 개발 모드 변경 (DEC-051) */
   'devMode:changed': boolean;
   /** 메인 → 모든 창: 녹화 도구 카메라 사용 상태 (DEC-055) */

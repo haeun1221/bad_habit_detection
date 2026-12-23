@@ -1,8 +1,13 @@
 // 펫 마리모 포즈 (사용자 검수: 펫을 마리모 PNG로 교체). 우선순위 alert > greet > idle, hit 영역 모양(lesson 003 의미 유지).
 import { describe, expect, it } from 'vitest';
 import {
+  alignedHitShapes,
   alignPoint,
   inPetHit,
+  mirrorHit,
+  WALK_PARTS,
+  walkJoints,
+  walkPartStyle,
   PET_IMAGE_PX,
   PET_POSES,
   petMotion,
@@ -19,6 +24,49 @@ describe('petPose', () => {
     expect(petPose({ balloonCount: 0, greeting: true })).toBe('greet');
     expect(petPose({ balloonCount: 1, greeting: false })).toBe('alert');
     expect(petPose({ balloonCount: 2, greeting: true })).toBe('alert');
+  });
+
+  it('가만히(still): 클릭·드래그 중 greet(인사), 아니면 idle — walking 신호는 무시 (DEC-070)', () => {
+    expect(petPose({ balloonCount: 0, greeting: true, motion: 'still' })).toBe('greet');
+    expect(petPose({ balloonCount: 0, greeting: false, motion: 'still' })).toBe('idle');
+    expect(petPose({ balloonCount: 0, greeting: false, motion: 'still', walking: true })).toBe('idle');
+  });
+
+  it('돌아다니기(wander): 걷는 중 walk, 멈춘 동안 stand, 클릭·드래그 중 stand(인사 아님), 말풍선이면 alert (DEC-070)', () => {
+    expect(petPose({ balloonCount: 0, greeting: false, motion: 'wander', walking: true })).toBe('walk');
+    expect(petPose({ balloonCount: 0, greeting: false, motion: 'wander', walking: false })).toBe('stand');
+    expect(petPose({ balloonCount: 0, greeting: true, motion: 'wander', walking: true })).toBe('stand');
+    expect(petPose({ balloonCount: 0, greeting: true, motion: 'wander', walking: false })).toBe('stand');
+    expect(petPose({ balloonCount: 1, greeting: true, motion: 'wander', walking: true })).toBe('alert');
+  });
+});
+
+describe('걷기 부위 레이어 (DEC-070)', () => {
+  it('몸통이 팔 하나(armFront)를 빼고 팔다리보다 앞, 관절은 이미지 안', () => {
+    expect(WALK_PARTS.indexOf('body')).toBeGreaterThan(WALK_PARTS.indexOf('legBack'));
+    expect(WALK_PARTS.indexOf('body')).toBeGreaterThan(WALK_PARTS.indexOf('armBack'));
+    for (const j of Object.values(walkJoints)) {
+      expect(j.x).toBeGreaterThan(0);
+      expect(j.x).toBeLessThan(PET_IMAGE_PX);
+      expect(j.y).toBeLessThan(PET_IMAGE_PX);
+    }
+  });
+
+  it('팔과 다리는 반대 위상: 뒤팔↔앞다리, 앞팔↔뒷다리가 같은 부호, 각도는 petMotion.walk', () => {
+    expect(walkJoints.armBack.sign).toBe(walkJoints.legFront.sign);
+    expect(walkJoints.armFront.sign).toBe(walkJoints.legBack.sign);
+    expect(walkJoints.armBack.sign).toBe(-walkJoints.armFront.sign);
+    expect(walkPartStyle('armBack')['--pet-swing']).toBe(`${petMotion.walk.armDeg}deg`);
+    expect(walkPartStyle('legBack')['--pet-swing']).toBe(`${-petMotion.walk.legDeg}deg`);
+    expect(walkPartStyle('body')).toEqual({});
+    expect(petMotionStyle()['--pet-walk-period']).toBe(`${petMotion.walk.periodMs}ms`);
+  });
+
+  it('오른쪽으로 걸을 때 hit 타원은 좌우 반전', () => {
+    const left = alignedHitShapes('walk');
+    const right = mirrorHit(left);
+    expect(right.map((e) => e.cx)).toEqual(left.map((e) => 100 - e.cx));
+    expect(right.map((e) => e.cy)).toEqual(left.map((e) => e.cy));
   });
 });
 

@@ -280,9 +280,10 @@ test('펫 포즈 (마리모 PNG): idle → 클릭하면 greet → idle, 확정 �
   await page.goto('/dev/harness/index.html?mock=synthetic/chinrest&fast=1');
   const pet = page.getByTestId('pet');
   await expect(pet).toHaveAttribute('data-pet-pose', 'idle');
-  // 세 이미지가 모두 DOM에 있고(미리 로드), 보이는 것은 하나
-  await expect(pet.locator('img')).toHaveCount(3);
-  await expect(pet.locator('img[data-visible="true"]')).toHaveAttribute('data-pose-img', 'idle');
+  // 포즈 그림(idle·greet·alert·stand 4장 + 걷기 레이어 묶음)이 모두 DOM에 있고(미리 로드), 보이는 것은 하나 (DEC-070)
+  await expect(pet.locator('img[data-pose-img]')).toHaveCount(4);
+  await expect(pet.locator('[data-pose-img="walk"] img')).toHaveCount(5);
+  await expect(pet.locator('[data-pose-img][data-visible="true"]')).toHaveAttribute('data-pose-img', 'idle');
 
   await pet.click();
   await expect.poll(async () => (await poseLog(page)).map((s) => s.pose).join('>')).toBe('idle>greet>idle');
@@ -293,7 +294,7 @@ test('펫 포즈 (마리모 PNG): idle → 클릭하면 greet → idle, 확정 �
   // alert는 말풍선이 뜬 순간, idle은 말풍선이 모두 사라진 순간
   expect(log[3]!.balloons).toBeGreaterThan(0);
   expect(log[4]!.balloons).toBe(0);
-  await expect(pet.locator('img[data-visible="true"]')).toHaveAttribute('data-pose-img', 'idle');
+  await expect(pet.locator('[data-pose-img][data-visible="true"]')).toHaveAttribute('data-pose-img', 'idle');
   await page.getByTestId('session-stop').click();
 });
 
@@ -550,6 +551,12 @@ test('두 화면: 기본 화면은 상태·감지 모드·오늘 현황만 → �
   const statusBox = (await page.getByTestId('status-bar').boundingBox())!;
   const modeBox = (await page.getByTestId('detection-mode').boundingBox())!;
   expect(modeBox.x).toBeGreaterThanOrEqual(statusBox.x + statusBox.width);
+  // DEC-070: 안내 줄이 [감지 시작] 위 (화면 전환 모션 중에도 같은 순간에 재도록 한 번에 읽는다)
+  const gap = await page.evaluate(() => {
+    const rect = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+    return rect('session-start').top - rect('status-hint').bottom;
+  });
+  expect(gap).toBeGreaterThan(0);
   // 리포트 요소는 없다
   for (const id of ['report', 'advice', 'disclaimer', 'clear-records', 'records-clear', 'back-home']) await expect(page.getByTestId(id)).toHaveCount(0);
   // 리포트 보기 → 리포트 화면
