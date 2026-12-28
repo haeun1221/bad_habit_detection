@@ -707,7 +707,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
 - **기준값** (`thresholds.ts`, 5장에 추가):
   - `pet.scale: { min: 0.8, max: 1.6, step: 0.2, default: 1 }` (DEC-070: 0.1 → 0.2)
   - `alert.intervalOptionsMs: [60_000, 300_000, 600_000, 1_800_000]`, 기본은 `alert.cooldownMs`(60_000). 예전 선택지(30초·3분) 저장값은 무효 → 기본 1분 (DEC-070)
-  - `pet.wander: { speedDipPerSec, tickMs, walkMinMs, walkMaxMs, pauseMinMs, pauseMaxMs }` — 제안값 24 DIP/s, 50ms, 3000~8000ms 걷기, 1500~4000ms 멈춤 (검수에서 조정)
+  - `pet.wander: { speedDipPerSec, tickMs, maxDtMs, walkMinMs, walkMaxMs, pauseMinMs, pauseMaxMs }` — 20 DIP/s, 16ms, 한 틱 최대 100ms, 3000~8000ms 걷기, 1500~4000ms 멈춤 (DEC-070 검수 반영 2·3)
 - **순수 함수** (Electron·브라우저 API import 금지, unit 테스트):
   - `normalizePetScale(v: unknown): number` — 숫자가 아니면 기본, min~max로 자르고 가장 가까운 step 구간으로(같은 거리면 위쪽: 0.9 → 1.0, 1.3 → 1.4).
   - `petGeometry(scale) → { windowDip: Size; petAreaDip: number; balloonAreaDip: number }` — `petAreaDip = round(120×s)`, `windowDip.width = max(160, round(160×s))`, `balloonAreaDip = 200`(고정), `windowDip.height = petAreaDip + 200`. 펫 영역은 창 너비 가운데(펫 정사각형 가로 위치 = (창 너비 − petAreaDip)/2).
@@ -725,7 +725,7 @@ preload는 채널마다 타입이 있는 함수만 노출한다(`api.settings.ge
   - 메인은 걷는 중·방향이 바뀔 때만 `pet:walk { walking, dir }`(메인 → 펫)를 보낸다(멈춤·가만히 전환·창 다시 로드 때 포함).
   - 그림: `assets/pet/서있는자세.png`·`왼쪽으로걸어감.png`(794×1123)를 기존 세 장과 같은 방식(배율 없이 495×495 자르기, 기존 자리 (150,265), 새 두 장은 발이 잘리지 않게 (150,270))으로 `marimo-stand.png`, `marimo-walk-*.png`로 만든다. 포즈 간 크기 맞춤(`petPoseBody`)에 stand·walk 추가.
   - walk = 왼쪽으로걸어감을 부위 레이어 5장(몸통+새싹, 뒤팔, 앞팔, 뒷다리, 앞다리, 같은 495 캔버스)으로 나눈 것. 몸통 원(중심 (239,261), 반지름 160 px, 가장자리 3 px 전환) 마스크로 나눈다. 뒤팔·다리 레이어는 몸통 바깥 픽셀만 담고, 관절 쪽 안쪽 연장(최대 20 px)은 팔다리 자기 가장자리 픽셀을 반사해 채워 몸통 레이어 아래에 숨긴다(몸통 털을 쓰지 않음). 앞팔(그림 오른쪽, 몸 위에 겹쳐 그려짐)은 팔 타원 윤곽만 몸통 위 레이어로 자르고, 앞팔이 빠진 몸통 자리는 좌우 대칭 자리 털로 덮어 경계를 섞는다(검수 반영 2).
-  - 모션: CSS keyframes. 팔·다리는 관절(어깨·엉덩이, `walkJoints`)을 transform-origin으로 ±각도 회전, 팔과 다리는 반대 위상(뒤팔↔앞다리 같은 위상), 몸은 걸음마다 위아래(bob). 값은 `petMotion.walk { periodMs: 1100, armDeg: 12, legDeg: 14, bobDip: 3 }`, 이동 속도 `pet.wander.speedDipPerSec` 20. 오른쪽으로 걸을 때 레이어 묶음과 hit 타원을 좌우 반전. reduced-motion이면 흔들기·bob 끔.
+  - 모션: CSS keyframes. 팔·다리는 관절(어깨·엉덩이, `walkJoints`)을 transform-origin으로 ±각도 회전, 팔과 다리는 반대 위상(뒤팔↔앞다리 같은 위상), 몸은 걸음마다 위아래(bob). 값은 `petMotion.walk { periodMs: 1100, armDeg: 12, legDeg: 14, bobDip: 3 }`, 이동 속도 `pet.wander.speedDipPerSec` 20, 틱 16ms(실제 경과 시간, 한 틱 최대 100ms, 반올림 위치가 바뀔 때만 창 이동, 검수 반영 3). 오른쪽으로 걸을 때 레이어 묶음과 hit 타원을 좌우 반전. reduced-motion이면 흔들기·bob 끔.
 - **범위 밖**: 말풍선 크기 배율, 여러 모니터 넘나들기, 판정·감지.
 
 ### 8.3 대시보드 창

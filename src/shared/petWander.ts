@@ -31,6 +31,11 @@ function clampX(x: number, b: WanderBounds): number {
   return Math.min(Math.max(x, b.minX), Math.max(b.minX, b.maxX));
 }
 
+/** 틱 사이 실제 경과 시간 (ms): 0 ~ maxDtMs로 자른다 (DEC-070 검수 반영 3: 타이머 지연을 반영하되 밀리면 순간이동하지 않게) */
+export function wanderDt(prevAt: number, now: number): number {
+  return Math.min(W.maxDtMs, Math.max(0, now - prevAt));
+}
+
 /** 새 멈춤 길이 */
 export function pauseMs(rand: () => number): number {
   return between(W.pauseMinMs, W.pauseMaxMs, rand);

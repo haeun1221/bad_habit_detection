@@ -10,7 +10,7 @@ import { BrowserWindow, screen, type Rectangle } from 'electron';
 import { thresholds } from '../../src/config/thresholds';
 import { IPC, type PetDragPayload, type PetLayoutAppliedPayload } from '../../src/shared/ipc';
 import { BASE_PET_GEOMETRY, normalizePetScale, petGeometry, type PetGeometry } from '../../src/shared/petGeometry';
-import { nextWander, startWander, type WanderBounds, type WanderState } from '../../src/shared/petWander';
+import { nextWander, startWander, wanderDt, type WanderBounds, type WanderState } from '../../src/shared/petWander';
 import type { PetMotion, PetPlacement, Settings } from '../../src/shared/types';
 import { isDevBuild, isDevModeOn } from './devMode';
 import { beginLayout, initialGate, layoutApplied, layoutTimeout, type GateStep, type LayoutGate } from './petLayoutGate';
@@ -225,7 +225,10 @@ export function setPetScale(scale: unknown): Settings['petPosition'] {
     win.setContentBounds(bounds);
   }
   // 걷는 중이면 새 크기 기준으로 이어 간다
-  if (wander) wander = { ...wander, x: placed.window.x };
+  if (wander) {
+    wander = { ...wander, x: placed.window.x };
+    wanderPos = { x: placed.window.x, y: placed.window.y };
+  }
   return { ...placed.pet, displayId };
 }
 
@@ -234,6 +237,10 @@ let petMotion: PetMotion = 'still';
 let wanderTimer: ReturnType<typeof setInterval> | null = null;
 /** 걷기 상태. null이면 다음 틱에 지금 창 위치에서 새로 시작한다(드래그 뒤 포함) */
 let wander: WanderState | null = null;
+/** 마지막으로 옮긴 펫 창 위치 (정수 DIP). null이면 다음 틱에 창 위치를 읽는다 */
+let wanderPos: { x: number; y: number } | null = null;
+/** 마지막 틱 시각 (performance.now) */
+let wanderTickAt = 0;
 /** 펫 창이 알린 말풍선 표시 중 여부 (pet:busy) */
 let petBusy = false;
 
@@ -247,20 +254,34 @@ function wanderTick(): void {
     stopPetWander();
     return;
   }
-  if (petDrag || petBusy) return;
-  const [x = 0, y = 0] = win.getPosition();
-  const workArea = screen.getDisplayMatching({ x, y, ...petGeo.windowDip }).workArea;
+  const now = performance.now();
+  if (petDrag || petBusy) {
+    wanderTickAt = now;
+    return;
+  }
+  // DEC-070 검수 반영 3: x는 실수로 누적하고, 창은 반올림한 위치가 바뀔 때만 옮긴다.
+  // 위치를 매 틱 getPosition으로 다시 읽지 않는다(배율 모니터에서 DIP 반올림이 오가며 떨리지 않게). 시작·드래그 뒤에만 읽는다
+  if (!wander || !wanderPos) {
+    const [x = 0, y = 0] = win.getPosition();
+    wanderPos = { x, y };
+  }
+  const workArea = screen.getDisplayMatching({ ...wanderPos, ...petGeo.windowDip }).workArea;
   const bounds = wanderBounds(workArea);
-  wander = wander ? nextWander(wander, thresholds.pet.wander.tickMs, bounds, Math.random) : startWander(x, bounds, Math.random);
+  wander = wander ? nextWander(wander, wanderDt(wanderTickAt, now), bounds, Math.random) : startWander(wanderPos.x, bounds, Math.random);
+  wanderTickAt = now;
   sendPetWalk(wander);
   const nx = Math.round(wander.x);
-  if (nx !== x) win.setContentBounds({ x: nx, y, ...petGeo.windowDip });
+  if (nx !== wanderPos.x) {
+    wanderPos = { x: nx, y: wanderPos.y };
+    win.setContentBounds({ ...wanderPos, ...petGeo.windowDip });
+  }
 }
 
 function stopPetWander(): void {
   if (wanderTimer !== null) clearInterval(wanderTimer);
   wanderTimer = null;
   wander = null;
+  wanderPos = null;
   sendPetWalk(null);
 }
 

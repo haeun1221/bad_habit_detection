@@ -210,6 +210,8 @@
   height: 100%;
   pointer-events: none;
   -webkit-user-drag: none;
+  /* 검수 반영 3: 합성 레이어로 올려 transform 애니메이션만 GPU에서 (레이아웃·페인트 없음) */
+  will-change: transform;
 }
 
 /* 보일 때만 흔든다. 팔·다리는 관절(인라인 transform-origin)을 축으로 ±--pet-swing, 몸은 걸음마다(주기의 반) 위아래 */

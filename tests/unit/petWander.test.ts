@@ -1,7 +1,7 @@
 // 펫 돌아다니기 (task-11, SPEC 8.2.2, DEC-069)
 import { describe, expect, it } from 'vitest';
 import { thresholds } from '../../src/config/thresholds';
-import { nextWander, startWander, type WanderState } from '../../src/shared/petWander';
+import { nextWander, startWander, wanderDt, type WanderState } from '../../src/shared/petWander';
 
 const W = thresholds.pet.wander;
 const bounds = { minX: 0, maxX: 1000 };
@@ -62,5 +62,21 @@ describe('nextWander', () => {
 
   it('startWander: 지금 x에서 pause로 시작', () => {
     expect(startWander(300, bounds, r0)).toEqual({ x: 300, dir: -1, phase: 'pause', remainingMs: W.pauseMinMs });
+  });
+});
+
+describe('wanderDt (DEC-070 검수 반영 3: 60fps 틱, 실제 경과 시간)', () => {
+  it('틱은 약 60fps(16ms)', () => {
+    expect(W.tickMs).toBeLessThanOrEqual(17);
+  });
+  it('경과 시간 그대로, 음수는 0, maxDtMs를 넘으면 자른다', () => {
+    expect(wanderDt(1_000, 1_016)).toBe(16);
+    expect(wanderDt(1_000, 990)).toBe(0);
+    expect(wanderDt(1_000, 1_000 + W.maxDtMs * 5)).toBe(W.maxDtMs);
+  });
+  it('실수 x 누적: 16ms 틱 60번(약 1초)이면 speedDipPerSec 근처만큼 걷는다(반올림 손실 없음)', () => {
+    let s: WanderState = { x: 500, dir: 1, phase: 'walk', remainingMs: 60_000 };
+    for (let i = 0; i < 60; i += 1) s = nextWander(s, 16, bounds, r0);
+    expect(s.x - 500).toBeCloseTo((W.speedDipPerSec * 960) / 1000, 6);
   });
 });

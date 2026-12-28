@@ -103,6 +103,7 @@ export const thresholds = {
    * 이 시간 뒤에 강제로 다시 보인다.
    * scale(task-11, DEC-069; DEC-070 step 0.2 구간): 펫 크기 배율 슬라이더 범위·단위·기본. windowDip·petAreaDip은 배율 1의 값이다(petGeometry).
    * wander(task-11, DEC-069): 돌아다니기 속도(DIP/s)·틱 간격·걷기/멈춤 길이 범위(ms). fast로 줄이지 않는다.
+   *   DEC-070 검수 반영 3: 틱 16ms(약 60fps), 실제 경과 시간으로 걷되 한 틱 최대 maxDtMs(타이머가 밀려도 순간이동 없음).
    */
   pet: {
     windowDip: { width: 160, height: 320 },
@@ -110,7 +111,7 @@ export const thresholds = {
     clickMaxMoveDip: 5,
     layoutRevealTimeoutMs: 300,
     scale: { min: 0.8, max: 1.6, step: 0.2, default: 1 },
-    wander: { speedDipPerSec: 20, tickMs: 50, walkMinMs: 3_000, walkMaxMs: 8_000, pauseMinMs: 1_500, pauseMaxMs: 4_000 },
+    wander: { speedDipPerSec: 20, tickMs: 16, maxDtMs: 100, walkMinMs: 3_000, walkMaxMs: 8_000, pauseMinMs: 1_500, pauseMaxMs: 4_000 },
   },
   /** 세션 저장 (SPEC 7장, task-05): 진행 중 세션을 autosaveMs마다 저장한다. 보관 기간은 report.retentionDays */
   session: { autosaveMs: 30_000 },
