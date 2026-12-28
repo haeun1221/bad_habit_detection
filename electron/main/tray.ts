@@ -108,8 +108,8 @@ export function createTray(): void {
   if (tray && !tray.isDestroyed()) return;
   icons = buildIcons();
   tray = new Tray(icons.gray);
-  // 좌클릭도 같은 메뉴 (Windows), 더블클릭은 대시보드
-  tray.on('click', () => tray?.popUpContextMenu());
+  // 검수(DEC-071 수정): 좌클릭 팝업 메뉴가 더블클릭을 가로채서, 좌클릭·더블클릭 = 대시보드 열기, 우클릭 = 메뉴(setContextMenu)
+  tray.on('click', () => openDashboard());
   tray.on('double-click', () => openDashboard());
   lastKey = '';
   refreshTray();
