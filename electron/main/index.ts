@@ -1,11 +1,13 @@
 // 앱 시작: 창 3개 중 감지 창과 펫 창을 만들고, 대시보드는 펫 클릭 때 연다 (SPEC 8장).
 // task-05: 설정·세션 저장(userData JSON), 첫 실행이면 대시보드 자동 열기(firstRunDone), 감지는 자동으로 시작하지 않는다(DEC-024),
 // 앱 종료(before-quit) 때 진행 중 세션을 정지 처리하고 저장한다.
+// task-12: 시스템 트레이(감지 시작/정지·대시보드·펫 보이기·종료). 대시보드 X는 창만 닫고 앱은 펫·감지 창으로 계속 돈다.
 import { app, session } from 'electron';
 import { registerIpc } from './ipc';
 import { installNetGuard } from './netGuard';
 import { initSessionHost, shutdownSessionHost } from './sessionHost';
 import { initDevMode } from './devMode';
+import { createTray, destroyTray } from './tray';
 import { createDetectorWindow, createPetWindow, disposePetWindowTimers, openDashboard } from './windows';
 
 // SPEC 1.1, DEC-051: 개발 실행(devBuild)은 실행 동안 고정. 개발 모드(스위치)는 기본 꺼짐이고 저장하지 않는다
@@ -27,6 +29,8 @@ void app.whenReady().then(() => {
   registerIpc();
   createDetectorWindow();
   createPetWindow(controller.getSettings().petPosition, controller.getSettings());
+  // 시스템 트레이 (task-12, SPEC 14.1): 창 생성 다음에 하나
+  createTray();
   // 첫 실행이면 대시보드를 자동으로 연다 (SPEC 8.3)
   if (!controller.getSettings().firstRunDone) {
     openDashboard();
@@ -38,6 +42,7 @@ app.on('before-quit', () => {
   // 돌아다니기 타이머 등 펫 창 타이머 정리 (task-11)
   disposePetWindowTimers();
   shutdownSessionHost();
+  destroyTray();
 });
 
 app.on('window-all-closed', () => {

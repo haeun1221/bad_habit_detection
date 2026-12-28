@@ -51,6 +51,15 @@ export const windowTitle = {
   recorder: `${appTitle} - 좌표 녹화 도구 (개발)`,
 };
 
+/** 시스템 트레이 메뉴 (task-12, SPEC 14.2). 툴팁은 appTitle + sessionStateText */
+export const trayText = {
+  start: '감지 시작',
+  stop: '감지 정지',
+  openDashboard: '대시보드 열기',
+  petVisible: '펫 보이기',
+  quit: '종료',
+};
+
 /** 펫 접근성 라벨 */
 export const petAriaLabel = '펫 (클릭하면 대시보드가 열려요)';
 

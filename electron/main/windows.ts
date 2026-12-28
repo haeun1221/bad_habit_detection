@@ -13,6 +13,7 @@ import { BASE_PET_GEOMETRY, normalizePetScale, petGeometry, type PetGeometry } f
 import { nextWander, startWander, wanderDt, type WanderBounds, type WanderState } from '../../src/shared/petWander';
 import type { PetMotion, PetPlacement, Settings } from '../../src/shared/types';
 import { isDevBuild, isDevModeOn } from './devMode';
+import { refreshTray } from './tray';
 import { beginLayout, initialGate, layoutApplied, layoutTimeout, type GateStep, type LayoutGate } from './petLayoutGate';
 import { dragPosition, petFromWindow, rescalePet, restorePosition, type Point } from './petPlacement';
 import {
@@ -71,6 +72,8 @@ let petPlacement: PetPlacement = 'above';
 /** 배치 handshake 상태 (lesson 004) */
 let petGate: LayoutGate = initialGate();
 let petRevealTimer: ReturnType<typeof setTimeout> | null = null;
+/** 트레이 "펫 보이기" (task-12, SPEC 14.4). 메모리만, 다음 실행은 보임 */
+let petVisible = true;
 /** 지금 펫 배율과 기하 (task-11, DEC-069) */
 let petScale: number = thresholds.pet.scale.default;
 let petGeo: PetGeometry = BASE_PET_GEOMETRY;
@@ -108,6 +111,8 @@ function revealPet(step: GateStep, seq: number, by: 'applied' | 'timeout'): void
   clearPetRevealTimer();
   const win = getWindow('pet');
   if (!win) return;
+  // task-12: 트레이에서 펫을 숨긴 동안에는 handshake가 끝나도 보이지 않는다(보일 때 handshake를 다시 한다)
+  if (!petVisible) return;
   win.setOpacity(1);
   logPetLayout({ type: 'show', seq, by, opacity: win.getOpacity() });
 }
@@ -311,10 +316,7 @@ export function setPetMotion(motion: PetMotion): Settings['petPosition'] {
   const prev = petMotion;
   petMotion = motion;
   if (motion === 'wander') {
-    if (wanderTimer === null && getWindow('pet')) {
-      wander = null;
-      wanderTimer = setInterval(wanderTick, thresholds.pet.wander.tickMs);
-    }
+    startWanderTimer();
     return null;
   }
   stopPetWander();
@@ -322,6 +324,40 @@ export function setPetMotion(motion: PetMotion): Settings['petPosition'] {
   if (prev !== 'wander' || !win) return null;
   const { pet, displayId } = currentPet(win);
   return { ...pet, displayId };
+}
+
+/** 돌아다니기 타이머 시작 (펫이 숨겨져 있으면 시작하지 않는다, task-12) */
+function startWanderTimer(): void {
+  if (wanderTimer === null && petVisible && getWindow('pet')) {
+    wander = null;
+    wanderTimer = setInterval(wanderTick, thresholds.pet.wander.tickMs);
+  }
+}
+
+/** 트레이에서 펫이 보이는지 (task-12) */
+export function isPetVisible(): boolean {
+  return petVisible;
+}
+
+/**
+ * 트레이 "펫 보이기" (task-12, SPEC 14.4). 숨기면 hide + 돌아다니기 멈춤, 보이면 숨긴 채(opacity 0) 배치 handshake를 다시 하고
+ * showInactive(lesson 004: 그린 뒤에 보인다) + 돌아다니기 재개. 바뀌면 트레이를 갱신한다.
+ */
+export function setPetVisible(on: boolean): void {
+  if (on === petVisible) return;
+  petVisible = on;
+  const win = getWindow('pet');
+  if (win) {
+    if (on) {
+      hidePetAndSendLayout(win);
+      win.showInactive();
+      if (petMotion === 'wander') startWanderTimer();
+    } else {
+      stopPetWander();
+      win.hide();
+    }
+  }
+  refreshTray();
 }
 
 /** pet:busy — 말풍선이 떠 있는 동안 걷지 않는다 */

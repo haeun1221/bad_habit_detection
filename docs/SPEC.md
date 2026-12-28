@@ -1178,7 +1178,7 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 | 09 펫 배경 효과 (DEC-067) | FR-23 | – |
 | 10 Windows 설치 파일 (DEC-068, 13장) | – (FR 동작 그대로, 패키징만) | NFR 보안·네트워크 차단 항목 유지 확인 |
 | 11 펫 설정 (DEC-069, 8.2.2) | FR-24 (FR-23 UI 이동) | – |
-| 12 시스템 트레이 (예정) | – | – |
+| 12 시스템 트레이 (DEC-071, 14장) | FR-25 | – |
 
 ---
 
@@ -1209,3 +1209,48 @@ e2e는 모두 기존 하네스 e2e 파일에 테스트를 더하는 방식으로
 |---|---|---|
 | DEC-068 | e2e Electron (`--project=packaged`, 새 파일 1개 `tests/e2e/packaged.spec.ts`) | `release/win-unpacked/Mo’ Steady.exe`(실제 exe 이름은 빌드 결과로 확인)를 `_electron.launch({ executablePath })`로 실행 → 펫 창·대시보드 창 로드, 대시보드에 개발 모드 스위치·녹화 도구 버튼 없음, 감지 창 `data-habit-state` 존재. `release/`가 없으면 skip(일반 `test:e2e`에 넣지 않음) |
 | DEC-068 | 수동 검수 | 설치 마법사 → 바로가기 2개 → 실행 → 카메라 감지 시작(실제 모델 로드) → 제거 후 userData 남음 |
+
+---
+
+## 14. 시스템 트레이 (task-12, FR-25, DEC-071)
+
+### 14.1 구성
+- 파일: `electron/main/tray.ts`(Tray 생성·갱신, Electron API), `src/shared/trayMenu.ts`(순수: 상태 → 메뉴 모델, 회색조 변환). 순수 파일은 Electron·브라우저 API import 금지.
+- 생성: `app.whenReady` 뒤 창 생성 다음에 1개. `before-quit`에서 `destroy()`. 개발·설치본 모두.
+- 아이콘: `build/icon.png`를 16×16(`nativeImage.resize`, 고DPI는 32 포함 가능)으로. 설치본은 `files`가 `out/**`뿐이므로 main 번들에 들어가는 방식으로 가져온다(electron-vite `?asset` import 등, 문서 확인 후 결정, 추측 금지). packaged에서 빈 아이콘이면 실패로 본다.
+- 감지 상태 아이콘: `running` → 원래 아이콘, 그 밖 → `toGrayscaleBgra(buffer)`(순수, 알파 유지, 휘도 0.299/0.587/0.114) 결과를 `createFromBitmap`. 두 이미지는 처음 한 번 만들어 둔다.
+
+### 14.2 메뉴 모델 `trayMenuModel(input)`
+입력 `{ session: SessionStateName, canStart: boolean, petVisible: boolean }` → 항목 배열 `{ id, label, enabled, checked? , type }`.
+
+| id | 라벨(advice.ts `trayText`) | 보임·활성 |
+|---|---|---|
+| `toggleSession` | `running`·`loading` → "감지 정지", 그 밖 → "감지 시작" | 시작일 때 `enabled = canStart`, 정지는 항상 활성 |
+| `openDashboard` | "대시보드 열기" | 항상 |
+| `togglePet` | "펫 보이기" (checkbox) | `checked = petVisible` |
+| (separator) | | |
+| `quit` | "종료" | 항상 |
+
+- 툴팁 `trayTooltip(session)`: `${appTitle} - ${sessionStateText[session]}`(`Mo’ Steady - 감지 중` 등). 문구는 `src/content/advice.ts`에만.
+- 클릭: `click`(좌) → `popUpContextMenu()`, 우클릭은 `setContextMenu`로 같은 메뉴, `double-click` → `openDashboard()`.
+- 동작: `toggleSession`은 ipc.ts의 시작·정지 핸들러 본문을 `startSessionFromUi()`/`stopSessionFromUi()`로 빼서 대시보드 IPC와 트레이가 같이 부른다(`canStartSession` 검사 포함). `openDashboard`는 windows.ts의 기존 함수. `quit` → `app.quit()`.
+
+### 14.3 갱신
+- 세션 상태 push(`emitState` → `broadcast`) 때, 녹화 도구 카메라 상태가 바뀔 때, 펫 보이기가 바뀔 때 `refreshTray()`: 메뉴 다시 만들기(`Menu.buildFromTemplate`) + `setImage` + `setToolTip`. 같은 입력이면 다시 만들지 않는다.
+
+### 14.4 펫 보이기/숨기기
+- windows.ts에 `setPetVisible(on)`/`isPetVisible()`. 메모리 상태만(저장 안 함). 숨기면 `pet.hide()` + 돌아다니기 멈춤, 보이면 `showInactive()` + 재개.
+- 배치 handshake(DEC-050, `hidePetAndSendLayout`)가 끝나 펫을 다시 보이는 자리에서 `petVisible === false`면 보이지 않는다(lesson 004 회귀 주의).
+- 숨긴 동안 온 알림: 기본은 표시하지 않음(창이 숨겨져 말풍선도 안 보임). 질문 Q1.
+
+### 14.5 대시보드 닫기·종료
+- 대시보드 X는 지금과 같다(창 파괴, 앱은 펫·감지 창으로 계속 실행). `window-all-closed` 동작 그대로.
+- 종료는 트레이 "종료"만. 기존 `before-quit` 정리(`disposePetWindowTimers`, `shutdownSessionHost`) 그대로 + 트레이 destroy.
+
+### 14.6 테스트
+| 근거 | 종류 | 확인 내용 |
+|---|---|---|
+| FR-25 | unit `tests/unit/trayMenu.test.ts` | 상태 4종 × canStart × petVisible → 토글 라벨·enabled·checked, 항목 순서, 툴팁 문구, `toGrayscaleBgra`(R=G=B, 알파 그대로, 길이 같음) |
+| FR-25 | e2e Electron smoke(기존 파일에 단언 1~2개) | 개발 빌드에서만 main이 `globalThis.__bhdTrayState = { exists, tooltip, items }`를 둔다(`app.isPackaged`면 두지 않음). `electronApp.evaluate`로 읽어 트레이 존재·툴팁 "정지"·`toggleSession` 라벨 "감지 시작" 확인. 노출이 막히면 unit으로 대신하고 보고서에 적는다 |
+| 회귀 | e2e 전체 | 기존 테스트 수정 없이 통과. packaged e2e(`--project=packaged`)는 실행 시 트레이가 있어도 그대로 통과해야 한다 |
+- 보안 설정(contextIsolation, sandbox, netGuard, CSP) 변경 없음. 새 IPC 채널 없음.

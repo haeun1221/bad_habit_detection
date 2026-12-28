@@ -19,6 +19,7 @@ import { getDevModeState, isDevBuild, isDevModeOn, rejectUnlessDevMode } from '.
 import { saveFalsePositiveFixture, saveRecordedFixture } from './fixtureStore';
 import { getSessionController, getStore } from './sessionHost';
 import { localDateKey } from './store';
+import { refreshTray } from './tray';
 import {
   allWindows,
   closeRecorder,
@@ -64,9 +65,26 @@ function getRecorderGate(): RecorderGate {
       for (const win of allWindows()) {
         if (!win.webContents.isDestroyed()) win.webContents.send(IPC.recorderCamera, state);
       }
+      // 트레이 "감지 시작" 활성 여부 (task-12)
+      refreshTray();
     },
   });
   return recorderGate;
+}
+
+/** 감지 시작을 받아도 되는지 (녹화 도구가 카메라를 쓰는 동안 false, DEC-055) */
+export function canStartSessionNow(): boolean {
+  return getRecorderGate().canStartSession();
+}
+
+/** 감지 시작 (대시보드 session:start·트레이 메뉴 공통, task-12) */
+export function startSessionFromUi(): boolean {
+  return canStartSessionNow() ? getSessionController().start() : false;
+}
+
+/** 감지 정지 (대시보드 session:stop·트레이 메뉴 공통, task-12) */
+export function stopSessionFromUi(): void {
+  getSessionController().stop();
 }
 
 function sendTo<C extends keyof PushChannels>(name: WindowName, channel: C, payload: PushChannels[C]): void {
@@ -172,12 +190,10 @@ export function registerIpc(): void {
     setPetBusy(payload?.balloon === true);
   });
 
-  // DEC-055: 녹화 도구가 카메라를 쓰는 동안에는 시작하지 않는다
-  onInvoke(IPC.sessionStart, async (event) =>
-    isFrom(event, 'dashboard') && getRecorderGate().canStartSession() ? getSessionController().start() : false,
-  );
+  // DEC-055: 녹화 도구가 카메라를 쓰는 동안에는 시작하지 않는다. 트레이 메뉴도 같은 함수를 쓴다 (task-12)
+  onInvoke(IPC.sessionStart, async (event) => (isFrom(event, 'dashboard') ? startSessionFromUi() : false));
   onInvoke(IPC.sessionStop, async (event) => {
-    if (isFrom(event, 'dashboard')) getSessionController().stop();
+    if (isFrom(event, 'dashboard')) stopSessionFromUi();
   });
   onInvoke(IPC.sessionGet, async () => getSessionController().getState());
   onInvoke(IPC.recorderGet, async () => getRecorderGate().get());

@@ -6,6 +6,7 @@ import { thresholds } from '../../src/config/thresholds';
 import { createSessionController, type SessionController } from '../../src/session/sessionController.pure';
 import { IPC, type PushChannels } from '../../src/shared/ipc';
 import { createStore, type Store } from './store';
+import { refreshTray } from './tray';
 import { getWindow } from './windows';
 
 let store: Store | null = null;
@@ -34,7 +35,11 @@ export function initSessionHost(userDataDir: string): SessionController {
     settings: s.readSettings(),
     saveSettings: (v) => s.writeSettings(v),
     saveSession: (v) => s.saveSession(v),
-    emitState: (v) => broadcast(IPC.sessionState, v),
+    emitState: (v) => {
+      broadcast(IPC.sessionState, v);
+      // 트레이 아이콘·툴팁·메뉴 (task-12)
+      refreshTray();
+    },
     emitSettings: (v) => broadcast(IPC.settingsChanged, v),
     control: (v) => sendTo('detector', IPC.detectorControl, v),
     petAlert: (v) => sendTo('pet', IPC.petAlert, v),

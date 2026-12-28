@@ -10,7 +10,7 @@
 // 실행 전에 electron-vite build가 필요하다 (npm run test:e2e가 먼저 빌드한다).
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { thresholds } from '../../src/config/thresholds';
-import { appTitle } from '../../src/content/advice';
+import { appTitle, sessionStateText, trayText } from '../../src/content/advice';
 import { RENDERER_CSP } from '../../electron/main/csp';
 import { PET_EDGE_MARGIN_DIP } from '../../electron/main/windowOptions';
 import { SESSIONS_DIR, SETTINGS_FILE } from '../../electron/main/store';
@@ -241,6 +241,16 @@ test('2차 실행 (task-05): 대시보드 자동으로 안 열림, 감지 모드
   expect(await windowCount()).toBe(2);
   expect(findPage('dashboard')).toBeUndefined();
   expect(readSettings()).toMatchObject({ detectionMode: 'selected', selectedHabits: ['nailBiting', 'lipBiting'], firstRunDone: true });
+});
+
+test('시스템 트레이 (task-12, FR-25): 트레이 존재, 툴팁 정지, 메뉴 첫 항목 감지 시작, 아이콘 비어 있지 않음', async () => {
+  type TrayState = { exists: boolean; tooltip: string; items: { type: string; id?: string; label?: string }[]; iconEmpty: boolean };
+  const read = () => app.evaluate(() => (globalThis as { __bhdTrayState?: TrayState }).__bhdTrayState ?? null);
+  await expect.poll(async () => (await read())?.exists).toBe(true);
+  const state = await read();
+  expect(state?.tooltip).toContain(sessionStateText.idle);
+  expect(state?.items[0]).toMatchObject({ id: 'toggleSession', label: trayText.start });
+  expect(state?.iconEmpty).toBe(false);
 });
 
 test('펫 창 표시 → 펫 클릭 → 대시보드 열림, 다시 클릭하면 같은 창을 앞으로', async () => {

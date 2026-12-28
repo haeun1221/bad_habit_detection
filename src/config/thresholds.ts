@@ -130,6 +130,8 @@ export const thresholds = {
     sessionBucketMinutes: 5,
   },
   dev: { snapshotMs: 3_000 },
+  /** 시스템 트레이 (task-12, SPEC 14.1): 아이콘 크기(DIP, 고DPI 표현 포함), 정지 아이콘 회색조 휘도 가중치(BT.601) */
+  tray: { iconDip: 16, iconHiDpiScale: 2, luminance: { r: 0.299, g: 0.587, b: 0.114 } },
   fastFactor: 0.1,
 } as const;
 
