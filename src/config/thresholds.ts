@@ -110,7 +110,7 @@ export const thresholds = {
     clickMaxMoveDip: 5,
     layoutRevealTimeoutMs: 300,
     scale: { min: 0.8, max: 1.6, step: 0.2, default: 1 },
-    wander: { speedDipPerSec: 24, tickMs: 50, walkMinMs: 3_000, walkMaxMs: 8_000, pauseMinMs: 1_500, pauseMaxMs: 4_000 },
+    wander: { speedDipPerSec: 20, tickMs: 50, walkMinMs: 3_000, walkMaxMs: 8_000, pauseMinMs: 1_500, pauseMaxMs: 4_000 },
   },
   /** 세션 저장 (SPEC 7장, task-05): 진행 중 세션을 autosaveMs마다 저장한다. 보관 기간은 report.retentionDays */
   session: { autosaveMs: 30_000 },

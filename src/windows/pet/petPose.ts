@@ -52,7 +52,7 @@ export const petMotion = {
    * 걷기(DEC-070): 왼쪽으로걸어감.png를 부위 레이어(몸통·팔 2·다리 2)로 나눠 관절(어깨·엉덩이)을 축으로 흔든다.
    * 한 주기(periodMs) = 두 걸음. 팔과 다리는 반대 위상(왼팔↔오른다리 같은 위상), 몸은 걸음마다(주기의 반) bobDip만큼 위아래.
    */
-  walk: { periodMs: 700, armDeg: 16, legDeg: 20, bobDip: 3 },
+  walk: { periodMs: 1_100, armDeg: 12, legDeg: 14, bobDip: 3 },
 } as const;
 
 /** 걷기 레이어 (이미지 좌표 px, 495x495). 관절 = 회전 축. 같은 위상 부호: armBack·legFront가 +, armFront·legBack이 − */
@@ -62,10 +62,10 @@ export type WalkPart = 'legBack' | 'legFront' | 'armBack' | 'body' | 'armFront';
 export const WALK_PARTS: readonly WalkPart[] = ['legBack', 'legFront', 'armBack', 'body', 'armFront'];
 
 export const walkJoints: Record<Exclude<WalkPart, 'body'>, { x: number; y: number; sign: 1 | -1 }> = {
-  armBack: { x: 105, y: 300, sign: 1 },
-  armFront: { x: 372, y: 288, sign: -1 },
-  legBack: { x: 180, y: 395, sign: -1 },
-  legFront: { x: 300, y: 398, sign: 1 },
+  armBack: { x: 100, y: 305, sign: 1 },
+  armFront: { x: 378, y: 292, sign: -1 },
+  legBack: { x: 180, y: 400, sign: -1 },
+  legFront: { x: 305, y: 402, sign: 1 },
 };
 
 /** 레이어의 CSS 인라인: 관절을 transform-origin(%)으로, 흔들 각도를 --pet-swing으로 */
